@@ -584,6 +584,37 @@ jobs:
         export VK_DRIVER_FILES=$LAVAPIPE_ICD
         make -C tests_lib/javascript FUTHARK_BACKEND=webgpu
 
+  test-metal:
+    runs-on: macos-latest
+    needs: [build-mac-cabal]
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/download-artifact@v8
+      with:
+        name: futhark-nightly-macos-aarch64.tar.xz
+
+    - name: Install from nightly tarball
+      run: |
+        tar xvf futhark-nightly-macos-aarch64.tar.xz
+        echo "$PWD/futhark-nightly-macos-aarch64/bin" >> $GITHUB_PATH
+
+    - name: Show GPU
+      run: system_profiler SPDisplaysDataType
+
+    - name: Run tests
+      run: |
+        python3 -m venv virtualenv
+        source virtualenv/bin/activate
+        pip install jsonschema
+        futhark test tests --no-terminal --backend=metal
+
+    - name: Run library tests
+      run: |
+        source virtualenv/bin/activate
+        FUTHARK_BACKEND=metal make -C tests_lib/c -j
+
   test-cuda:
     runs-on: cuda
     needs: [build-linux-x86_64-nix]
