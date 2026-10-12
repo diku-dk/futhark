@@ -70,7 +70,7 @@ import Prelude hiding (quot, rem)
 -- of the kernels code is the same, there are some cases where we
 -- generate special code based on the ultimate low-level API we are
 -- targeting.
-data Target = CUDA | OpenCL | HIP
+data Target = CUDA | OpenCL | HIP | Metal
 
 -- | Information about the locks available for accumulators.
 data Locks = Locks
@@ -340,6 +340,8 @@ warpLocal m = do
     OpenCL -> everythingVolatile m
     CUDA -> m >> sOp Imp.WarpSync
     HIP -> m >> sOp Imp.WarpSync
+    -- The lockstep width is 1, so there is nothing to synchronise.
+    Metal -> everythingVolatile m
 
 inChunkScan ::
   KernelConstants ->
