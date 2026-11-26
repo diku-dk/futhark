@@ -26,29 +26,6 @@ opCompiler dest (Alloc e space) = compileAlloc dest e space
 opCompiler dest (EnsureDirect v) = compileEnsureDirect dest v
 opCompiler dest (Inner op) = compileMCOp dest op
 
-parallelCopy :: CopyCompiler MCMem HostEnv Imp.Multicore
-parallelCopy pt destloc srcloc = do
-  seq_code <- collect $ localOps inThreadOps $ do
-    body <- genCopy
-    free_params <- freeParams body
-    emit $ Imp.Op $ Imp.ParLoop "copy" body free_params
-  free_params <- freeParams seq_code
-  s <- nameFromText . prettyText <$> newVName "copy"
-  iterations <- dPrimVE "iterations" $ product $ map pe64 srcshape
-  let scheduling = Imp.SchedulerInfo (untyped iterations) Imp.Static
-  emit . Imp.Op $
-    Imp.SegOp s free_params (Imp.ParallelTask seq_code) Nothing [] scheduling
-  where
-    MemLoc destmem _ _ = destloc
-    MemLoc srcmem srcshape _ = srcloc
-    genCopy = collect . inISPC . generateChunkLoop "copy" Vectorized $ \i -> do
-      is <- dIndexSpace' "i" (map pe64 srcshape) i
-      (_, destspace, destidx) <- fullyIndexArray' destloc is
-      (_, srcspace, srcidx) <- fullyIndexArray' srcloc is
-      tmp <- dPrimS "tmp" pt
-      emit $ Imp.Read tmp srcmem srcidx pt srcspace Imp.Nonvolatile
-      emit $ Imp.Write destmem destidx pt destspace Imp.Nonvolatile $ Imp.var tmp pt
-
 topLevelOps, inThreadOps :: Operations MCMem HostEnv Imp.Multicore
 inThreadOps =
   (defaultOperations opCompiler)
@@ -56,8 +33,7 @@ inThreadOps =
     }
 topLevelOps =
   (defaultOperations opCompiler)
-    { opsExpCompiler = compileMCExp,
-      opsCopyCompiler = parallelCopy
+    { opsExpCompiler = compileMCExp
     }
 
 updateAcc :: Safety -> VName -> [SubExp] -> [SubExp] -> MulticoreGen ()
