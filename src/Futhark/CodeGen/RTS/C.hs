@@ -6,6 +6,7 @@ module Futhark.CodeGen.RTS.C
     contextH,
     contextPrototypesH,
     copyH,
+    parCopyH,
     freeListH,
     eventListH,
     gpuH,
@@ -180,3 +181,8 @@ backendsMulticoreH = $(embedStringFile "rts/c/backends/multicore.h")
 copyH :: T.Text
 copyH = $(embedStringFile "rts/c/copy.h")
 {-# NOINLINE copyH #-}
+
+-- | @rts/c/par_copy.h@
+parCopyH :: T.Text
+parCopyH = $(embedStringFile "rts/c/par_copy.h")
+{-# NOINLINE parCopyH #-}

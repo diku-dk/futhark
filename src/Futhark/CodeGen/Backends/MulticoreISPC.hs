@@ -26,7 +26,12 @@ import Data.Text qualified as T
 import Futhark.CodeGen.Backends.GenericC qualified as GC
 import Futhark.CodeGen.Backends.GenericC.Pretty
 import Futhark.CodeGen.Backends.MulticoreC qualified as MC
-import Futhark.CodeGen.Backends.MulticoreC.Boilerplate (generateBoilerplate)
+import Futhark.CodeGen.Backends.MulticoreC.Boilerplate
+  ( addTimingFields,
+    functionIterations,
+    functionTiming,
+    generateBoilerplate,
+  )
 import Futhark.CodeGen.Backends.SimpleRep
 import Futhark.CodeGen.ImpCode.Multicore
 import Futhark.CodeGen.ImpGen.Multicore qualified as ImpGen
@@ -842,7 +847,7 @@ compileOp (SegOp name params seq_task par_task retvals (SchedulerInfo e sched)) 
     MC.prepareTaskStruct sharedDef "task" free_args free_ctypes retval_args retval_ctypes
 
   fpar_task <- MC.generateParLoopFn lexical (name <> "_task") seq_code fstruct free retval
-  MC.addTimingFields fpar_task
+  addTimingFields fpar_task
 
   let ftask_name = fstruct <> "_task"
 
@@ -853,8 +858,8 @@ compileOp (SegOp name params seq_task par_task retvals (SchedulerInfo e sched)) 
     GC.stm [C.cstm|$id:ftask_name.name = $string:(nameToString fpar_task);|]
     GC.stm [C.cstm|$id:ftask_name.iterations = iterations;|]
     -- Create the timing fields for the task
-    GC.stm [C.cstm|$id:ftask_name.task_time = &ctx->program->$id:(MC.functionTiming fpar_task);|]
-    GC.stm [C.cstm|$id:ftask_name.task_iter = &ctx->program->$id:(MC.functionIterations fpar_task);|]
+    GC.stm [C.cstm|$id:ftask_name.task_time = &ctx->program->$id:(functionTiming fpar_task);|]
+    GC.stm [C.cstm|$id:ftask_name.task_iter = &ctx->program->$id:(functionIterations fpar_task);|]
 
     case sched of
       Dynamic -> GC.stm [C.cstm|$id:ftask_name.sched = DYNAMIC;|]

@@ -16,9 +16,6 @@ module Futhark.CodeGen.Backends.MulticoreC
     prepareTaskStruct,
     closureFreeStructField,
     generateParLoopFn,
-    addTimingFields,
-    functionTiming,
-    functionIterations,
     multicoreDef,
     multicoreName,
     DefSpecifier,
@@ -33,7 +30,12 @@ import Data.Maybe
 import Data.Text qualified as T
 import Futhark.CodeGen.Backends.GenericC qualified as GC
 import Futhark.CodeGen.Backends.GenericC.Options
-import Futhark.CodeGen.Backends.MulticoreC.Boilerplate (generateBoilerplate)
+import Futhark.CodeGen.Backends.MulticoreC.Boilerplate
+  ( addTimingFields,
+    functionIterations,
+    functionTiming,
+    generateBoilerplate,
+  )
 import Futhark.CodeGen.Backends.SimpleRep
 import Futhark.CodeGen.ImpCode.Multicore hiding (ValueType)
 import Futhark.CodeGen.ImpGen.Multicore qualified as ImpGen
@@ -70,6 +72,32 @@ cliOptions =
       }
   ]
 
+parallelLmadcopyCPU :: GC.DoCopy op s
+parallelLmadcopyCPU _ t shape dst (dstoffset, dststride) src (srcoffset, srcstride) = do
+  let fname :: String
+      (fname, ty) =
+        case primByteSize t :: Int of
+          1 -> ("par_lmad_copy_1b", [C.cty|typename uint8_t|])
+          2 -> ("par_lmad_copy_2b", [C.cty|typename uint16_t|])
+          4 -> ("par_lmad_copy_4b", [C.cty|typename uint32_t|])
+          8 -> ("par_lmad_copy_8b", [C.cty|typename uint64_t|])
+          k -> error $ "parallelLmadcopyCPU: " <> show k
+      r = length shape
+      dststride_inits = [[C.cinit|$exp:e|] | Count e <- dststride]
+      srcstride_inits = [[C.cinit|$exp:e|] | Count e <- srcstride]
+      shape_inits = [[C.cinit|$exp:e|] | Count e <- shape]
+  GC.stm
+    [C.cstm|
+         $id:fname(ctx,
+                   &ctx->program->futhark_mc_copy_total_time,
+                   &ctx->program->futhark_mc_copy_total_iter,
+                   $int:r,
+                   ($ty:ty*) $exp:dst, $exp:(unCount dstoffset),
+                   (typename int64_t[]){ $inits:dststride_inits },
+                   ($ty:ty*) $exp:src, $exp:(unCount srcoffset),
+                   (typename int64_t[]){ $inits:srcstride_inits },
+                   (typename int64_t[]){ $inits:shape_inits });|]
+
 -- | Operations for generating multicore code.
 operations :: GC.Operations Multicore s
 operations =
@@ -83,7 +111,8 @@ operations =
         -- that contain parallel operations.
         ( [C.citems|worker_local = &ctx->scheduler.workers[0];|],
           []
-        )
+        ),
+      GC.opsCopies = M.singleton (DefaultSpace, DefaultSpace) parallelLmadcopyCPU
     }
 
 closureFreeStructField :: VName -> Name
@@ -262,17 +291,6 @@ benchmarkCode name code = do
                  mc_event_report);
        lock_unlock(&ctx->event_list_lock);
      }|]
-
-functionTiming :: Name -> C.Id
-functionTiming = (`C.toIdent` mempty) . (<> "_total_time")
-
-functionIterations :: Name -> C.Id
-functionIterations = (`C.toIdent` mempty) . (<> "_total_iter")
-
-addTimingFields :: Name -> GC.CompilerM op s ()
-addTimingFields name = do
-  GC.contextField (functionTiming name) [C.cty|typename int64_t|] $ Just [C.cexp|0|]
-  GC.contextField (functionIterations name) [C.cty|typename int64_t|] $ Just [C.cexp|0|]
 
 multicoreName :: Name -> GC.CompilerM op s Name
 multicoreName s = do
