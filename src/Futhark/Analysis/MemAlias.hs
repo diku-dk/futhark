@@ -108,7 +108,10 @@ analyzeStm m (Let pat _ (Loop params _ body)) = do
         mapMaybe (filterFun m_init . first paramName) params
           & foldr (uncurry addAlias) m_init
   m_body <- analyzeStms (bodyStms body) m_params
-  zip (patNames pat) (map resSubExp $ bodyResult body)
+  -- The pattern aliases the results, and so does each parameter, because the
+  -- result is its value in the next iteration.
+  let res = map resSubExp $ bodyResult body
+  zip (patNames pat <> map (paramName . fst) params) (res <> res)
     & mapMaybe (filterFun m_body)
     & foldr (uncurry addAlias) m_body
     & pure
