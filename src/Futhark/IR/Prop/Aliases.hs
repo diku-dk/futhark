@@ -135,13 +135,13 @@ expAliases pes (Match _ cases defbody _) =
     bound = foldMap boundInBody $ defbody : map caseBody cases
 expAliases _ (BasicOp op) = basicOpAliases op
 expAliases pes (Loop merge _ loopbody) =
-  mutualAliases (bound <> param_names) pes $ do
-    (p, als) <-
-      transitive . zip params $ zipWith (<>) arg_aliases (bodyAliases loopbody)
-    if consuming $ paramDeclType p
-      then pure mempty
-      else pure als
+  mutualAliases (bound <> param_names) pes . map snd . transitive . zip params $
+    zipWith3 paramAliases params arg_aliases (bodyAliases loopbody)
   where
+    -- Nothing aliases a consumed argument.
+    paramAliases p arg_als res_als
+      | consuming $ paramDeclType p = mempty
+      | otherwise = arg_als <> res_als
     bound = boundInBody loopbody
     arg_aliases = map (subExpAliases . snd) merge
     params = map fst merge
