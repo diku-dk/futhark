@@ -1,12 +1,16 @@
 {-# LANGUAGE TypeFamilies #-}
 
--- | The simplification engine is only willing to hoist allocations
--- out of loops if the memory block resulting from the allocation is
--- dead at the end of the loop.  If it is not, we may cause data
--- hazards.
+-- | Double buffering of memory in sequential loops inside parallel constructs.
 --
--- This pass tries to rewrite loops with memory parameters.
--- Specifically, it takes loops of this form:
+-- Memory allocated inside a GPU kernel cannot be allocated dynamically, so
+-- later passes (memory block merging and memory expansion) give each allocation
+-- site a single block that is reused every time the site is executed. Those
+-- passes are quite native, and cannot handle memory that is carried as a loop
+-- dependency. Part of the purpose of this pass is to get rid of such
+-- dependencies. To this end, this pass provides two strategies for double
+-- buffering.
+--
+-- The first strategy is pointer switching. It takes loops of this form:
 --
 -- @
 -- loop {..., A_mem, ..., A, ...} ... do {
@@ -22,55 +26,52 @@
 -- let A_in_mem = alloc(...)
 -- let A_out_mem = alloc(...)
 -- let A_in = copy A -- in A_in_mem
--- loop {..., A_in_mem, A_out_mem, ..., A=A_in, ...} ... do {
+-- loop {..., A_mem=A_in_mem, A_out_mem, ..., A=A_in, ...} ... do {
 --   ...
 --   in {..., A_out_mem, A_mem, ..., A_out, ...}
 -- }
 -- @
 --
--- The result is essentially "pointer swapping" between the two memory
--- initial blocks @A_mem@ and @A_out_mem@.  The invariant is that the
--- array is always stored in the "first" memory block at the beginning
--- of the loop (and also in the final result).  We do need to add an
--- extra element to the pattern, however.  The initial copy of @A@
--- could be elided if @A@ is consuming (thus @A_in_mem=A_mem@).  This is
--- because only then is it safe to use @A_mem@ to store loop results.
--- We don't currently do this.
+-- The two blocks swap roles in every iteration. This requires that the
+-- allocation of @A_out_mem@ is in the body and has a loop-invariant size. It
+-- also requires that no loop result is stored in @A_mem@, because that block is
+-- overwritten in the next iteration. This is not the case for a loop that
+-- rotates its parameters, such as @(A, B) = (B, A')@.
 --
--- Unfortunately, not all loops fit the pattern above.  In particular,
--- a nested loop that has been transformed as such does not!
--- Therefore we also have another double buffering strategy, that
--- turns
+-- Pointer switching is used for both GPU and multicore. On GPU, any loop that
+-- still carries memory bound in its body into the next iteration is then made to
+-- fit the pattern above by copying. This turns
 --
 -- @
 -- loop {..., A_mem, ..., A, ...} ... do {
 --   ...
---   let A_out_mem = alloc(...)
---   -- A in A_out_mem
---   in {..., A_out_mem, ..., A, ...}
+--   -- A_out is in A_out_mem, which is bound in the body
+--   in {..., A_out_mem, ..., A_out, ...}
 -- }
 -- @
 --
 -- into
 --
 -- @
--- let A_res_mem = alloc(...)
 -- loop {..., A_mem, ..., A, ...} ... do {
 --   ...
---   let A_out_mem = alloc(...)
---   -- A in A_out_mem
---   let A' = copy A
---   -- A' in A_res_mem
---   in {..., A_res_mem, ..., A, ...}
+--   let A_copy_mem = alloc(...)
+--   let A_copy = copy A_out -- in A_copy_mem
+--   in {..., A_copy_mem, ..., A_copy, ...}
 -- }
 -- @
 --
--- The allocation of A_out_mem can then be hoisted out because it is
--- dead at the end of the loop.  This always works as long as
--- A_out_mem has a loop-invariant allocation size, but requires a copy
--- per iteration (and an initial one, elided above).
+-- where the size of @A_copy_mem@ is computed before the loop, after which we
+-- apply pointer switching again. An array whose memory in the next iteration is
+-- that of another array (as in a rotation) is also copied, so no result is
+-- stored in the memory of a parameter. The copy uses a row-major index
+-- function, so the array must have a loop-invariant shape, and we change the
+-- results of the parameters used in its index function. This costs a copy per
+-- iteration (besides the initial copy made by pointer switching), but it works
+-- for any loop that meets those conditions.
 module Futhark.Optimise.DoubleBuffer (doubleBufferGPU, doubleBufferMC) where
 
+import Control.Monad
 import Control.Monad.Reader
 import Control.Monad.State
 import Data.Bifunctor
@@ -84,16 +85,15 @@ import Futhark.IR.Mem.LMAD qualified as LMAD
 import Futhark.Pass
 import Futhark.Pass.ExplicitAllocations.GPU ()
 import Futhark.Transform.Substitute
-import Futhark.Util (mapAccumLM)
+import Futhark.Util (mapAccumLM, nubOrd)
 
 type OptimiseLoop rep =
   Pat (LetDec rep) ->
   [(FParam rep, SubExp)] ->
   Body rep ->
-  DoubleBufferM
+  Builder
     rep
-    ( Stms rep,
-      Pat (LetDec rep),
+    ( Pat (LetDec rep),
       [(FParam rep, SubExp)],
       Body rep
     )
@@ -136,7 +136,7 @@ optimiseStm (Let pat aux (Loop merge form body)) = do
     localScope (scopeOfLoopForm form <> scopeOfFParams (map fst merge)) $
       optimiseBody body
   opt_loop <- asks envOptimiseLoop
-  (stms, pat', merge', body'') <- opt_loop pat merge body'
+  ((pat', merge', body''), stms) <- runBuilder $ opt_loop pat merge body'
   pure $ stms <> oneStm (Let pat' aux $ Loop merge' form body'')
 optimiseStm (Let pat aux e) = do
   onOp <- asks envOptimiseOp
@@ -149,36 +149,8 @@ optimiseStm (Let pat aux e) = do
           mapOnOp = onOp
         }
 
-optLoops :: (Constraints rep inner) => DoubleBufferM rep m -> DoubleBufferM rep m
-optLoops = local $ \env -> env {envOptimiseLoop = optimiseLoop}
-
-optimiseGPUOp :: OptimiseOp GPUMem
-optimiseGPUOp (Inner (SegOp op)) =
-  optLoops $ Inner . SegOp <$> mapSegOpM mapper op
-  where
-    mapper =
-      identitySegOpMapper
-        { mapOnSegBinOpLambda = optimiseLambda,
-          mapOnSegPostOpLambda = optimiseLambda,
-          mapOnSegOpBody = optimiseKernelBody
-        }
-optimiseGPUOp (Inner (GPUBody ts body)) =
-  optLoops $ Inner . GPUBody ts <$> optimiseBody body
-optimiseGPUOp op = pure op
-
-optimiseMCOp :: OptimiseOp MCMem
-optimiseMCOp (Inner (ParOp par_op op)) =
-  optLoops $
-    Inner
-      <$> (ParOp <$> traverse (mapSegOpM mapper) par_op <*> mapSegOpM mapper op)
-  where
-    mapper =
-      identitySegOpMapper
-        { mapOnSegBinOpLambda = optimiseLambda,
-          mapOnSegPostOpLambda = optimiseLambda,
-          mapOnSegOpBody = optimiseKernelBody
-        }
-optimiseMCOp op = pure op
+optLoops :: OptimiseLoop rep -> DoubleBufferM rep m -> DoubleBufferM rep m
+optLoops opt_loop = local $ \env -> env {envOptimiseLoop = opt_loop}
 
 optimiseKernelBody ::
   (ASTRep rep) =>
@@ -227,17 +199,15 @@ doubleBufferSpace :: Space -> Bool
 doubleBufferSpace ScalarSpace {} = False
 doubleBufferSpace _ = True
 
-optimiseLoop :: (Constraints rep inner) => OptimiseLoop rep
-optimiseLoop (Pat pes) merge body@(Body _ body_stms body_res) = do
-  ((pat', merge', body'), outer_stms) <- runBuilder $ do
-    ((param_changes, body_stms'), (pes', merge', body_res')) <-
-      second unzip3 <$> mapAccumLM check (id, body_stms) (zip3 pes merge body_res)
-    pure
-      ( Pat $ mconcat pes',
-        map param_changes $ mconcat merge',
-        Body () body_stms' $ mconcat body_res'
-      )
-  pure (outer_stms, pat', merge', body')
+optimiseLoopBySwitching :: (Constraints rep inner) => OptimiseLoop rep
+optimiseLoopBySwitching (Pat pes) merge body@(Body _ body_stms body_res) = do
+  ((param_changes, body_stms'), (pes', merge', body_res')) <-
+    second unzip3 <$> mapAccumLM check (id, body_stms) (zip3 pes merge body_res)
+  pure
+    ( Pat $ mconcat pes',
+      map param_changes $ mconcat merge',
+      Body () body_stms' $ mconcat body_res'
+    )
   where
     bound_in_loop =
       namesFromList (map (paramName . fst) merge) <> boundInBody body
@@ -250,6 +220,24 @@ optimiseLoop (Pat pes) merge body@(Body _ body_stms body_res) = do
             not $ bound_in_loop `namesIntersect` freeIn lmad =
               Just lmad
         onPatElem _ = Nothing
+
+    -- Double buffering reuses the memory of the parameter as the output memory
+    -- of the next iteration, so that memory must not be carried into the next
+    -- iteration by any loop result. A result is in that memory if it is the
+    -- parameter itself, and may be if it is an existential memory block bound
+    -- in the body. FIXME: this should probably be alias-aware.
+    mem_bound_in_body =
+      namesFromList
+        [ patElemName pe'
+        | stm <- stmsToList body_stms,
+          not $ isAlloc $ stmExp stm,
+          pe' <- patElems $ stmPat stm,
+          MemMem {} <- [patElemDec pe']
+        ]
+    isAlloc (Op Alloc {}) = True
+    isAlloc _ = False
+    mayBeIn mem (Var v) = v == mem || v `nameIn` mem_bound_in_body
+    mayBeIn _ Constant {} = False
 
     changeParam p_needle new (p, p_initial) =
       if p == p_needle then new else (p, p_initial)
@@ -266,6 +254,7 @@ optimiseLoop (Pat pes) merge body@(Body _ body_stms body_res) = do
             (zip merge $ map resSubExp body_res),
         MemArray pt shape _ (ArrayIn _ param_lmad) <- paramDec arr_param,
         Var arr_mem_out <- resSubExp res,
+        not $ any (mayBeIn (paramName param) . resSubExp) body_res,
         Just arr_lmad <- findLmadOfArray arr_v,
         Just (arr_mem_out_alloc, body_stms'') <-
           extractAllocOf bound_in_loop arr_mem_out body_stms' = do
@@ -331,6 +320,91 @@ optimiseLoop (Pat pes) merge body@(Body _ body_stms body_res) = do
               ([pe], [(param, arg)], [res])
             )
 
+-- | If the loop carries memory bound in its body into the next iteration,
+-- replace the results of the arrays involved with copies in fresh allocations
+-- of loop-invariant size, which makes the loop suitable for pointer switching.
+copyLoopResults :: [(FParam GPUMem, SubExp)] -> Body GPUMem -> Builder GPUMem (Body GPUMem)
+copyLoopResults merge body@(Body _ body_stms body_res)
+  | any carriedFromBody merge_res,
+    Just copies <- mapM copyResult $ filter needsCopy params = do
+      (copy_stms, new_res) <- bimap mconcat mconcat . unzip <$> sequence copies
+      let onRes p res =
+            maybe res (\se -> res {resSubExp = se}) $
+              lookup (paramName p) new_res
+      pure $ Body () (body_stms <> copy_stms) $ zipWith onRes params body_res
+  | otherwise = pure body
+  where
+    params = map fst merge
+    param_names = namesFromList $ map paramName params
+    bound_in_body = boundInBody body
+    merge_res = zip params $ map resSubExp body_res
+    resultOf v = snd <$> L.find ((== v) . paramName . fst) merge_res
+
+    carriedFromBody (p, Var v)
+      | MemMem space <- paramDec p =
+          doubleBufferSpace space && v `nameIn` bound_in_body
+    carriedFromBody _ = False
+
+    memSpace mem = do
+      MemMem space <- paramDec <$> L.find ((== mem) . paramName) params
+      Just space
+
+    -- An array must be copied if its memory in the next iteration may be
+    -- allocated in the body, or may be the memory of another array.
+    needsCopy p
+      | MemArray _ _ _ (ArrayIn mem _) <- paramDec p,
+        Just space <- memSpace mem,
+        doubleBufferSpace space,
+        Just (Var v) <- resultOf mem =
+          v `nameIn` bound_in_body || (v /= mem && any (isArrayIn v) params)
+      | otherwise = False
+
+    ctxParam x
+      | LeafExp v _ <- untyped x, v `nameIn` param_names = Just v
+      | otherwise = Nothing
+
+    -- Copying the result of an array parameter is possible if its shape is
+    -- loop-invariant, it is the only array in its memory block, and its index
+    -- function can be made row-major by changing the results of the loop
+    -- parameters used in it. The sizes are computed before the loop, and the
+    -- copy is made at the end of the body.
+    copyResult p = do
+      MemArray pt shape _ (ArrayIn mem lmad) <- Just $ paramDec p
+      space <- memSpace mem
+      guard $ not $ freeIn shape `namesIntersect` param_names
+      guard $ map paramName (filter (isArrayIn mem) params) == [paramName p]
+      let dims = map pe64 $ shapeDims shape
+          lmad' = LMAD.iota 0 dims
+          parts = zip (LMAD.existentialized lmad) (LMAD.existentialized lmad')
+          ctx = [(v, y) | (x, y) <- parts, Just v <- [ctxParam x]]
+          others = freeIn $ map paramDec $ filter ((/= paramName p) . paramName) params
+      guard $ and [x == y | (x, y) <- parts, isNothing $ ctxParam x]
+      guard $ nubOrd (map fst ctx) == map fst ctx
+      guard $ not $ any ((`nameIn` others) . fst) ctx
+      Just $ do
+        num_bytes <- letSubExp "num_bytes" <=< toExp $ primByteSize pt * product dims
+        ctx_res <- mapM (traverse (letSubExp "ctx" <=< toExp)) ctx
+        mem_copy <- newVName $ baseName mem <> "_copy"
+        arr_copy <- newVName $ baseName (paramName p) <> "_copy"
+        let arr_res = fromMaybe (Var (paramName p)) $ resultOf $ paramName p
+            copy_dec = MemArray pt shape NoMode $ ArrayIn mem_copy lmad'
+            stms =
+              stmsFromList
+                [ Let (Pat [PatElem mem_copy $ MemMem space]) (defAux ()) . Op $
+                    Alloc num_bytes space,
+                  Let (Pat [PatElem arr_copy copy_dec]) (defAux ()) . BasicOp $
+                    Replicate mempty arr_res
+                ]
+        pure (stms, (mem, Var mem_copy) : (paramName p, Var arr_copy) : ctx_res)
+
+-- | On GPU, we copy the results that pointer switching cannot handle, after
+-- which it can.
+optimiseLoopGPU :: OptimiseLoop GPUMem
+optimiseLoopGPU pat merge body = do
+  (pat', merge', body') <- optimiseLoopBySwitching pat merge body
+  body'' <- copyLoopResults merge' body'
+  optimiseLoopBySwitching pat' merge' body''
+
 -- | The double buffering pass definition.
 doubleBuffer :: (Mem rep inner) => String -> String -> OptimiseOp rep -> Pass rep rep
 doubleBuffer name desc onOp =
@@ -346,7 +420,35 @@ doubleBuffer name desc onOp =
        in runState (runReaderT m env) src
 
     env = Env mempty doNotTouchLoop onOp
-    doNotTouchLoop pat merge body = pure (mempty, pat, merge, body)
+    doNotTouchLoop pat merge body = pure (pat, merge, body)
+
+optimiseGPUOp :: OptimiseOp GPUMem
+optimiseGPUOp (Inner (SegOp op)) =
+  optLoops optimiseLoopGPU $ Inner . SegOp <$> mapSegOpM mapper op
+  where
+    mapper =
+      identitySegOpMapper
+        { mapOnSegBinOpLambda = optimiseLambda,
+          mapOnSegPostOpLambda = optimiseLambda,
+          mapOnSegOpBody = optimiseKernelBody
+        }
+optimiseGPUOp (Inner (GPUBody ts body)) =
+  optLoops optimiseLoopGPU $ Inner . GPUBody ts <$> optimiseBody body
+optimiseGPUOp op = pure op
+
+optimiseMCOp :: OptimiseOp MCMem
+optimiseMCOp (Inner (ParOp par_op op)) =
+  optLoops optimiseLoopBySwitching $
+    Inner
+      <$> (ParOp <$> traverse (mapSegOpM mapper) par_op <*> mapSegOpM mapper op)
+  where
+    mapper =
+      identitySegOpMapper
+        { mapOnSegBinOpLambda = optimiseLambda,
+          mapOnSegPostOpLambda = optimiseLambda,
+          mapOnSegOpBody = optimiseKernelBody
+        }
+optimiseMCOp op = pure op
 
 -- | The pass for GPU kernels.
 doubleBufferGPU :: Pass GPUMem GPUMem
