@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * A bug in variance tracking caused invalid tiling in GPU backends, which
   could cause invalid results. (#2621)
 
+* An infinite loop in fusion. (#2624)
+
 ## [0.29.1]
 
 ### Added

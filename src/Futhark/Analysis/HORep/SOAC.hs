@@ -507,7 +507,7 @@ soacToStream ::
     Op rep ~ Futhark.SOAC rep
   ) =>
   SOAC rep ->
-  m (SOAC rep, [Ident])
+  m (Maybe (SOAC rep, [Ident]))
 soacToStream soac = do
   chunk_param <- newParam "chunk" $ Prim int64
   let chvar = Var $ paramName chunk_param
@@ -537,18 +537,22 @@ soacToStream soac = do
               strmpar = chunk_param : strm_inpids
               strmlam = Lambda strmpar loutps strmbdy
           -- map(f,a) creates a stream with NO accumulators
-          pure (Stream w inps [] strmlam, [])
-      | Just (scans, _) <- Futhark.isScanomapSOAC form,
+          pure $ Just (Stream w inps [] strmlam, [])
+      | Just (post_lam, scans, _map_lam) <- Futhark.isMaposcanomapSOAC form,
         Futhark.Scan scan_lam nes <- Futhark.singleScan scans -> do
-          -- scanomap(scan_lam,nes,map_lam,a) => is translated in strem's body to:
-          -- 1. let (scan0_ids,map_resids)   = scanomap(scan_lam, nes, map_lam, a_ch)
-          -- 2. let strm_resids = map (acc `+`,nes, scan0_ids)
-          -- 3. let outerszm1id = sizeof(0,strm_resids) - 1
-          -- 4. let lasteel_ids = if outerszm1id < 0
+          -- maposcanomap(a,map_lam,scan_lam,nes,post_lam) => is translated in
+          -- stream's body to:
+          -- 1. let (scan0_ids,map_resids) = scanomap(a_ch, map_lam, scan_lam, nes)
+          -- 2. let outerszm1id = sizeof(0,scan0_ids) - 1
+          -- 3. let lasteel_ids = if outerszm1id < 0
           --                      then nes
-          --                      else strm_resids[outerszm1id]
+          --                      else scan0_ids[outerszm1id]
+          -- 4. let strm_resids = map (acc `+`, scan0_ids)
           -- 5. let acc'        = acc + lasteel_ids
-          --    {acc', strm_resids, map_resids}
+          -- 6. let post_resids = map (post_lam, strm_resids, map_resids)
+          --    {acc', post_resids}
+          --
+          -- Step 6 is omitted when post_lam is the identity.
           -- the array and accumulator result types
           let scan_arr_ts = map (`arrayOfRow` chvar) $ lambdaReturnType scan_lam
               accrtps = lambdaReturnType scan_lam
@@ -593,10 +597,18 @@ soacToStream soac = do
                 =<< Futhark.mapSOAC maplam
             -- 5. let acc'        = acc + lasteel_ids
             addStms addlelstm
-            pure $ addlelres ++ map (subExpRes . Var) (strm_resids ++ map_resids)
+            -- 6. let post_resids = map (post_lam, strm_resids, map_resids)
+            post_resids <-
+              if isIdentityLambda post_lam
+                then pure $ strm_resids ++ map_resids
+                else
+                  letTupExp "post_res" . Op . Futhark.Screma chvar (strm_resids ++ map_resids)
+                    =<< Futhark.mapSOAC
+                    =<< renameLambda post_lam
+            pure $ addlelres ++ map (subExpRes . Var) post_resids
 
           resacc_ids <- mapM (newIdent "scan_resacc") accrtps
-          pure
+          pure . Just $
             ( Stream w inps nes strmlam,
               resacc_ids
             )
@@ -632,10 +644,10 @@ soacToStream soac = do
                   addaccres ++ map (subExpRes . Var . identName) strm_resids
               strmpar = chunk_param : inpacc_ids ++ strm_inpids
               strmlam = Lambda strmpar (accrtps ++ loutps') strmbdy
-          pure (Stream w inps nes strmlam, [])
+          pure $ Just (Stream w inps nes strmlam, [])
 
     -- Otherwise it cannot become a stream.
-    _ -> pure (soac, [])
+    _ -> pure Nothing
   where
     mkMapPlusAccLam ::
       (MonadFreshNames m, Buildable rep) =>
