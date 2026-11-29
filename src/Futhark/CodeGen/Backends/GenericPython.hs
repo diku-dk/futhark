@@ -273,20 +273,20 @@ standardOptions :: [Option]
 standardOptions =
   [ Option
       { optionLongName = "tuning",
-        optionShortName = Nothing,
+        optionAliases = [],
         optionArgument = RequiredArgument "open",
         optionAction = [Exp $ simpleCall "read_tuning_file" [Var "user_sizes", Var "optarg"]]
       },
     -- Does not actually do anything for Python backends.
     Option
       { optionLongName = "cache-file",
-        optionShortName = Nothing,
+        optionAliases = [],
         optionArgument = RequiredArgument "str",
         optionAction = [Pass]
       },
     Option
       { optionLongName = "log",
-        optionShortName = Just 'L',
+        optionAliases = ["-L"],
         optionArgument = NoArgument,
         optionAction = [Pass]
       }
@@ -297,7 +297,7 @@ executableOptions =
   standardOptions
     ++ [ Option
            { optionLongName = "write-runtime-to",
-             optionShortName = Just 't',
+             optionAliases = ["-t"],
              optionArgument = RequiredArgument "str",
              optionAction =
                [ If
@@ -310,7 +310,7 @@ executableOptions =
            },
          Option
            { optionLongName = "runs",
-             optionShortName = Just 'r',
+             optionAliases = ["-r"],
              optionArgument = RequiredArgument "str",
              optionAction =
                [ Assign (Var "num_runs") $ Var "optarg",
@@ -319,14 +319,14 @@ executableOptions =
            },
          Option
            { optionLongName = "entry-point",
-             optionShortName = Just 'e',
+             optionAliases = ["-e"],
              optionArgument = RequiredArgument "str",
              optionAction =
                [Assign (Var "entry_point") $ Var "optarg"]
            },
          Option
            { optionLongName = "binary-output",
-             optionShortName = Just 'b',
+             optionAliases = ["-b"],
              optionArgument = NoArgument,
              optionAction = [Assign (Var "binary_output") $ Bool True]
            }

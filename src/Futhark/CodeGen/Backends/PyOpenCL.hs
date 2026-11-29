@@ -94,21 +94,21 @@ compileProg mode class_name prog = do
       options =
         [ Option
             { optionLongName = "platform",
-              optionShortName = Just 'p',
+              optionAliases = ["-p"],
               optionArgument = RequiredArgument "str",
               optionAction =
                 [Assign (Var "preferred_platform") $ Var "optarg"]
             },
           Option
             { optionLongName = "device",
-              optionShortName = Just 'd',
+              optionAliases = ["-d"],
               optionArgument = RequiredArgument "str",
               optionAction =
                 [Assign (Var "preferred_device") $ Var "optarg"]
             },
           Option
             { optionLongName = "build-option",
-              optionShortName = Nothing,
+              optionAliases = [],
               optionArgument = RequiredArgument "str",
               optionAction =
                 [ Assign (Var "build_options") $
@@ -118,42 +118,42 @@ compileProg mode class_name prog = do
             },
           Option
             { optionLongName = "default-threshold",
-              optionShortName = Nothing,
+              optionAliases = [],
               optionArgument = RequiredArgument "int",
               optionAction =
                 [Assign (Var "default_threshold") $ Var "optarg"]
             },
           Option
             { optionLongName = "default-group-size",
-              optionShortName = Nothing,
+              optionAliases = ["--default-thread-block-size"],
               optionArgument = RequiredArgument "int",
               optionAction =
                 [Assign (Var "default_group_size") $ Var "optarg"]
             },
           Option
             { optionLongName = "default-num-groups",
-              optionShortName = Nothing,
+              optionAliases = ["--default-num-thread-blocks"],
               optionArgument = RequiredArgument "int",
               optionAction =
                 [Assign (Var "default_num_groups") $ Var "optarg"]
             },
           Option
             { optionLongName = "default-tile-size",
-              optionShortName = Nothing,
+              optionAliases = [],
               optionArgument = RequiredArgument "int",
               optionAction =
                 [Assign (Var "default_tile_size") $ Var "optarg"]
             },
           Option
             { optionLongName = "default-reg-tile-size",
-              optionShortName = Nothing,
+              optionAliases = [],
               optionArgument = RequiredArgument "int",
               optionAction =
                 [Assign (Var "default_reg_tile_size") $ Var "optarg"]
             },
           Option
             { optionLongName = "param",
-              optionShortName = Nothing,
+              optionAliases = [],
               optionArgument = RequiredArgument "param_assignment",
               optionAction =
                 [ Assign
