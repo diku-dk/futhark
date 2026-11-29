@@ -94,21 +94,21 @@ compileProg mode class_name prog = do
       options =
         [ Option
             { optionLongName = "platform",
-              optionAliases = ["-p"],
+              optionShortName = Just 'p',
               optionArgument = RequiredArgument "str",
               optionAction =
                 [Assign (Var "preferred_platform") $ Var "optarg"]
             },
           Option
             { optionLongName = "device",
-              optionAliases = ["-d"],
+              optionShortName = Just 'd',
               optionArgument = RequiredArgument "str",
               optionAction =
                 [Assign (Var "preferred_device") $ Var "optarg"]
             },
           Option
             { optionLongName = "build-option",
-              optionAliases = [],
+              optionShortName = Nothing,
               optionArgument = RequiredArgument "str",
               optionAction =
                 [ Assign (Var "build_options") $
@@ -118,42 +118,42 @@ compileProg mode class_name prog = do
             },
           Option
             { optionLongName = "default-threshold",
-              optionAliases = [],
+              optionShortName = Nothing,
               optionArgument = RequiredArgument "int",
               optionAction =
                 [Assign (Var "default_threshold") $ Var "optarg"]
             },
           Option
-            { optionLongName = "default-group-size",
-              optionAliases = ["--default-thread-block-size"],
+            { optionLongName = "default-thread-block-size",
+              optionShortName = Nothing,
               optionArgument = RequiredArgument "int",
               optionAction =
                 [Assign (Var "default_group_size") $ Var "optarg"]
             },
           Option
-            { optionLongName = "default-num-groups",
-              optionAliases = ["--default-num-thread-blocks"],
+            { optionLongName = "default-grid-size",
+              optionShortName = Nothing,
               optionArgument = RequiredArgument "int",
               optionAction =
                 [Assign (Var "default_num_groups") $ Var "optarg"]
             },
           Option
             { optionLongName = "default-tile-size",
-              optionAliases = [],
+              optionShortName = Nothing,
               optionArgument = RequiredArgument "int",
               optionAction =
                 [Assign (Var "default_tile_size") $ Var "optarg"]
             },
           Option
             { optionLongName = "default-reg-tile-size",
-              optionAliases = [],
+              optionShortName = Nothing,
               optionArgument = RequiredArgument "int",
               optionAction =
                 [Assign (Var "default_reg_tile_size") $ Var "optarg"]
             },
           Option
             { optionLongName = "param",
-              optionAliases = [],
+              optionShortName = Nothing,
               optionArgument = RequiredArgument "param_assignment",
               optionAction =
                 [ Assign

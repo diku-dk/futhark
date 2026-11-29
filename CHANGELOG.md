@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 
+* GPU executables use `--default-thread-block-size` and `--default-grid-size`.
+  Update invocations that use `--default-group-size` or `--default-num-groups`.
+
 ### Fixed
 
 * Incorrect hoisting of unsafe expressions out of SOACs. (#2612)

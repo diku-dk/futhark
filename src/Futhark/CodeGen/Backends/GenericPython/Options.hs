@@ -12,13 +12,14 @@ where
 import Data.Text qualified as T
 import Futhark.CodeGen.Backends.GenericPython.AST
 
--- | Specification of a command line option.  Aliases include the dash prefix.
+-- | Specification if a single command line option.  The option must
+-- have a long name, and may also have a short name.
 --
 -- When the statement is being executed, the argument (if any) will be
 -- stored in the variable @optarg@.
 data Option = Option
   { optionLongName :: T.Text,
-    optionAliases :: [T.Text],
+    optionShortName :: Maybe Char,
     optionArgument :: OptionArgument,
     optionAction :: [PyStmt]
   }
@@ -55,7 +56,12 @@ generateOptionParser options =
         Call (Var "parser.add_argument") $
           map (Arg . String) name_args ++ argument_args
       where
-        name_args = ("--" <> optionLongName option) : optionAliases option
+        name_args =
+          maybe
+            id
+            (\x l -> ("-" <> T.singleton x) : l)
+            (optionShortName option)
+            ["--" <> optionLongName option]
         argument_args = case optionArgument option of
           RequiredArgument t ->
             [ ArgKeyword "action" (String "append"),
