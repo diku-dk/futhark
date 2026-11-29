@@ -242,7 +242,7 @@ makeCopyStms vs = do
 
 okToFuseProducer :: H.SOAC SOACS -> FusionM Bool
 okToFuseProducer (H.Screma _ _ form) = do
-  let is_scan = isJust $ Futhark.isScanomapSOAC form
+  let is_scan = isJust $ Futhark.isMaposcanomapSOAC form
   gets $ (not is_scan ||) . fuseScans
 okToFuseProducer _ = pure True
 
