@@ -29,7 +29,6 @@ shouldDissectForm form =
     && isNothing (isReduceSOAC form)
     && isNothing (isScanSOAC form)
     && isNothing (isRedomapSOAC form)
-    && isNothing (isScanomapSOAC form)
     && isNothing (isMaposcanomapSOAC form)
 
 runSimplifiedBuilder ::
