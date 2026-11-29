@@ -926,12 +926,16 @@ static void gpu_create_kernel(struct futhark_context *ctx,
   CUDA_SUCCEED_FATAL(cuFuncGetAttribute(&current_max_dynamic_shared_memory,
                                         cudaFuncAttributeMaxDynamicSharedMemorySize,
                                         *kernel));
-  
-  if ((size_t)current_max_dynamic_shared_memory != ctx->max_shared_memory) {
+  int kernel_static_shared_memory;
+  CUDA_SUCCEED_FATAL(cuFuncGetAttribute(&kernel_static_shared_memory,
+                                        CU_FUNC_ATTRIBUTE_SHARED_SIZE_BYTES,
+                                        *kernel));
+  size_t lim = current_max_dynamic_shared_memory + kernel_static_shared_memory;
+  if (ctx->max_shared_memory > lim) {
     // Unless the below is set, the kernel is limited to 48KiB of memory.
     CUDA_SUCCEED_FATAL(cuFuncSetAttribute(*kernel,
                                           cudaFuncAttributeMaxDynamicSharedMemorySize,
-                                          ctx->max_shared_memory));
+                                          ctx->max_shared_memory - kernel_static_shared_memory));
   }
 }
 
