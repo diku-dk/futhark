@@ -11,7 +11,6 @@
 --    [[11f32, 4f32, 1f32, 3f32], [1f32, 13f32, 2f32, 2f32], [3f32, 4f32, 13f32, 4f32], [2f32, 3f32, 4f32, 12f32]]]
 -- }
 -- auto output
--- structure gpu { /SegMap/Loop/SegMap 2 }
 
 def dotprod [n] (a: [n]f32) (b: [n]f32) : f32 =
   map2 (*) a b |> reduce (+) 0
