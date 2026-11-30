@@ -579,11 +579,27 @@ forward (E.AppExp (E.BinOp (op', _) _ (x', _) (y', _) _) _)
                         case ok of
                           Yes -> pure $ IndexFn [] $ singleCase $ sym2SoP $ Pow i $ x .-. y
                           Unknown -> doOp uninterpretedOp
-                    | otherwise -> doOp uninterpretedOp
+                    | otherwise -> do
+                        boundDivision x_sop y_sop
+                        doOp uninterpretedOp
             | otherwise -> doOp uninterpretedOp
           _ -> error ("forward not implemented for bin op: " <> show bop)
   where
     uninterpretedOp a b = sym2SoP $ Apply (Var $ E.qualLeaf op') [sym2SoP a, sym2SoP b]
+
+    -- Bounds on uninterpreted (rounding down) division by a positive divisor:
+    --   0 <= x and 1 <= y  ==>  0 <= x / y <= x
+    --   1 <= y <= x        ==>  1 <= x / y
+    boundDivision x y = do
+      let q = sym2SoP $ Apply (Var $ E.qualLeaf op') [x, y]
+      pos_y <- y $>= int2SoP 1
+      when (isYes pos_y) $ do
+        nonneg_x <- x $>= int2SoP 0
+        when (isYes nonneg_x) $
+          addRelSymbol (int2SoP 0 :<= q :&& q :<= x)
+        x_geq_y <- x $>= y
+        when (isYes x_geq_y) $
+          addRelSymbol (int2SoP 1 :<= q)
 forward (E.AppExp (E.If e_c e_t e_f _) _) = do
   cs <- rollbackAlgEnv $ forward e_c
   let f_c = case cs of
