@@ -366,20 +366,6 @@ gpuOptions =
         optionAction = [C.cstm|futhark_context_config_set_default_grid_size(cfg, atoi(optarg));|]
       },
     Option
-      { optionLongName = "default-group-size",
-        optionShortName = Nothing,
-        optionArgument = RequiredArgument "INT",
-        optionDescription = "Alias for --default-thread-block-size.",
-        optionAction = [C.cstm|futhark_context_config_set_default_group_size(cfg, atoi(optarg));|]
-      },
-    Option
-      { optionLongName = "default-num-groups",
-        optionShortName = Nothing,
-        optionArgument = RequiredArgument "INT",
-        optionDescription = "Alias for --default-num-thread-blocks.",
-        optionAction = [C.cstm|futhark_context_config_set_default_num_groups(cfg, atoi(optarg));|]
-      },
-    Option
       { optionLongName = "default-tile-size",
         optionShortName = Nothing,
         optionArgument = RequiredArgument "INT",

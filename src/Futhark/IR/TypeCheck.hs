@@ -1,4 +1,5 @@
 {-# LANGUAGE DefaultSignatures #-}
+{-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE TypeFamilies #-}
 
 -- | The type checker checks whether the program is type-consistent.
@@ -272,15 +273,45 @@ data TState = TState
   }
 
 -- | The type checker runs in this monad.
+--
+-- Semantically this is just a reader, state, and error monad, but it is written
+-- in this nasty CPS style to avoid allocating on the monadic bind operator.
+-- This is only worth it because IR type checking runs so often.
 newtype TypeM rep a
-  = TypeM (ReaderT (Env rep) (StateT TState (Either (TypeError rep))) a)
-  deriving
-    ( Monad,
-      Functor,
-      Applicative,
-      MonadReader (Env rep),
-      MonadState TState
-    )
+  = TypeM
+      ( forall r.
+        Env rep ->
+        TState ->
+        (a -> TState -> Either (TypeError rep) r) ->
+        Either (TypeError rep) r
+      )
+
+instance Functor (TypeM rep) where
+  fmap f (TypeM m) = TypeM $ \env s k -> m env s (k . f)
+  {-# INLINE fmap #-}
+
+instance Applicative (TypeM rep) where
+  pure x = TypeM $ \_ s k -> k x s
+  {-# INLINE pure #-}
+  (<*>) = ap
+  {-# INLINE (<*>) #-}
+
+instance Monad (TypeM rep) where
+  TypeM m >>= f = TypeM $ \env s k ->
+    m env s $ \x s' -> let TypeM m' = f x in m' env s' k
+  {-# INLINE (>>=) #-}
+
+instance MonadReader (Env rep) (TypeM rep) where
+  ask = TypeM $ \env s k -> k env s
+  {-# INLINE ask #-}
+  local f (TypeM m) = TypeM $ \env s k -> m (f env) s k
+  {-# INLINE local #-}
+
+instance MonadState TState (TypeM rep) where
+  get = TypeM $ \_ s k -> k s s
+  {-# INLINE get #-}
+  put s = TypeM $ \_ _ k -> k () s
+  {-# INLINE put #-}
 
 instance
   (Checkable rep) =>
@@ -295,13 +326,13 @@ runTypeM ::
   TypeM rep a ->
   Either (TypeError rep) a
 runTypeM env (TypeM m) =
-  evalStateT (runReaderT m env) (TState mempty mempty)
+  m env (TState mempty mempty) $ \x _ -> Right x
 
 -- | Signal a type error.
 bad :: ErrorCase rep -> TypeM rep a
 bad e = do
   messages <- asks envContext
-  TypeM $ lift $ lift $ Left $ Error (reverse messages) e
+  TypeM $ \_ _ _ -> Left $ Error (reverse messages) e
 
 tell :: Consumption -> TypeM rep ()
 tell cons = modify $ \s -> s {stateCons = stateCons s <> cons}
@@ -681,7 +712,11 @@ checkFun' (fname, rettype, params) consumable check = do
   where
     param_names = map fst params
 
-    isParam = (`elem` param_names)
+    param_set = namesFromList param_names
+
+    isParam = (`nameIn` param_set)
+
+    param_by_index = M.fromList $ zip [0 ..] param_names
 
     consumable_names = namesFromList $ do
       (v, FParamName t) <- params
@@ -689,7 +724,7 @@ checkFun' (fname, rettype, params) consumable check = do
       pure v
 
     allowedArgAliases pals =
-      namesFromList (map (param_names !!) pals) <> consumable_names
+      namesFromList (map (param_by_index M.!) pals) <> consumable_names
 
     checkReturnAlias retals = zipWithM_ checkRet (zip [(0 :: Int) ..] rettype) retals
       where
@@ -714,7 +749,7 @@ checkFun' (fname, rettype, params) consumable check = do
         checkRet _ _ = pure ()
 
         isProblem i als rals (j, jals, j_rals) =
-          i /= j && j `notElem` rals && i `notElem` j_rals && namesIntersect als jals
+          i /= j && namesIntersect als jals && j `notElem` rals && i `notElem` j_rals
 
 checkSubExp :: (Checkable rep) => SubExp -> TypeM rep Type
 checkSubExp (Constant val) =
@@ -1373,8 +1408,8 @@ consumeArgs ::
   [Arg] ->
   TypeM rep ()
 consumeArgs paramts args = do
-  forM_ (zip [0 :: Int ..] args_cons) $ \(i, (cons_als, _)) ->
-    forM_ (map (snd . snd) . filter ((/= i) . fst) $ zip [0 ..] args_cons) $ \als ->
+  forM_ consumed $ \(i, cons_als) ->
+    forM_ [als | (j, (_, als)) <- zip [0 ..] args_cons, j /= i] $ \als ->
       case namesToList $ cons_als `namesIntersection` als of
         [] -> pure ()
         v : _ ->
@@ -1386,6 +1421,11 @@ consumeArgs paramts args = do
     args_cons = zipWith consumeArg (map diet paramts) args
     consumeArg Consume (_, als) = (als, als)
     consumeArg _ (_, als) = (mempty, als)
+    -- Only a consumed argument can conflict with the others.
+    consumed = do
+      (i, (cons_als, _)) <- zip [0 :: Int ..] args_cons
+      guard $ cons_als /= mempty
+      pure (i, cons_als)
 
 -- The boolean indicates whether we only allow consumption of
 -- parameters.

@@ -268,17 +268,17 @@ fuseSOACwithKer mode unfus_set outVars soac_p0 ker = do
             -- turn the producer into a stream. The most common (only?) case of
             -- this mattering is when the producer is a scan and the consumer is
             -- a reduction.
-            Just _ <- pure $ Futhark.isScanomapSOAC form_p
-            (soac_p', newacc_ids) <- SOAC.soacToStream soac_p
-            if soac_p' /= soac_p
-              then
+            Just _ <- pure $ Futhark.isMaposcanomapSOAC form_p
+            res <- SOAC.soacToStream soac_p
+            case res of
+              Just (soac_p', newacc_ids) ->
                 fuseSOACwithKer
                   mode
                   (namesFromList (map identName newacc_ids) <> unfus_set)
                   (map identName newacc_ids ++ outVars)
                   soac_p'
                   ker
-              else fail "SOAC could not be turned into stream."
+              Nothing -> fail "SOAC could not be turned into stream."
 
     -- Map-Hist fusion.
     --
@@ -339,43 +339,41 @@ fuseSOACwithKer mode unfus_set outVars soac_p0 ker = do
       -- fuse two SEQUENTIAL streams
       (res_nms, res_stream) <- fuseStreamHelper (fsOutNames ker) unfus_set outVars outPairs soac_c soac_p
       success res_nms res_stream
-    -------------------------------------------------------------------
-    --- If one is a stream, translate the other to a stream as well.---
-    --- This does not get in trouble (infinite computation) because ---
-    ---   scan's translation to Stream introduces a hindrance to    ---
-    ---   (horizontal fusion), hence repeated application is for the---
-    ---   moment impossible. However, if with a dependence-graph rep---
-    ---   we could run in an infinite recursion, i.e., repeatedly   ---
-    ---   fusing map o scan into an infinity of Stream levels!      ---
-    -------------------------------------------------------------------
+    -- If one is a stream, translate the other to a stream as well.--- This ccan
+    -- get us in trouble due to possible producing an infinite nesting of Stream
+    -- levels, so the overall fusion transform should be careful not to do
+    -- stream fusion directly inside streams (or add some other hindrance).
     (SOAC.Stream {}, _, _) -> do
       -- If this rule is matched then soac_p is NOT a stream.
       -- To fuse a stream kernel, we transform soac_p to a stream, which
       -- borrows the sequential/parallel property of the soac_c Stream,
       -- and recursively perform stream-stream fusion.
-      (soac_p', newacc_ids) <- SOAC.soacToStream soac_p
-      fuseSOACwithKer
-        mode
-        (namesFromList (map identName newacc_ids) <> unfus_set)
-        (map identName newacc_ids ++ outVars)
-        soac_p'
-        ker
+      res <- SOAC.soacToStream soac_p
+      case res of
+        Just (soac_p', newacc_ids) ->
+          fuseSOACwithKer
+            mode
+            (namesFromList (map identName newacc_ids) <> unfus_set)
+            (map identName newacc_ids ++ outVars)
+            soac_p'
+            ker
+        Nothing -> fail "SOAC could not be turned into stream."
     (_, SOAC.Stream {}, _) -> do
       -- If it reached this case then soac_c is NOT a Stream kernel,
       -- hence transform the kernel's soac to a stream and attempt
       -- stream-stream fusion recursivelly.
       -- The newly created stream corresponding to soac_c borrows the
       -- sequential/parallel property of the soac_p stream.
-      (soac_c', newacc_ids) <- SOAC.soacToStream soac_c
-      if soac_c' /= soac_c
-        then
+      res <- SOAC.soacToStream soac_c
+      case res of
+        Just (soac_c', newacc_ids) ->
           fuseSOACwithKer
             mode
             (namesFromList (map identName newacc_ids) <> unfus_set)
             outVars
             soac_p
             $ ker {fsSOAC = soac_c', fsOutNames = map identName newacc_ids ++ fsOutNames ker}
-        else fail "SOAC could not be turned into stream."
+        Nothing -> fail "SOAC could not be turned into stream."
 
 fuseStreamHelper ::
   [VName] ->

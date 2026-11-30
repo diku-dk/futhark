@@ -33,7 +33,6 @@ module Futhark.IR.SOACS.SOAC
     reduceSOAC,
     mapSOAC,
     isMaposcanomapSOAC,
-    isScanomapSOAC,
     isRedomapSOAC,
     isScanSOAC,
     isReduceSOAC,
@@ -360,14 +359,7 @@ mapSOAC lam = do
   post_lam <- mkIdentityLambda $ lambdaReturnType lam
   pure $ ScremaForm lam [] [] post_lam
 
--- | Does this Screma correspond to a scan-map composition?
-isScanomapSOAC :: ScremaForm rep -> Maybe ([Scan rep], Lambda rep)
-isScanomapSOAC (ScremaForm map_lam scans reds post_lam) = do
-  guard $ null reds
-  guard $ not $ null scans
-  guard $ isIdentityLambda post_lam
-  pure (scans, map_lam)
-
+-- | Does this Screma correspond to a map-scan-map composition?
 isMaposcanomapSOAC :: ScremaForm rep -> Maybe (Lambda rep, [Scan rep], Lambda rep)
 isMaposcanomapSOAC (ScremaForm map_lam scans reds post_lam) = do
   guard $ null reds
@@ -377,7 +369,8 @@ isMaposcanomapSOAC (ScremaForm map_lam scans reds post_lam) = do
 -- | Does this Screma correspond to pure scan?
 isScanSOAC :: ScremaForm rep -> Maybe [Scan rep]
 isScanSOAC form = do
-  (scans, map_lam) <- isScanomapSOAC form
+  (post_lam, scans, map_lam) <- isMaposcanomapSOAC form
+  guard $ isIdentityLambda post_lam
   guard $ isIdentityLambda map_lam
   guard $ length (lambdaReturnType map_lam) == scanResults scans
   pure scans
@@ -1086,7 +1079,7 @@ instance (PrettyRep rep) => PP.Pretty (SOAC rep) where
                   </> PP.braces (mconcat $ intersperse (comma <> PP.line) $ map pretty reds)
                 <> comma </> pretty (scremaPostLambda screma)
             )
-    | Just (scans, map_lam) <- isScanomapSOAC screma =
+    | Just (post_lam, scans, map_lam) <- isMaposcanomapSOAC screma =
         "scanomap"
           <> (parens . align)
             ( pretty w
@@ -1095,7 +1088,7 @@ instance (PrettyRep rep) => PP.Pretty (SOAC rep) where
                 <> comma
                   </> PP.braces
                     (mconcat $ intersperse (comma <> PP.line) $ map pretty scans)
-                <> comma </> pretty (scremaPostLambda screma)
+                <> comma </> pretty post_lam
             )
   pretty (Screma w arrs form) = ppScrema w arrs form
 

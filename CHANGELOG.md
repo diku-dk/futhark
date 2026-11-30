@@ -13,9 +13,30 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 
+* GPU executables use `--default-thread-block-size` and `--default-grid-size`.
+  Update invocations that use `--default-group-size` or `--default-num-groups`.
+
 ### Fixed
 
 * Incorrect hoisting of unsafe expressions out of SOACs. (#2612)
+
+* Incorrect substitution with matching certain higher-order modules. (#2615)
+
+* Another obscure module-related compiler crash. (#2616)
+
+* Compiler crash due to fusion using a duplicate name. (#2617)
+
+* Closures used through operator sections did not have their aliases tracked
+  properly.
+
+* Flattening could drop safety checks in some cases. (#2620)
+
+* A bug in the sinking optimisation could cause compiler crashes. (#2623)
+
+* A bug in variance tracking caused invalid tiling in GPU backends, which
+  could cause invalid results. (#2621)
+
+* An infinite loop in fusion. (#2624)
 
 ## [0.29.1]
 

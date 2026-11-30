@@ -124,14 +124,14 @@ compileProg mode class_name prog = do
                 [Assign (Var "default_threshold") $ Var "optarg"]
             },
           Option
-            { optionLongName = "default-group-size",
+            { optionLongName = "default-thread-block-size",
               optionShortName = Nothing,
               optionArgument = RequiredArgument "int",
               optionAction =
                 [Assign (Var "default_group_size") $ Var "optarg"]
             },
           Option
-            { optionLongName = "default-num-groups",
+            { optionLongName = "default-grid-size",
               optionShortName = Nothing,
               optionArgument = RequiredArgument "int",
               optionAction =

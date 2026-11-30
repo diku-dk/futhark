@@ -226,6 +226,15 @@ transformScanRed lvl space ops kbody = do
     Nothing ->
       pure ()
 
+  case loopCarriedMem $ bodyStms kbody <> foldMap (bodyStms . lambdaBody) ops of
+    v : _ ->
+      throwError $
+        "Cannot handle memory block "
+          ++ prettyString v
+          ++ " that is allocated in a loop body and used in the next iteration."
+    [] ->
+      pure ()
+
   case lvl of
     SegBlock {}
       | not $ null variant_allocs ->
@@ -334,6 +343,45 @@ type Exp64 = TPrimExp Int64 VName
 -- level and unique thread ID. For a 'SegThreadInBlock' user, also the
 -- size of its index space, if that is bound outside the kernel.
 type User = (SegLevel, [Exp64], Maybe Exp64)
+
+-- | Memory blocks bound in a loop body and carried into the next iteration.
+-- Each allocation gets a single block, so such a loop would overwrite memory
+-- that is still in use. Double buffering is supposed to remove these.
+loopCarriedMem :: Stms GPUMem -> [VName]
+loopCarriedMem = execWriter . onStms
+  where
+    onStms = mapM_ $ onExp . stmExp
+
+    onExp e = do
+      case e of
+        Loop merge _ body ->
+          tell
+            [ v
+            | (p, SubExpRes _ (Var v)) <- zip (map fst merge) (bodyResult body),
+              MemMem space <- [paramDec p],
+              notScalar space,
+              v `nameIn` boundInBody body
+            ]
+        _ -> pure ()
+      void $ mapExpM mapper e
+
+    mapper =
+      (identityMapper @GPUMem)
+        { mapOnBody = \_ body -> body <$ onStms (bodyStms body),
+          mapOnOp = onOp
+        }
+
+    onOp (Inner (SegOp op)) = Inner . SegOp <$> mapSegOpM segMapper op
+    onOp op = pure op
+
+    segMapper =
+      identitySegOpMapper
+        { mapOnSegBinOpLambda = onLambda,
+          mapOnSegPostOpLambda = onLambda,
+          mapOnSegOpBody = \kbody -> kbody <$ onStms (bodyStms kbody)
+        }
+
+    onLambda lam = lam <$ onStms (bodyStms (lambdaBody lam))
 
 -- | A description of allocations that have been extracted, and how
 -- much memory (and which space) is needed.
