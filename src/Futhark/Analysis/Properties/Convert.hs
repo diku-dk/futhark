@@ -1076,6 +1076,41 @@ forwardLetEffects [Just h] e@(E.AppExp (E.Apply e_f args _) _)
                 singleCase . sym2SoP $
                   Apply (Var h) (map (sVar . boundVar) outer_dim)
             }
+forwardLetEffects [Just vn] e@(E.AppExp (E.Apply e_f args loc) _)
+  | Just fname <- getFun e_f,
+    "map" `L.isPrefixOf` fname,
+    E.Lambda params lam_body _ _ _ : _args <- getArgs args,
+    E.AppExp (E.Apply {}) _ <- stripParens lam_body,
+    Just arrays <- NE.nonEmpty (NE.tail args) = do
+      -- Map over an application of a top-level definition; the range in the
+      -- definition's postcondition holds for every element of the result,
+      -- if the bounds do not depend on the lambda's parameters.
+      (outer_dim, aligned_args) <- zipArgsSOAC loc params arrays
+      bindLambdaBodyParams (mconcat aligned_args)
+      y <- rollbackAlgEnv $ do
+        addRelDim outer_dim
+        forwardApplyDef (stripParens lam_body)
+      case y of
+        Just (effect, [f_body])
+          | null (shape f_body) -> do
+              rngs <- rollbackAlgEnv $ do
+                effect [vn]
+                traverse fromAlgebra =<< askRng (Algebra.Var vn)
+              let bound_vars =
+                    S.fromList $ map boundVar outer_dim <> map fst (mconcat aligned_args)
+              forM_ rngs $ \rng@(Property.Rng _ (a, b)) ->
+                when (foldMap fv (catMaybes [a, b]) `S.disjoint` bound_vars) $
+                  addRelSymbol (Prop rng)
+              f <- subst (f_body {shape = [outer_dim]}) >>= rewrite
+              pure
+                [ if bodyIsUinterpreted f_body
+                    then f {body = singleCase (sym2SoP $ Apply (Var vn) (indexVars f))}
+                    else f
+                ]
+        _ -> forward e
+  where
+    stripParens (E.Parens x _) = stripParens x
+    stripParens x = x
 forwardLetEffects bound_names x = do
   y <- forwardApplyDef x
   case y of
@@ -1095,12 +1130,14 @@ forwardLetEffects bound_names x = do
       -- into
       --   indices |-> for i < n . indices(i)
       --   Range indices (0, m)
+      -- (Scalars become just the bound name.)
       pure $
         zipWith
           ( \vn f ->
-              if bodyIsUinterpreted f
-                then f {body = singleCase (sym2SoP $ Apply (Var vn) (indexVars f))}
-                else f
+              case (bodyIsUinterpreted f, indexVars f) of
+                (True, []) -> f {body = singleCase (sVar vn)}
+                (True, is) -> f {body = singleCase (sym2SoP $ Apply (Var vn) is)}
+                _ -> f
           )
           bound_names'
           fns
