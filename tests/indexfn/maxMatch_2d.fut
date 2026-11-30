@@ -111,8 +111,8 @@ def removeMarked [arraySize] [nVerts]
     (markedVerts: [nVerts]bool)
     (edges: {[arraySize][2]i64 | \x -> Range x (0,nVerts)})
     (edgeIds: {[arraySize]i64 | \x -> Injective x})
-    : {([][2]i64, []i64) | \(_, new_edgeIds) ->
-          Injective new_edgeIds
+    : {([][2]i64, []i64) | \(new_edges, new_edgeIds) ->
+          Range new_edges (0,nVerts) && Injective new_edgeIds
       }
     =
     -- zip edges edgeIds
@@ -140,8 +140,8 @@ def loopBody [nEdges] [nVerts]
     (smallestEdgeId: *[nVerts]i64)
     (includedEdges: *[nEdges]bool)
     : { ([][2]i64, []i64, *[]bool, *[nVerts]i64, *[]bool) |
-          \(_, new_edgeIds, _, _, _) ->
-            Injective new_edgeIds
+          \(edges, new_edgeIds, _, _, _) ->
+            Range edges (0,nVerts) && Injective new_edgeIds
       }
     =
     let (smallestTargets, smallestValues) = getSmallestPairs nVerts nEdges edges edgeIds
