@@ -65,7 +65,7 @@ The following additional options are accepted.
   The default size of thread blocks that are launched.  Capped to the
   hardware limit if necessary.
 
---default-num-thread-blocks=INT
+--default-grid-size=INT
 
   The default number of thread blocks that are launched.
 
