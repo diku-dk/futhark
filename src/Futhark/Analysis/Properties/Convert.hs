@@ -111,7 +111,7 @@ mkIndexFnDecs (E.ValDec vb : rest) = do
 mkIndexFnDecs (_ : ds) = mkIndexFnDecs ds
 
 mkIndexFnValBind :: E.ValBind -> IndexFnM [IndexFn]
-mkIndexFnValBind val@(E.ValBind _ vn (Just te) ret type_params params body _ _ val_loc)
+mkIndexFnValBind val@(E.ValBind _ vn (Just te) _ type_params params body _ _ val_loc)
   | hasRefinement te = do
       clearAlgEnv
       setOutputNames []
@@ -124,14 +124,8 @@ mkIndexFnValBind val@(E.ValBind _ vn (Just te) ret type_params params body _ _ v
       forM_ size_vars addSizeVariable
       indexfns <- forward body >>= mapM rewrite >>= bindfn vn
       checkPostcondition vn indexfns te
-      -- Index functions are integer polynomials; floating-point arithmetic
-      -- is not modelled, so scalar float returns are left uninterpreted.
-      indexfns' <-
-        if isScalarFloat (E.retType $ E.unInfo ret)
-          then mapM (mkUninterpretedBody (size_vars <> arg_vars)) indexfns
-          else pure indexfns
-      insertTopLevel vn (mkApplyIndexFn vn size_vars params te indexfns')
-      out <- mapM (changeScope (S.fromList $ size_vars <> arg_vars)) indexfns'
+      insertTopLevel vn (mkApplyIndexFn vn size_vars params te indexfns)
+      out <- mapM (changeScope (S.fromList $ size_vars <> arg_vars)) indexfns
       printM 2 $ prettyBinding vn out
       pure out
   where
@@ -415,13 +409,39 @@ checkPreconditions loc g pats (actual_args, actual_sizes) name_rep = do
     Construct index function for source expression.
 -}
 
+-- Index functions are integer polynomials; floating-point arithmetic is not
+-- modelled. Float values are therefore uninterpreted functions of their
+-- free variables.
 forward :: E.Exp -> IndexFnM [IndexFn]
-forward (E.Parens e _) = forward e
-forward (E.Attr _ e _) = forward e
-forward (E.AppExp e@(E.LetFun {}) _) =
+forward e
+  | isScalarFloat (E.typeOf e) = mapM uninterpretFloat =<< forward_ e
+  | E.Array _ _ t <- E.typeOf e,
+    isScalarFloat (E.Scalar t) = mapM uninterpretFloatArr =<< forward_ e
+  | otherwise = forward_ e
+  where
+    uninterpretFloatArr f
+      | Just _ <- justSym =<< justSingleCase f = pure f
+      | otherwise = do
+          g <- newNameFromString uninterpretedName
+          let is = indexVars f
+              others = S.toList (fv f `S.difference` S.fromList (map boundVar (concat (shape f))))
+          pure $ f {body = singleCase . sym2SoP $ Apply (Var g) (is <> map sVar others)}
+    uninterpretFloat f
+      | null (shape f),
+        Just _ <- justSym =<< justSingleCase f =
+          pure f
+      | null (shape f) = do
+          g <- newNameFromString uninterpretedName
+          pure $ IndexFn [] (singleCase . sym2SoP $ Apply (Var g) (map sVar $ S.toList (fv f)))
+      | otherwise = pure f
+
+forward_ :: E.Exp -> IndexFnM [IndexFn]
+forward_ (E.Parens e _) = forward e
+forward_ (E.Attr _ e _) = forward e
+forward_ (E.AppExp e@(E.LetFun {}) _) =
   error $
     errorMsg (E.locOf e) "Only top-level function definitions are supported."
-forward (E.AppExp (E.LetPat _ (E.Id vn _ _) x in_body _) _) = do
+forward_ (E.AppExp (E.LetPat _ (E.Id vn _ _) x in_body _) _) = do
   trackNamesOfFinalLetBody in_body
   fs <- forwardLetEffects [Just vn] x
   -- TODO Merge forwardLetEffects into
@@ -430,7 +450,7 @@ forward (E.AppExp (E.LetPat _ (E.Id vn _ _) x in_body _) _) = do
   -- and then get rid of it.
   inferProperties [Just vn] x
   bindfn vn fs >> forward in_body
-forward (E.AppExp (E.LetPat _ (E.TuplePat patterns _) x body _) _) = do
+forward_ (E.AppExp (E.LetPat _ (E.TuplePat patterns _) x body _) _) = do
   trackNamesOfFinalLetBody body
   let bound_names = map fst $ mconcat $ map patternMapAligned patterns
   fs <- forwardLetEffects bound_names x
@@ -440,29 +460,29 @@ forward (E.AppExp (E.LetPat _ (E.TuplePat patterns _) x body _) _) = do
   where
     bindfnOrDiscard ((Nothing, _), _) = pure ()
     bindfnOrDiscard ((Just vn, _), indexfn) = void (bindfn vn [indexfn])
-forward (E.Literal (E.BoolValue x) _) =
+forward_ (E.Literal (E.BoolValue x) _) =
   pure . fromScalar . sym2SoP $ Bool x
-forward (E.Literal (E.SignedValue (E.Int64Value x)) _) =
+forward_ (E.Literal (E.SignedValue (E.Int64Value x)) _) =
   pure . fromScalar . int2SoP $ toInteger x
-forward (E.Literal (E.FloatValue {}) _) = do
+forward_ (E.Literal (E.FloatValue {}) _) = do
   fromScalar . sym2SoP . Var <$> newNameFromString "float"
-forward (E.IntLit x _ _) =
+forward_ (E.IntLit x _ _) =
   pure . fromScalar $ int2SoP x
-forward (E.FloatLit {}) = do
+forward_ (E.FloatLit {}) = do
   fromScalar . sym2SoP . Var <$> newNameFromString "float"
-forward (E.Negate x _) = do
+forward_ (E.Negate x _) = do
   -- Numeric negation.
   map negf <$> forward x
   where
     negf f = f {body = cases [(p, negSoP v) | (p, v) <- casesToList (body f)]}
-forward e@(E.Var (E.QualName _ vn) _ _) = do
+forward_ e@(E.Var (E.QualName _ vn) _ _) = do
   bindings <- getIndexFns
   case M.lookup vn bindings of
     Just indexfns -> pure indexfns
     _ -> newIndexFn vn (E.typeOf e)
-forward (E.TupLit xs _) = do
+forward_ (E.TupLit xs _) = do
   mconcat <$> mapM forward xs
-forward expr@(E.AppExp (E.Index e_xs slice loc) _)
+forward_ expr@(E.AppExp (E.Index e_xs slice loc) _)
   -- Indexing on the form e_1[e_2].
   | [E.DimFix e_idx] <- slice = do
       f_xss <- forward e_xs
@@ -529,15 +549,15 @@ forward expr@(E.AppExp (E.Index e_xs slice loc) _)
       unless (null $ shape f) $ error "E.Index: internal error"
       pure $ Just f
     forwardDim (E.DimSlice {}) = pure Nothing
-forward (E.Not e _) = do
+forward_ (E.Not e _) = do
   mapM negf =<< forward e
   where
     negf f =
       rewrite $ f {body = cmapValues (mapSymSoP (sym2SoP . neg)) (body f)}
-forward (E.AppExp (E.BinOp (vn_op, _) _ (_, _) (_, _) _) _)
+forward_ (E.AppExp (E.BinOp (vn_op, _) _ (_, _) (_, _) _) _)
   | "++" <- E.baseString $ E.qualLeaf vn_op = do
       error "Limitation: Must bind (++) result to a name."
-forward (E.AppExp (E.BinOp (op', _) _ (x', _) (y', _) _) _)
+forward_ (E.AppExp (E.BinOp (op', _) _ (x', _) (y', _) _) _)
   | E.baseTag (E.qualLeaf op') <= E.maxIntrinsicTag,
     name <- E.baseString $ E.qualLeaf op',
     Just bop <- L.find ((name ==) . prettyStr) [minBound .. maxBound :: E.BinOp] = do
@@ -606,7 +626,7 @@ forward (E.AppExp (E.BinOp (op', _) _ (x', _) (y', _) _) _)
         x_geq_y <- x $>= y
         when (isYes x_geq_y) $
           addRelSymbol (int2SoP 1 :<= q)
-forward (E.AppExp (E.If e_c e_t e_f _) _) = do
+forward_ (E.AppExp (E.If e_c e_t e_f _) _) = do
   cs <- rollbackAlgEnv $ forward e_c
   let f_c = case cs of
         [v] -> v
@@ -641,9 +661,9 @@ forward (E.AppExp (E.If e_c e_t e_f _) _) = do
             else zipWith (zipWith (\(Forall i (Iota n)) (Forall _ (Iota m)) -> Forall i . Iota . flattenCases $ cases [(Var c, n), (neg (Var c), m)])) (shape t) (shape f)
     substParams (IndexFn new_shape gs) [(c, f_c), (t_branch, t), (f_branch, f)]
       >>= rewrite
-forward (E.Lambda _ _ _ _ loc) =
+forward_ (E.Lambda _ _ _ _ loc) =
   error $ errorMsg loc "Cannot create index function for unapplied lambda."
-forward expr@(E.AppExp (E.Apply e_f args loc) appres)
+forward_ expr@(E.AppExp (E.Apply e_f args loc) appres)
   | Just fname <- getFun e_f,
     "map" `L.isPrefixOf` fname,
     E.Lambda params lam_body _ _ _ : _args <- getArgs args,
@@ -860,7 +880,7 @@ forward expr@(E.AppExp (E.Apply e_f args loc) appres)
                   }
           fn <- substParams g_fn (zip arg_names arg_fns)
           pure [fn]
-forward (E.AppExp (E.Loop _sz _init_pat _init form e_body _loc) _) = do
+forward_ (E.AppExp (E.Loop _sz _init_pat _init form e_body _loc) _) = do
   fs <- rollbackAlgEnv $ do
     case form of
       (E.For ident e_sz) -> do
@@ -874,10 +894,10 @@ forward (E.AppExp (E.Loop _sz _init_pat _init form e_body _loc) _) = do
       _ -> error "not implemented"
     forward e_body
   mapM (mkUninterpreted []) fs
-forward (E.Coerce e _ _ _) = do
+forward_ (E.Coerce e _ _ _) = do
   -- No-op; I've only seen coercions that are hints for array sizes.
   forward e
-forward e = do
+forward_ e = do
   -- XXX Need to know the size of e to create uninterpreted functions;
   -- otherwise verification breaks (we can prove lots of array properties
   -- erroneously on a single element/scalar array).
