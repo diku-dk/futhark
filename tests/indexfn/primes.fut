@@ -53,15 +53,22 @@ def replicate_like 't 't2 [n] (_: [n]t) (x: t2): [n]t2 =
   replicate n x
 
 
+def div
+    (x: {i64 | \x -> Range x (1,inf)})
+    (y: {i64 | \y -> Range y (1,x+1)})
+    : {i64 | \z -> Range z (1,inf)} =
+  x / y
+
 def divider [nops]
     (n: {i64 | \n -> Range n (1,inf)})
-    (primes: {[nops]i64 | \ys -> Range ys (2,inf)})
-    : {[nops]i64 | \ys -> Assume (Range ys (0,inf))} =
-  map (\p -> n / p - 1) primes
+    (primes: {[nops]i64 | \ys -> Range ys (2,n+1)})
+    : {[nops]i64 | \ys -> Range ys (0,inf)} =
+  let qs = map (\p -> div n p) primes
+  in map (\q -> q - 1) qs
 
 def irregParKerII1Expl [nops]
       (n: {i64 | \n -> Range n (1,inf)})
-      (primes: {[nops]i64 | \ys -> Range ys (2,inf)})
+      (primes: {[nops]i64 | \ys -> Range ys (2,n+1)})
       : {[]i64 | \x -> Range x (1, inf)} =
   let shp = divider n primes
   let (II1, B) = segment_ids shp
@@ -73,7 +80,7 @@ def irregParKerII1Expl [nops]
     ) II1 (iota_like II1)
   in  not_primes
 
-def filterTrueInds [n] (bs: [n]bool) : {[]i64 | \ys -> Range ys (2,inf)} =
+def filterTrueInds [n] (bs: [n]bool) : {[]i64 | \ys -> Range ys (2,n+2)} =
   let cs = map (\b -> if b then 1 else 0) bs
   let indT = scan (+) 0 cs
   let len  = if n > 0 then indT[n-1] else 0
@@ -86,21 +93,20 @@ def filterTrueInds [n] (bs: [n]bool) : {[]i64 | \ys -> Range ys (2,inf)} =
 
 def min
     (n: {i64 | \n -> Range n (1,inf)})
-    (len: {i64 | \n -> Range n (1,inf)})
+    (len: {i64 | \l -> Range l (1,n+1)})
     : {i64 | \len' ->
-      Range len' (1,inf)
+      Range len' (len,inf)
     } =
   if n / len < len then n else len*len
 
 def oneIter [len_sq_primes]
       (n64: {i64 | \n -> Range n (1,inf)})
-      (len: {i64 | \n -> Range n (1,inf)})
-      (sq_primes : {[len_sq_primes]i64 | \ys -> Range ys (2,inf)})
+      (len: {i64 | \l -> Range l (1,n64+1)})
+      (sq_primes : {[len_sq_primes]i64 | \ys -> Range ys (2,len+1)})
       : {([]i64, i64) | \(xs,len) ->
-        Range xs (2,inf) && Range len (1,inf)
+        Range xs (2,len+1) && Range len (1,inf)
       } =
-  let lensq = len * len
-  let len = min n64 lensq
+  let len = min n64 len
   let not_primes = irregParKerII1Expl len sq_primes
 
   let false_array = map (\_ -> false) not_primes
@@ -111,8 +117,11 @@ def oneIter [len_sq_primes]
   let xs = filterTrueInds prime_flags
   in  (xs, len)
   
-def primesFlat (n : {i64 | \n -> Range n (1,inf)}) (sq_primes: {[16]i64 | \ys -> Range ys (2,inf)}) : {[]i64 | \_ -> true} =
-  let len = length sq_primes
+def primesFlat [m]
+    (n : {i64 | \n -> Range n (1,inf)})
+    (len: {i64 | \l -> Range l (1,n+1)})
+    (sq_primes: {[m]i64 | \ys -> Range ys (2,len+1)})
+    : {[]i64 | \_ -> true} =
   let (res, _) =
     -- We have to comment out the loop itself because Futhark's existing size
     -- type unification algorithm has to be extended to unify sizes that appear
