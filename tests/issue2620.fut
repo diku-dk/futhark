@@ -1,4 +1,5 @@
 -- ==
+-- tags { no_webgpu }
 -- entry: top_scan
 -- input { true [1i64, 2i64] } output { [1i64, 3i64] }
 -- input { false [1i64, 2i64] } error: precondition_ok

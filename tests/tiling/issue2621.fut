@@ -1,4 +1,5 @@
 -- ==
+-- tags { no_webgpu }
 -- entry: main
 -- "six_rows_one_step" input {
 --   1i64

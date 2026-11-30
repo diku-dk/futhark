@@ -2,7 +2,6 @@
 -- the handling of the loop.  The loop parameter 'y' is different for
 -- each thread, so the reduction over it must not be tiled.
 -- ==
--- tags { no_webgpu }
 -- input {
 --   [[3f32, 2f32, 1f32, 1f32]]
 --   [[[13f32, 4f32, 4f32, 1f32], [1f32, 13f32, 3f32, 4f32], [2f32, 2f32, 12f32, 4f32], [2f32, 3f32, 3f32, 13f32]],

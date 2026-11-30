@@ -1,4 +1,5 @@
 -- ==
+-- tags { no_webgpu }
 -- input {
 --   5i64
 --   [[1i64, 2i64, 3i64, 4i64], [2i64, 0i64, 1i64, 3i64]]
@@ -41,7 +42,8 @@ entry dynamic [m] [n] (steps: i64) (xs: [m][n]i64) (ys: [m][n]i64) : [m][n]i64 =
               let s = i64.sum next
               in (b, next, map (+ s) a)
           in map2 (+) a c)
-       xs ys
+       xs
+       ys
 
 -- A consuming parameter rotated into a nonconsuming one.
 -- ==
