@@ -300,10 +300,9 @@ def semihull [n] (startx: f64, starty: f64) (endx: f64, endy: f64) (points0 : [n
   in hull'
 
 def pmin p0 p1 q0 q1: {(f64,f64) | \_ -> true} =
-  -- Applying the identity function makes the index function uninterpreted.
-  (\x -> x) (if point_less (p0,p1) (q0,q1) then (p0,p1) else (q0,q1))
+  (if point_less (p0,p1) (q0,q1) then (p0,p1) else (q0,q1))
 def pmax p0 p1 q0 q1: {(f64,f64) | \_ -> true} =
-  (\x -> x) (if point_less (p0,p1) (q0,q1) then (q0,q1) else (p0,p1))
+  (if point_less (p0,p1) (q0,q1) then (q0,q1) else (p0,p1))
 
 def get_leftmost (n: {i64 | \n -> Range n (1,inf)}) (ps0: [n]f64) (ps1: [n]f64): {(f64, f64) | \_ -> true} =
   let ps = zip ps0 ps1

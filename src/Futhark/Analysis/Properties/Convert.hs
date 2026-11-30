@@ -111,7 +111,7 @@ mkIndexFnDecs (E.ValDec vb : rest) = do
 mkIndexFnDecs (_ : ds) = mkIndexFnDecs ds
 
 mkIndexFnValBind :: E.ValBind -> IndexFnM [IndexFn]
-mkIndexFnValBind val@(E.ValBind _ vn (Just te) _ type_params params body _ _ val_loc)
+mkIndexFnValBind val@(E.ValBind _ vn (Just te) ret type_params params body _ _ val_loc)
   | hasRefinement te = do
       clearAlgEnv
       setOutputNames []
@@ -124,8 +124,14 @@ mkIndexFnValBind val@(E.ValBind _ vn (Just te) _ type_params params body _ _ val
       forM_ size_vars addSizeVariable
       indexfns <- forward body >>= mapM rewrite >>= bindfn vn
       checkPostcondition vn indexfns te
-      insertTopLevel vn (mkApplyIndexFn vn size_vars params te indexfns)
-      out <- mapM (changeScope (S.fromList $ size_vars <> arg_vars)) indexfns
+      -- Index functions are integer polynomials; floating-point arithmetic
+      -- is not modelled, so scalar float returns are left uninterpreted.
+      indexfns' <-
+        if isScalarFloat (E.retType $ E.unInfo ret)
+          then mapM (mkUninterpretedBody (size_vars <> arg_vars)) indexfns
+          else pure indexfns
+      insertTopLevel vn (mkApplyIndexFn vn size_vars params te indexfns')
+      out <- mapM (changeScope (S.fromList $ size_vars <> arg_vars)) indexfns'
       printM 2 $ prettyBinding vn out
       pure out
   where
@@ -1591,6 +1597,13 @@ getTERefine _ = []
 
 hasRefinement :: E.TypeExp E.Exp E.VName -> Bool
 hasRefinement = not . null . getTERefine
+
+-- A float, or a tuple of floats.
+isScalarFloat :: E.TypeBase d as -> Bool
+isScalarFloat (E.Scalar (E.Refinement t _)) = isScalarFloat t
+isScalarFloat (E.Scalar (E.Prim (E.FloatType _))) = True
+isScalarFloat (E.Scalar (E.Record fs)) = not (null fs) && all isScalarFloat fs
+isScalarFloat _ = False
 
 shapeOf :: E.TypeBase E.Exp as -> IndexFnM [SoP Symbol]
 shapeOf (E.Scalar (E.Refinement t _)) = shapeOf t

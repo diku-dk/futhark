@@ -4,10 +4,8 @@ def indexN [cols]
     (i: {i64 | \v -> Range v (0, rows)})
     (j: {i64 | \v -> Range v (0, cols)})
     (jc: f32): {f32 | \_ -> true } =
-    -- The identitity function is a little trick to make the index function
-    -- for this uninterpreted to speed up the analysis.
     let idx = image[if i == 0 then i else i - 1, j] - jc
-    in (\x -> x) idx
+    in idx
 
 def indexS [cols]
     (rows: {i64 |\v -> Range v (1,inf)})
@@ -16,7 +14,7 @@ def indexS [cols]
     (j: {i64 | \v -> Range v (0, cols)})
     (jc: f32): {f32 | \_ -> true } =
     let idx = image[if i == rows - 1 then i else i + 1, j] - jc
-    in (\x -> x) idx
+    in idx
 
 def indexW [rows]
     (cols: {i64 |\v -> Range v (1,inf)})
@@ -25,7 +23,7 @@ def indexW [rows]
     (j: {i64 | \v -> Range v (0, cols)})
     (jc: f32): {f32 | \_ -> true } =
     let dW_k = image[i, if j == 0 then j else j - 1] - jc
-    in (\x -> x) dW_k
+    in dW_k
 
 def indexE [rows]
     (cols: {i64 |\v -> Range v (1,inf)})
@@ -34,13 +32,10 @@ def indexE [rows]
     (j: {i64 | \v -> Range v (0, cols)})
     (jc: f32): {f32 | \_ -> true } =
     let dE_k = image[i, if j == cols - 1 then j else j + 1] - jc
-    in (\x -> x) dE_k
+    in dE_k
 
 def f32_sum [n] (xs: [n]f32): {f32 | \_ -> true} =
-  -- Applying the identity function makes the index function uninterpreted.
-  -- We do this because the implementation doesn't support sums over flattened
-  -- arrays yet.
-  (\x -> x) (if n > 0 then (scan (+) 0 xs)[n-1] else 0)
+  (if n > 0 then (scan (+) 0 xs)[n-1] else 0)
 
 def calc_stats [rows] [cols]
     (image: [rows][cols]f32)
@@ -108,8 +103,7 @@ def calc_d
     (cE: f32)
     (dE_k: f32)
     : {f32 | \_ -> true} =
-  -- Applying the identity function makes the index function uninterpreted.
-  (\x -> x) (cN * dN_k + cS * dS_k + cW * dW_k + cE * dE_k)
+  (cN * dN_k + cS * dS_k + cW * dW_k + cE * dE_k)
 
 def srad_iter [rows] [cols]
     (image: [rows][cols]f32)
