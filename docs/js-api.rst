@@ -6,8 +6,7 @@ JavaScript API Reference
 The :ref:`futhark-wasm(1)`, :ref:`futhark-wasm-multicore(1)`, and
 :ref:`futhark-webgpu(1)` compilers produce JavaScript libraries when used with
 ``--library``. This chapter describes the API exposed by these libraries. The
-generated libraries work in both Node.js and browsers, but with various caveats
-(particularly as WebGPU is concerned).
+generated libraries work in both Node.js and browsers.
 
 First a warning: **the JavaScript API is experimental**. It may change
 incompatibly even in minor versions of the compiler.
@@ -43,7 +42,7 @@ Memory management is completely manual, as JavaScript does not support
 finalizers that could let Futhark hook into the garbage collector. You are
 responsible for eventually freeing all objects produced by the API, using the
 appropriate methods. Failure to free objects can result in memory leaks. Using
-an object after is has been freed leads to unspecified behaviour.
+an object after it has been freed leads to unspecified behaviour.
 
 Methods that may run Futhark code are asynchronous, and return a promise. The
 asynchronous operations on a ``FutharkContext`` run one at a time, in the order
@@ -84,7 +83,7 @@ construct arrays, call entry points, and free resources.
      their values.
 
    * ``num_threads``: the number of threads to use. Only supported by
-   :ref:`futhark-wasm-multicore(1)`.
+     :ref:`futhark-wasm-multicore(1)`.
 
    With :ref:`futhark-wasm-multicore(1)`, ``init()`` fails unless
    ``SharedArrayBuffer`` is available, which in a browser requires the page to
