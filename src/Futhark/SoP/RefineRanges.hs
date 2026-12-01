@@ -3,10 +3,11 @@
 -- | Functionality for processing the range environment
 module Futhark.SoP.RefineRanges
   ( addIneqZeros,
+    lowerPredsOnto,
   )
 where
 
-import Control.Monad (filterM, forM)
+import Control.Monad (filterM, forM, forM_, unless, void)
 import Data.Map.Strict qualified as M
 import Data.MultiSet qualified as MS
 import Data.Set (Set)
@@ -21,6 +22,7 @@ import Futhark.Util.Pretty (Pretty (pretty))
 --   for each 'PrimExp' in the set.
 addIneqZeros :: forall u e p m. (MonadSoP u e p m) => Set (SoP u >= 0) -> m ()
 addIneqZeros sops = do
+  modifyEnv $ \env -> env {preds = preds env <> sops}
   ineq_cands <-
     mconcat
       <$> mapM mkRangeCands (S.toList sops)
@@ -206,3 +208,31 @@ addRangeCands cand_set = do
       | otherwise = (acc, acc_rank)
       where
         cand_rank = rankCand rs cand
+
+-- | Query-directed lowering of the predicate environment onto symbol @t@:
+--   every predicate in which @t@ can be isolated is (re-)lowered to a bound
+--   on @t@, so that eliminating @t@ sees all constraints on it.
+--
+--   The eager lowering in 'addIneqZeros' picks one orientation per predicate
+--   and drops candidates that would make the range environment cyclic, so a
+--   predicate may be lost (e.g., @n >= len*len@ when @len <= n@ is already a
+--   range on @len@). To keep the environment cycle-free here, bounds on other
+--   symbols that refer to @t@ are removed first; removing assumptions is
+--   sound. A candidate is still skipped if it would introduce a cycle.
+lowerPredsOnto :: (MonadSoP u e p m) => u -> m ()
+lowerPredsOnto t = do
+  modifyEnv $ \env -> env {ranges = M.mapWithKey dropT (ranges env)}
+  ps <- getPreds
+  cands <- mconcat <$> mapM mkRangeCands (S.toList ps)
+  forM_ (S.toList cands) $ \cand ->
+    case cand of
+      RangeCand _ sym sop | sym == t -> do
+        rs <- getRanges
+        unless (any (t `isRangeRelatedTo`) (transitiveClosure rs sop)) $
+          void (refineRangeInEnv cand)
+      _ -> pure ()
+  where
+    refersToT b = any (t `isRangeRelatedTo`) (free b <> foldMap rangeRelatedTo (free b))
+    dropT sym r@(Range lbs k ubs)
+      | sym == t = r
+      | otherwise = Range (S.filter (not . refersToT) lbs) k (S.filter (not . refersToT) ubs)

@@ -36,8 +36,11 @@ import Futhark.Analysis.Properties.Property (Property (..))
 import Futhark.Analysis.Properties.Symbol (Symbol (..), toCNF, neg)
 import Futhark.SoP.FourierMotzkin (($/=$), ($<$), ($<=$), ($==$), ($>$), ($>=$))
 import Futhark.SoP.Refine (addRel, addRels)
-import Futhark.SoP.SoP (Rel (..), SoP, int2SoP, sym2SoP, (.+.), (.-.), justSym)
+import Futhark.SoP.RefineRanges (lowerPredsOnto)
+import Futhark.SoP.Util (anyM)
+import Futhark.SoP.SoP (Free (..), Rel (..), SoP, int2SoP, sym2SoP, (.*.), (.+.), (.-.), justSym)
 import Futhark.Util.Pretty (Pretty (pretty), viaShow)
+import Language.Futhark qualified as E
 
 -- Fourer Motzkin Elimination solver may return True or False.
 -- True means the query holds. False means "I don't know".
@@ -116,6 +119,7 @@ addRelSymbol p = do
   maybe (pure ()) addRel rel
   props <- toProps p
   forM_ props addProperty_
+  mapM_ addRelSymbol =<< divisionFree p
   where
     toRel :: Symbol -> IndexFnM (Maybe (Rel Algebra.Symbol))
     toRel = runMaybeT . toRel_
@@ -164,6 +168,39 @@ addRelSymbol p = do
         getProps (Prop prop) = [prop]
         getProps (a :&& b) = getProps a <> getProps b
         getProps _ = []
+
+-- | Division-free equivalents of comparisons with (uninterpreted) integer
+-- division by a positive divisor. Integer division rounds towards negative
+-- infinity, so for @y > 0@:
+--
+-- > x / y < a   <=>  x < a*y
+-- > x / y >= a  <=>  x >= a*y
+--
+-- and @x / y <= a@ and @x / y > a@ follow by comparing against @a + 1@.
+divisionFree :: Symbol -> IndexFnM [Symbol]
+divisionFree (p :&& q) = (<>) <$> divisionFree p <*> divisionFree q
+divisionFree p = case p of
+  x :< a | Just q <- quotient x -> lt q a
+  x :>= a | Just q <- quotient x -> ge q a
+  x :<= a | Just q <- quotient x -> lt q (a .+. int2SoP 1)
+  x :> a | Just q <- quotient x -> ge q (a .+. int2SoP 1)
+  a :> x | Just q <- quotient x -> lt q a
+  a :<= x | Just q <- quotient x -> ge q a
+  a :>= x | Just q <- quotient x -> lt q (a .+. int2SoP 1)
+  a :< x | Just q <- quotient x -> ge q (a .+. int2SoP 1)
+  _ -> pure []
+  where
+    quotient e
+      | Just (Apply (Var d) [x, y]) <- justSym e,
+        E.baseTag d <= E.maxIntrinsicTag,
+        E.baseString d == "/" =
+          Just (x, y)
+      | otherwise = Nothing
+    lt (x, y) a = ifPositive y (x :< a .*. y)
+    ge (x, y) a = ifPositive y (x :>= a .*. y)
+    ifPositive y r = do
+      pos <- y $>= int2SoP 1
+      pure [r | isYes pos]
 
 -- | Add relations derived from the iterator to the algebraic environment.
 addRelShape :: [[Iterator]] -> IndexFnM ()
@@ -220,7 +257,16 @@ convFME op x y = rollbackAlgEnv $ do
   a <- toAlgebra x
   b <- toAlgebra y
   ans <- a `op` b
-  pure $ if ans then Yes else Unknown
+  if ans
+    then pure Yes
+    else answerFromBool <$> anyM (queryDirected a b) (S.toList $ free a <> free b)
+  where
+    -- The eager lowering of the predicate environment to ranges may have
+    -- dropped predicates to stay cycle-free. Lower it once more,
+    -- directed by the query, onto each of the query's symbols.
+    queryDirected a b t = rollbackAlgEnv $ do
+      lowerPredsOnto t
+      a `op` b
 
 ($<) :: SoP Symbol -> SoP Symbol -> IndexFnM Answer
 ($<) = convFME ($<$)

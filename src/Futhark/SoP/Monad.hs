@@ -100,6 +100,7 @@ class
   getRanges :: m (RangeEnv u)
   getEquivs :: m (EquivEnv u)
   getProperties :: m (Map u (Set p))
+  getPreds :: m (Set (SoP u))
   modifyEnv :: (AlgEnv u e p -> AlgEnv u e p) -> m ()
   findSymLEq0 :: SoP u -> m (SoP u, Maybe (u, Range u))
   findSymLEq0 = findSymLEq0Def
@@ -205,6 +206,8 @@ instance
   getEquivs = SoPMT $ gets equivs
 
   getProperties = SoPMT $ gets properties
+
+  getPreds = SoPMT $ gets preds
 
   modifyEnv f = SoPMT $ modify f
 
@@ -348,16 +351,20 @@ data AlgEnv u e p = AlgEnv
     -- | Binds symbols to ranges (in sum-of-product form).
     ranges :: RangeEnv u,
     -- | Properties of symbols
-    properties :: Map u (Set p)
+    properties :: Map u (Set p),
+    -- | Assumed predicates @sop >= 0@ (the predicate environment). Ranges
+    -- are a cycle-free lowering of these; a predicate whose lowering would
+    -- introduce a cycle is only kept here.
+    preds :: Set (SoP u)
   }
   deriving (Ord, Show, Eq)
 
 instance (Ord u, Ord e) => Semigroup (AlgEnv u e p) where
-  AlgEnv u1 s1 r1 p1 <> AlgEnv u2 s2 r2 p2 =
-    AlgEnv (u1 <> u2) (s1 <> s2) (r1 <> r2) (p1 <> p2)
+  AlgEnv u1 s1 r1 p1 q1 <> AlgEnv u2 s2 r2 p2 q2 =
+    AlgEnv (u1 <> u2) (s1 <> s2) (r1 <> r2) (p1 <> p2) (q1 <> q2)
 
 instance (Ord u, Ord e) => Monoid (AlgEnv u e p) where
-  mempty = AlgEnv mempty mempty mempty mempty
+  mempty = AlgEnv mempty mempty mempty mempty mempty
 
 instance (Pretty u, Pretty e, Pretty p) => Pretty (AlgEnv u e p) where
   pretty env =
@@ -373,6 +380,9 @@ instance (Pretty u, Pretty e, Pretty p) => Pretty (AlgEnv u e p) where
         <> line
         <> "Properties: "
         <> pretty (M.toList $ properties env)
+        <> line
+        <> "Predicates: "
+        <> stack (map (\x -> pretty x <> " >= 0") (S.toList $ preds env))
 
 class (Ord u, Free u u) => RangeRelated u where
   freevar :: SoP u -> S.Set u

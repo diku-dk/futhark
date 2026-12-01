@@ -95,7 +95,7 @@ def min
     (n: {i64 | \n -> Range n (1,inf)})
     (len: {i64 | \l -> Range l (1,n+1)})
     : {i64 | \len' ->
-      Range len' (len,inf)
+      Range len' (len,n+1)
     } =
   if n / len < len then n else len*len
 
@@ -104,7 +104,7 @@ def oneIter [len_sq_primes]
       (len: {i64 | \l -> Range l (1,n64+1)})
       (sq_primes : {[len_sq_primes]i64 | \ys -> Range ys (2,len+1)})
       : {([]i64, i64) | \(xs,len) ->
-        Range xs (2,len+1) && Range len (1,inf)
+        Range xs (2,len+1) && Range len (1,n64+1)
       } =
   let len = min n64 len
   let not_primes = irregParKerII1Expl len sq_primes
@@ -123,16 +123,8 @@ def primesFlat [m]
     (sq_primes: {[m]i64 | \ys -> Range ys (2,len+1)})
     : {[]i64 | \_ -> true} =
   let (res, _) =
-    -- We have to comment out the loop itself because Futhark's existing size
-    -- type unification algorithm has to be extended to unify sizes that appear
-    -- inside our annotations, which are attached to the types.
-    --
-    -- This is wholly unrelated to the correctness of our system; our annotations
-    -- could be completely decoupled from Futhark's type checker (e.g., as
-    -- code comments).
-    --
-    -- loop (sq_primes, len) while len < n64 do
-    oneIter n len sq_primes
+    loop (sq_primes, len) while len < n do
+      oneIter n len sq_primes
   in res
 
 -- We don't analyze the entry.

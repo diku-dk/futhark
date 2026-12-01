@@ -108,6 +108,7 @@ instance MonadSoP Algebra.Symbol Symbol (Property Algebra.Symbol) IndexFnM where
   getRanges = gets (ranges . algenv)
   getEquivs = gets (equivs . algenv)
   getProperties = gets (properties . algenv)
+  getPreds = gets (preds . algenv)
   modifyEnv f = modify $ \env -> env {algenv = f $ algenv env}
   findSymLEq0 = Algebra.findSymbolLEq0
 
