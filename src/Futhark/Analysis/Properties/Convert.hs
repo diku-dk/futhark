@@ -10,7 +10,8 @@ import Data.Functor ((<&>))
 import Data.List qualified as L
 import Data.List.NonEmpty qualified as NE
 import Data.Map qualified as M
-import Data.Maybe (catMaybes, fromJust, fromMaybe, isJust, mapMaybe)
+import Data.Functor.Identity (runIdentity)
+import Data.Maybe (catMaybes, fromJust, fromMaybe, isJust, isNothing, mapMaybe)
 import Data.Set qualified as S
 import Futhark.Analysis.Properties.AlgebraBridge (algebraContext, fromAlgebra, simplify, toAlgebra)
 import Futhark.Analysis.Properties.AlgebraBridge.Util
@@ -35,6 +36,7 @@ import Futhark.SoP.Refine (addRel)
 import Futhark.SoP.SoP (Rel (..), SoP, int2SoP, justAffine, justConstant, justSym, mapSymSoP, negSoP, sym2SoP, (.*.), (.+.), (.-.), (./.), (~*~), (~+~), (~-~))
 import Futhark.Util.Pretty (Pretty)
 import Language.Futhark qualified as E
+import Language.Futhark.Traversals (ASTMapper (..), astMap, bareExp, identityMapper)
 import Language.Futhark.Semantic (FileModule (fileProg), ImportName, Imports)
 
 propertyPrelude :: S.Set String
@@ -125,6 +127,7 @@ mkIndexFnValBind val@(E.ValBind _ vn (Just te) _ type_params params body _ _ val
       indexfns <- forward body >>= mapM rewrite >>= bindfn vn
       checkPostcondition vn indexfns te
       insertTopLevel vn (mkApplyIndexFn vn size_vars params te indexfns)
+      insertTopLevelSig vn (size_vars, params, te)
       out <- mapM (changeScope (S.fromList $ size_vars <> arg_vars)) indexfns
       printM 2 $ prettyBinding vn out
       pure out
@@ -369,24 +372,30 @@ renamingRep actual_args actual_arg_exprs =
 -- the refinement of a parameter can use previous parameters:
 --   (x : []i64) (n : {i64 | (== sum x))
 checkPreconditions :: (Pretty u, Pretty (E.Shape dim)) => E.SrcLoc -> E.VName -> [E.PatBase E.Info E.VName (E.TypeBase dim u)] -> ([[(E.VName, IndexFn)]], [[(E.VName, SoP Symbol)]]) -> M.Map E.VName (SoP Symbol) -> IndexFnM (M.Map E.VName (SoP Symbol))
-checkPreconditions loc g pats (actual_args, actual_sizes) name_rep = do
+checkPreconditions loc g pats = checkPreconditionsOn (map (const True) pats) loc g pats
+
+-- Like checkPreconditions, but only checks (and assumes) the preconditions
+-- of parameters marked True. Unmarked parameters are still put in scope.
+checkPreconditionsOn :: (Pretty u, Pretty (E.Shape dim)) => [Bool] -> E.SrcLoc -> E.VName -> [E.PatBase E.Info E.VName (E.TypeBase dim u)] -> ([[(E.VName, IndexFn)]], [[(E.VName, SoP Symbol)]]) -> M.Map E.VName (SoP Symbol) -> IndexFnM (M.Map E.VName (SoP Symbol))
+checkPreconditionsOn marks loc g pats (actual_args, actual_sizes) name_rep = do
   let size_rep = M.fromList $ mconcat actual_sizes
   rollbackAlgEnv $
     foldM_
-      ( \args_in_scope (pat, arg) -> do
+      ( \args_in_scope (marked, pat, arg) -> do
           let scope = args_in_scope <> arg
-          effects <- checkPatPrecondition scope pat size_rep
-          -- Temporarily add preconditions to the environment so that subsequent
-          -- preconditions can be validated against previous arguments. Example:
-          --   def f (x: | Range x (0..n)) (y: | For y (\i -> P(y[x[i]])))
-          --   def g a b = f a b
-          -- Indexing y[x[i]] is only safe if x's internal Range is in scope.
-          -- No name substitutions because we want to add it on `x`, not g's `a`.
-          forM_ effects $ \effect -> effect (mempty, scope, mempty)
+          when marked $ do
+            effects <- checkPatPrecondition scope pat size_rep
+            -- Temporarily add preconditions to the environment so that subsequent
+            -- preconditions can be validated against previous arguments. Example:
+            --   def f (x: | Range x (0..n)) (y: | For y (\i -> P(y[x[i]])))
+            --   def g a b = f a b
+            -- Indexing y[x[i]] is only safe if x's internal Range is in scope.
+            -- No name substitutions because we want to add it on `x`, not g's `a`.
+            forM_ effects $ \effect -> effect (mempty, scope, mempty)
           pure scope
       )
       []
-      (zip pats actual_args)
+      (zip3 marks pats actual_args)
 
   pure size_rep
   where
@@ -880,20 +889,12 @@ forward_ expr@(E.AppExp (E.Apply e_f args loc) appres)
                   }
           fn <- substParams g_fn (zip arg_names arg_fns)
           pure [fn]
-forward_ (E.AppExp (E.Loop _sz _init_pat _init form e_body _loc) _) = do
-  fs <- rollbackAlgEnv $ do
-    case form of
-      (E.For ident e_sz) -> do
-        let i = E.identName ident
-        sizes <- map justSingleCase <$> forward e_sz
-        forM_ sizes . mapM_ $ \sz ->
-          assume (int2SoP 0 :<= sVar i :&& sVar i :< sz)
-      (E.While e_condition) -> do
-        conds <- map justSingleCase <$> forward e_condition
-        forM_ conds . mapM_ $ assume . sop2Symbol
-      _ -> error "not implemented"
-    forward e_body
-  mapM (mkUninterpreted []) fs
+forward_ e@(E.AppExp (E.Loop _sz _init_pat _init form e_body _loc) _) = do
+  y <- forwardLoop e
+  case y of
+    Just (_effect, fs) -> pure fs
+    Nothing -> forwardLoopUninterpreted form e_body
+
 forward_ (E.Coerce e _ _ _) = do
   -- No-op; I've only seen coercions that are hints for array sizes.
   forward e
@@ -1138,7 +1139,7 @@ forwardLetEffects [Just vn] e@(E.AppExp (E.Apply e_f args loc) _)
     stripParens (E.Parens x _) = stripParens x
     stripParens x = x
 forwardLetEffects bound_names x = do
-  y <- forwardApplyDef x
+  y <- forwardApplyDef x >>= maybe (forwardLoop x) (pure . Just)
   case y of
     Just (effect, fns) -> do
       printM 3 $ "Propating effects on " <> prettyStr bound_names
@@ -1185,6 +1186,190 @@ forwardApplyDef (E.AppExp (E.Apply f args loc) _)
         Just apply -> Just <$> apply loc args
         Nothing -> pure Nothing
 forwardApplyDef _ = pure Nothing
+
+-- Loops; rules WhileLoop/ForLoop and WhileLoopProp/ForLoopProp.
+--
+-- The loop body must be an application F a_1 ... a_m of a top-level definition
+-- with refinements, where the preconditions on the arguments that are loop
+-- variables coincide syntactically with F's postcondition (up to renaming of
+-- formal arguments to returns). These are then loop invariants.
+--
+-- Unlike the rules, F may also take loop-invariant arguments, provided that
+-- their preconditions do not depend on loop-variant names.
+--
+-- Returns Nothing if the body is not of this form.
+forwardLoop :: E.Exp -> IndexFnM (Maybe (ApplyEffect, [IndexFn]))
+forwardLoop (E.AppExp (E.Loop _ merge_pat (E.LoopInitExplicit e_init) form e_body loc) _)
+  | e_app@(E.AppExp (E.Apply e_f args _) _) <- stripParensExp e_body,
+    Just g <- justVName e_f,
+    Just arg_vns <- mapM justVName (getArgs args) = do
+      sig <- lookupTopLevelSig g
+      case sig of
+        Just (size_vars, pats, te)
+          | length pats == length arg_vns ->
+              Just <$> loopRule e_app args g size_vars pats te arg_vns
+        _ -> pure Nothing
+  where
+    loop_vars = map fst (patternMapAligned merge_pat)
+    n_loop_vars = length loop_vars
+    iterator = case form of
+      E.For ident _ -> Just (E.identName ident)
+      _ -> Nothing
+
+    loopRule e_app args g size_vars pats te arg_vns = do
+      let formals = map formalName pats
+          kinds = map classify arg_vns
+          loop_formals = [(j, x) | (LoopVar j, Just x) <- zip kinds formals]
+          variant_formals =
+            S.fromList [x | (k, Just x) <- zip kinds formals, k /= Invariant]
+          invariant_names =
+            mconcat
+              [ S.insert x (E.fvVars $ E.freeInType t)
+              | (Invariant, pat) <- zip kinds pats,
+                (Just x, t) <- patternMapAligned pat
+              ]
+          variant_sizes = S.fromList size_vars `S.difference` invariant_names
+          variant = variant_formals <> variant_sizes
+      unless (all (\j -> length (filter (== LoopVar j) kinds) <= 1) [0 .. n_loop_vars - 1]) $
+        failLoop "a loop variable is passed more than once to the loop body."
+
+      -- Preconditions on loop-invariant arguments (and the for-loop iterator)
+      -- must not depend on loop-variant names.
+      forM_ (zip kinds pats) $ \(k, pat) -> do
+        let allowed = case k of
+              LoopVar _ -> S.fromList (map snd loop_formals)
+              _ -> mempty
+        forM_ (preconditionsOf pat) $ \(_, lam_body) ->
+          let bad = E.fvVars (E.freeInExp lam_body) `S.intersection` (variant `S.difference` allowed)
+           in unless (S.null bad) . failLoop $
+                "precondition of "
+                  <> prettyStr pat
+                  <> " depends on loop-variant "
+                  <> prettyStr (S.toList bad)
+
+      -- Preconditions on loop variables must coincide with the postcondition.
+      cs <- forM [0 .. n_loop_vars - 1] $ \j -> newNameFromString ("loopvar" <> show j)
+      let formal_rep = M.fromList [(x, cs !! j) | (j, x) <- loop_formals]
+          pre =
+            mconcat
+              [ conjuncts $ renameExp (M.fromList [(p, cs !! j) | Just p <- [lam_param]] <> formal_rep) lam_body
+              | (LoopVar j, pat) <- zip kinds pats,
+                (lam_param, lam_body) <- preconditionsOf pat
+              ]
+      post <- fmap mconcat . forM (getTERefine te) $ \case
+        E.Lambda lam_params lam_body _ _ _
+          | ys <- map fst $ concatMap patternMapAligned lam_params,
+            length ys == n_loop_vars || all isNothing ys ->
+              pure . conjuncts $
+                renameExp (M.fromList [(y, c) | (Just y, c) <- zip ys cs]) lam_body
+        e -> failLoop $ "unsupported postcondition " <> prettyStr e
+      let canon = L.sort . filter (/= "true") . map (prettyStr . bareExp)
+      unless (canon pre == canon post) . failLoop $
+        "pre- and postconditions of "
+          <> prettyStr g
+          <> " do not coincide on the loop variables:\n  pre:  "
+          <> L.intercalate " && " (canon pre)
+          <> "\n  post: "
+          <> L.intercalate " && " (canon post)
+
+      f_init <- forward e_init
+      unless (length f_init == n_loop_vars) $
+        failLoop "loop variables must not be tuples."
+      forM_ (zip loop_vars f_init) $ \(x, f) ->
+        forM_ x $ \vn -> bindfn vn [f]
+
+      -- Check that the initial values satisfy the preconditions of F,
+      -- assuming the loop condition.
+      (effect, _) <- rollbackAlgEnv $ do
+        assumeLoopCondition form
+        fromJust <$> forwardApplyDef e_app
+
+      -- The loop condition may never hold, so the loop invariants are
+      -- checked once more on the initial values without assuming it.
+      (actual_args, actual_sizes) <- zipArgs loc pats args
+      let name_rep = renamingRep (mconcat actual_args) args
+      _ <-
+        checkPreconditionsOn
+          (map isLoopVar kinds)
+          loc
+          g
+          pats
+          (actual_args, actual_sizes)
+          name_rep
+      printM 1 $ "Loop invariants of " <> prettyStr g <> greenString " OK"
+
+      fs <- mapM (mkUninterpreted []) f_init
+      pure (effect, fs)
+
+    classify vn
+      | Just j <- L.elemIndex (Just vn) loop_vars = LoopVar j
+      | Just vn == iterator = Iterator
+      | otherwise = Invariant
+
+    isLoopVar (LoopVar _) = True
+    isLoopVar _ = False
+
+    formalName pat = case patternMapAligned pat of
+      [(x, _)] -> x
+      _ -> Nothing
+
+    failLoop :: String -> IndexFnM a
+    failLoop msg = error . errorMsg loc $ "Loop rule failed: " <> msg
+forwardLoop _ = pure Nothing
+
+-- Loop whose body is not an application of a top-level definition with
+-- refinements; the result is uninterpreted and nothing is known about it.
+forwardLoopUninterpreted :: E.LoopFormBase E.Info E.VName -> E.Exp -> IndexFnM [IndexFn]
+forwardLoopUninterpreted form e_body = do
+  fs <- rollbackAlgEnv $ do
+    assumeLoopCondition form
+    forward e_body
+  mapM (mkUninterpreted []) fs
+
+assumeLoopCondition :: E.LoopFormBase E.Info E.VName -> IndexFnM ()
+assumeLoopCondition (E.For ident e_sz) = do
+  let i = E.identName ident
+  sizes <- map justSingleCase <$> forward e_sz
+  forM_ sizes . mapM_ $ \sz ->
+    assume (int2SoP 0 :<= sVar i :&& sVar i :< sz)
+assumeLoopCondition (E.While e_condition) = do
+  conds <- map justSingleCase <$> forward e_condition
+  forM_ conds . mapM_ $ assume . sop2Symbol
+assumeLoopCondition _ = error "not implemented"
+
+data LoopArg = LoopVar Int | Iterator | Invariant
+  deriving (Eq)
+
+-- The refinement lambdas on a formal argument, as (lambda parameter, body).
+preconditionsOf :: E.Pat t -> [(Maybe E.VName, E.Exp)]
+preconditionsOf (E.PatParens p _) = preconditionsOf p
+preconditionsOf (E.PatAscription _ te _) =
+  [ (lam_param, lam_body)
+  | E.Lambda lam_params lam_body _ _ _ <- getTERefine te,
+    let lam_param = case concatMap patternMapAligned lam_params of
+          [(x, _)] -> x
+          _ -> Nothing
+  ]
+preconditionsOf _ = []
+
+conjuncts :: E.Exp -> [E.Exp]
+conjuncts e = case stripParensExp e of
+  E.AppExp (E.BinOp (op, _) _ (x, _) (y, _) _) _
+    | E.baseString (E.qualLeaf op) == "&&" -> conjuncts x <> conjuncts y
+  e' -> [e']
+
+renameExp :: M.Map E.VName E.VName -> E.Exp -> E.Exp
+renameExp names = runIdentity . astMap mapper
+  where
+    mapper =
+      identityMapper
+        { mapOnExp = astMap mapper,
+          mapOnName = \(E.QualName qs v) -> pure $ E.QualName qs (M.findWithDefault v v names)
+        }
+
+stripParensExp :: E.Exp -> E.Exp
+stripParensExp (E.Parens e _) = stripParensExp e
+stripParensExp e = e
 
 -- Property inference.
 inferProperties :: [Maybe E.VName] -> E.Exp -> IndexFnM ()

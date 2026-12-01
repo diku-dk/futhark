@@ -38,6 +38,9 @@ module Futhark.Analysis.Properties.Monad
     insertConcat,
     insertTopLevel,
     getTopLevel,
+    TopLevelSig,
+    insertTopLevelSig,
+    lookupTopLevelSig,
   )
 where
 
@@ -62,11 +65,16 @@ type EArgs = NE.NonEmpty (E.Info (Maybe E.VName), E.Exp)
 
 type ApplyEffect = [VName] -> IndexFnM ()
 
+-- | Size parameters, formal parameters and return type expression of a
+-- top-level definition.
+type TopLevelSig = ([VName], [E.Pat E.ParamType], E.TypeExp E.Exp VName)
+
 data VEnv = VEnv
   { vnamesource :: VNameSource,
     algenv :: AlgEnv Algebra.Symbol Symbol (Property Algebra.Symbol),
     indexfns :: M.Map VName [IndexFn],
     toplevel :: M.Map VName (E.SrcLoc -> EArgs -> IndexFnM (ApplyEffect, [IndexFn])),
+    toplevelSigs :: M.Map VName TopLevelSig,
     ii :: M.Map Domain (VName, IndexFn),
     invalias :: M.Map VName VName,
     uninterpreted :: M.Map E.Exp VName,
@@ -89,7 +97,7 @@ runIndexFnM :: IndexFnM a -> VNameSource -> (a, M.Map VName [IndexFn])
 runIndexFnM (IndexFnM m) vns = getRes $ runRWS m () s
   where
     getRes (x, env, _) = (x, indexfns env)
-    s = VEnv vns mempty mempty mempty mempty mempty mempty mempty mempty True False
+    s = VEnv vns mempty mempty mempty mempty mempty mempty mempty mempty mempty True False
 
 instance (Monoid w) => MonadFreshNames (RWS r w VEnv) where
   getNameSource = gets vnamesource
@@ -119,6 +127,13 @@ getTopLevel = gets toplevel
 insertTopLevel :: E.VName -> (E.SrcLoc -> EArgs -> IndexFnM (ApplyEffect, [IndexFn])) -> IndexFnM ()
 insertTopLevel vn x =
   modify $ \env -> env {toplevel = M.insert vn x $ toplevel env}
+
+insertTopLevelSig :: E.VName -> TopLevelSig -> IndexFnM ()
+insertTopLevelSig vn x =
+  modify $ \env -> env {toplevelSigs = M.insert vn x $ toplevelSigs env}
+
+lookupTopLevelSig :: E.VName -> IndexFnM (Maybe TopLevelSig)
+lookupTopLevelSig vn = gets (M.lookup vn . toplevelSigs)
 
 getAlgEnv :: IndexFnM (AlgEnv Algebra.Symbol Symbol (Property Algebra.Symbol))
 getAlgEnv = gets algenv

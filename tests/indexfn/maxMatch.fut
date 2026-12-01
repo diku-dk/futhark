@@ -117,13 +117,13 @@ def getMMEdges [nVerts] (smallestEdgeId: [nVerts]i64) (e: {i64 | \x -> 0 <= x}) 
     if smallestEdgeId[e] == i then (e, i) else (-1, -1)
 
 -- Update the marked vertexes and included edges
-def update [arraySizeFlat] [nVerts]
+def update [arraySizeFlat] [nVerts] [nIncl]
     (smallestEdgeId: [nVerts]i64)
     (edges: {[arraySizeFlat]i64 | \x -> Range x (0,nVerts)})
     (edgeIds: [arraySizeFlat]i64)
-    (markedVerts: *[]bool)
-    (includedEdges: *[]bool)
-    : {(*[]bool, *[]bool) | \_ -> true}
+    (markedVerts: *[nVerts]bool)
+    (includedEdges: *[nIncl]bool)
+    : {(*[nVerts]bool, *[nIncl]bool) | \_ -> true}
     =
     -- The length of the flattened arrays
     -- let arraySizeFlat = arraySize*2
@@ -144,8 +144,8 @@ def removeMarked [arraySizeFlat] [nVerts]
     (markedVerts: [nVerts]bool)
     (edges: {[arraySizeFlat]i64 | \x -> Range x (0,nVerts)})
     (edgeIds: {[arraySizeFlat]i64 | \x -> Injective x})
-    : {([]i64, []i64) | \(_, new_edgeIds) ->
-          Injective new_edgeIds
+    : {([]i64, []i64) | \(new_edges, new_edgeIds) ->
+          Range new_edges (0,nVerts) && Injective new_edgeIds
       }
     =
     -- zip edges edgeIds
@@ -166,15 +166,18 @@ def resetsmallestEdgeId [n] (_smallestEdgeId: [n]i64): {*[n]i64 | \_ -> true} =
     let i64_highest = 9223372036854775807i64
     in replicate n i64_highest
 
-def loopBody [arraySizeFlat] [nVerts]
+-- The pre- and postconditions on the loop variables coincide;
+-- they are the loop invariants.
+def loopBody [arraySizeFlat] [nIncl]
+    (nVerts: i64)
     (edges: {[arraySizeFlat]i64 | \x -> Range x (0,nVerts)})
     (edgeIds: {[arraySizeFlat]i64 | \x -> Injective x})
     (markedVerts: *[nVerts]bool)
     (smallestEdgeId: *[nVerts]i64)
-    (includedEdges: *[arraySizeFlat]bool)
-    : { ([]i64, []i64, *[]bool, *[nVerts]i64, *[]bool) |
-          \(_, new_edgeIds, _, _, _) ->
-            Injective new_edgeIds
+    (includedEdges: *[nIncl]bool)
+    : { ([]i64, []i64, *[nVerts]bool, *[nVerts]i64, *[nIncl]bool) |
+          \(new_edges, new_edgeIds, _, _, _) ->
+            Range new_edges (0,nVerts) && Injective new_edgeIds
       }
     =
     let (smallestTargets, smallestValues) = getSmallestPairs nVerts arraySizeFlat edges edgeIds
@@ -207,11 +210,9 @@ def main [nEdges_2]
 
     let includedEdges = replicate nEdges_2 false
 
-    -- Skipping loop; pre- and postconditions on each loop iteration
-    -- is shown by loopBody.
-    let (_, edgeIds', _, _, _) = loopBody edges edgeIds markedVerts smallestEdgeId includedEdges
-    -- NOTE this is _one_ iteration of the loop, because I removed the loop construct.
-    -- Hence the index function resulting below is not correct if the loop was there.
+    let (_, edgeIds', _, _, _) =
+      loop (edges, edgeIds, markedVerts, smallestEdgeId, includedEdges) while length edges > 0 do
+        loopBody nVerts edges edgeIds markedVerts smallestEdgeId includedEdges
     in edgeIds'
 
 -- def MM [nVerts] [nEdges_2] (edges: [nEdges_2]i64) (edgeIds_all: [nEdges_2]i64) (markedVerts: *[nVerts]bool)

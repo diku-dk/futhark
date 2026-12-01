@@ -156,14 +156,6 @@ def bfs [V] [E] [Q]
     : {[V]i64 | \_ -> true} =
     -- Loop until we get an empty queue
     let (parents, _) =
-      -- We have to comment out the loop itself because Futhark's existing size
-      -- type unification algorithm has to be extended to unify sizes that appear
-      -- inside our annotations, which are attached to the types.
-      --
-      -- This is wholly unrelated to the correctness of our system; our annotations
-      -- could be completely decoupled from Futhark's type checker (e.g., as
-      -- code comments).
-      --
-      -- loop (parents, queue) while length queue > 0 do
+      loop (parents, queue) while length queue > 0 do
         bfs_step verts edges parents queue
     in parents
