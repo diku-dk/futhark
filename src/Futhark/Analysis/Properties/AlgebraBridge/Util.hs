@@ -35,6 +35,7 @@ import Futhark.Analysis.Properties.Monad
 import Futhark.Analysis.Properties.Property (Property (..))
 import Futhark.Analysis.Properties.Symbol (Symbol (..), toCNF, neg)
 import Futhark.SoP.FourierMotzkin (($/=$), ($<$), ($<=$), ($==$), ($>$), ($>=$))
+import Futhark.SoP.Monad (MonadSoP (getDropped))
 import Futhark.SoP.Refine (addRel, addRels)
 import Futhark.SoP.RefineRanges (lowerPredsOnto)
 import Futhark.SoP.Util (anyM)
@@ -259,11 +260,14 @@ convFME op x y = rollbackAlgEnv $ do
   ans <- a `op` b
   if ans
     then pure Yes
-    else answerFromBool <$> anyM (queryDirected a b) (S.toList $ free a <> free b)
+    else do
+      -- The lowering of the predicate environment to ranges drops bounds
+      -- that would make it cyclic. If the query mentions a symbol whose
+      -- bound was dropped, lower the predicates once more onto it.
+      dropped_syms <- getDropped
+      let targets = S.toList $ (free a <> free b) `S.intersection` dropped_syms
+      answerFromBool <$> anyM (queryDirected a b) targets
   where
-    -- The eager lowering of the predicate environment to ranges may have
-    -- dropped predicates to stay cycle-free. Lower it once more,
-    -- directed by the query, onto each of the query's symbols.
     queryDirected a b t = rollbackAlgEnv $ do
       lowerPredsOnto t
       a `op` b

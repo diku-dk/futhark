@@ -8,6 +8,7 @@ module Futhark.SoP.RefineRanges
 where
 
 import Control.Monad (filterM, forM, forM_, unless, void)
+import Data.List qualified as L
 import Data.Map.Strict qualified as M
 import Data.MultiSet qualified as MS
 import Data.Set (Set)
@@ -160,13 +161,15 @@ addRangeCands cand_set = do
       --    through the range environment. A cycle appears iff
       --    @sym@ appears in the transitive closure of the
       --    symbols appearing in its ranges.
-      cands_tcs = filter (not . uncurry hasCycle) $ zip cands tcs
+      (cands_tcs, cyclic) = L.partition (not . uncurry hasCycle) $ zip cands tcs
       -- 3. Choose the candidates whose transitive closure through the
       --    range env have the lowest number of free symbols (symbols
       --    which do not belong to the keys in the range env.)
       cands' = fst $ foldr (compareNumFreeInRangeEnv rs) (mempty, maxBound) cands_tcs
       -- 4. Rank the candidates.
       cands'' = fst $ foldr (compareRank rs) (mempty, Default) cands'
+  modifyEnv $ \env ->
+    env {dropped = dropped env <> S.fromList (map (rangeCandSym . fst) cyclic)}
   case S.toList cands'' of
     [] -> pure ()
     cand : _ -> do
