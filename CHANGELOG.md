@@ -9,12 +9,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Added
 
+* New **experimental** backend: `webgpu`. Many limitations.
+
 ### Removed
 
 ### Changed
 
 * GPU executables use `--default-thread-block-size` and `--default-grid-size`.
   Update invocations that use `--default-group-size` or `--default-num-groups`.
+
+* WASM backends: the `from_data` method now returns a promise instead of being
+  synchronous.
 
 ### Fixed
 
