@@ -1230,7 +1230,7 @@ findSingleMemoryType name = do
   case nubOrd $ map fst types of
     [] -> pure Nothing
     [t] -> pure $ Just (t, any snd types)
-    _tooMany -> error "Buffer used at multiple types"
+    _ -> compilerLimitation "Buffer used at multiple types."
 
 -- | Generate binding declarations for memory buffers used by kernel. Produces
 -- additional name replacements because it makes the binding names unique.
