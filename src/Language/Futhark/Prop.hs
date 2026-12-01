@@ -420,6 +420,10 @@ matchDims onDims = matchDims' mempty
           ) ->
             Scalar . TypeVar (als1 <> als2) v
               <$> zipWithM (matchTypeArg bound) targs1 targs2
+        (Scalar (Refinement t1' p), _) ->
+          Scalar . (`Refinement` p) <$> matchDims' bound t1' t2
+        (_, Scalar (Refinement t2' _)) ->
+          matchDims' bound t1 t2'
         _ -> pure t1
 
     matchTypeArg bound (TypeArgType t1) (TypeArgType t2) =

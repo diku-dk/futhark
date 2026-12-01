@@ -372,6 +372,7 @@ observeVar loc v t = do
     selfAlias' (Sum fs) = Sum $ fmap (map selfAlias) fs
     selfAlias' et@Arrow {} = et
     selfAlias' et@Prim {} = et
+    selfAlias' (Refinement t e) = Refinement (selfAlias t) e
 
 -- Capture any newly consumed variables that occur during the provided action.
 contain :: CheckM a -> CheckM (a, Consumed)
