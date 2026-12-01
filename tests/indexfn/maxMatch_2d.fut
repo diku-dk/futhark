@@ -84,13 +84,13 @@ def getMMEdges [nVerts]
     else (replicate 2 (-1), replicate 2 (-1))
 
 -- Update the marked vertexes and included edges
-def update [arraySize] [nVerts]
+def update [arraySize] [nVerts] [nIncl]
     (smallestEdgeId: [nVerts]i64)
     (edges: {[arraySize][2]i64 | \x -> Range x (0,nVerts)})
     (edgeIds: [arraySize]i64)
-    (markedVerts: *[]bool)
-    (includedEdges: *[]bool)
-    : {(*[]bool, *[]bool) | \_ -> true}
+    (markedVerts: *[nVerts]bool)
+    (includedEdges: *[nIncl]bool)
+    : {(*[nVerts]bool, *[nIncl]bool) | \_ -> true}
     =
     -- The length of the flattened arrays
     let arraySizeFlat = arraySize*2
@@ -133,13 +133,14 @@ def resetsmallestEdgeId [n] (_smallestEdgeId: [n]i64): {*[n]i64 | \_ -> true} =
     let i64_highest = 9223372036854775807i64
     in replicate n i64_highest
 
-def loopBody [nEdges] [nVerts]
+def loopBody [nEdges] [nIncl]
+    (nVerts: i64)
     (edges: {[][2]i64 | \x -> Range x (0,nVerts)})
     (edgeIds: {[nEdges]i64 | \x -> Injective x})
     (markedVerts: *[nVerts]bool)
     (smallestEdgeId: *[nVerts]i64)
-    (includedEdges: *[nEdges]bool)
-    : { ([][2]i64, []i64, *[]bool, *[nVerts]i64, *[]bool) |
+    (includedEdges: *[nIncl]bool)
+    : { ([][2]i64, []i64, *[nVerts]bool, *[nVerts]i64, *[nIncl]bool) |
           \(edges, new_edgeIds, _, _, _) ->
             Range edges (0,nVerts) && Injective new_edgeIds
       }
@@ -170,14 +171,6 @@ def main [nEdges]
     let includedEdges = replicate nEdges false
 
     let (_, edgeIds', _, _, includedEdges') =
-    -- We have to comment out the loop itself because Futhark's existing size
-    -- type unification algorithm has to be extended to unify sizes that appear
-    -- inside our annotations, which are attached to the types.
-    --
-    -- This is wholly unrelated to the correctness of our system; our annotations
-    -- could be completely decoupled from Futhark's type checker (e.g., as
-    -- code comments).
-    --
-    -- loop (edges, edgeIds, markedVerts, smallestEdgeId, includedEdges) = (edges, edgeIds, markedVerts, smallestEdgeId, includedEdges) while (length edges > 0) do
-      loopBody edges edgeIds markedVerts smallestEdgeId includedEdges
+      loop (edges, edgeIds, markedVerts, smallestEdgeId, includedEdges) while length edges > 0 do
+        loopBody nVerts edges edgeIds markedVerts smallestEdgeId includedEdges
     in (edgeIds', includedEdges')

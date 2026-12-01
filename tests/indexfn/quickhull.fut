@@ -264,6 +264,7 @@ def loop_body [num_segs] [num_points]
   let segs_indicator = map (\c -> if c then 1 else 0) segs_inhabited
   let sum_segs = scan (+) 0 segs_indicator
 
+  -- if statement added to make the range property provable
   let points_idx'' = map (\seg_ix ->
       if segs_inhabited[seg_ix]
       then sum_segs[seg_ix] - segs_indicator[seg_ix]
