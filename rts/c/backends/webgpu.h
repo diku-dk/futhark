@@ -318,10 +318,6 @@ static void wgpu_size_setup(struct futhark_context *ctx) {
 
     if (*size_value == 0) {
       *size_value = default_value;
-    //} else if (max_value > 0 && *size_value > max_value) {
-    //  fprintf(stderr, "Note: Device limits %s to %zu (down from %zu)\n",
-    //          size_name, max_value, *size_value);
-    //  *size_value = max_value;
     }
   }
 }
@@ -533,14 +529,13 @@ void backend_context_teardown(struct futhark_context *ctx) {
     free_builtin_kernels(ctx, ctx->kernels);
   } // TODO
 
-    if (gpu_free_all(ctx) != FUTHARK_SUCCESS) {
-      futhark_panic(-1, "gpu_free_all failed");
-    }
-    wgpuBufferDestroy(ctx->scalar_readback_buffer);
-    wgpuBufferDestroy(ctx->bookkeeping_counters);
-    wgpuBufferDestroy(ctx->bookkeeping_locks);
-    wgpuDeviceDestroy(ctx->device);
-  //}
+  if (gpu_free_all(ctx) != FUTHARK_SUCCESS) {
+    futhark_panic(-1, "gpu_free_all failed");
+  }
+  wgpuBufferDestroy(ctx->scalar_readback_buffer);
+  wgpuBufferDestroy(ctx->bookkeeping_counters);
+  wgpuBufferDestroy(ctx->bookkeeping_locks);
+  wgpuDeviceDestroy(ctx->device);
   free_list_destroy(&ctx->gpu_free_list);
 }
 
