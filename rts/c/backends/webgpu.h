@@ -61,8 +61,8 @@ void wgpu_request_adapter_callback(WGPURequestAdapterStatus status,
   result->message = message;
 }
 
-wgpu_request_adapter_result wgpu_request_adapter_sync(
-    WGPUInstance instance, WGPURequestAdapterOptions const * options) {
+wgpu_request_adapter_result wgpu_request_adapter_sync(WGPUInstance instance,
+                                                      WGPURequestAdapterOptions const * options) {
   wgpu_request_adapter_result result = {};
   WGPURequestAdapterCallbackInfo cb_info = {
     .mode = WGPUCallbackMode_WaitAnyOnly,
@@ -92,11 +92,9 @@ void wgpu_request_device_callback(WGPURequestDeviceStatus status,
   result->message = message;
 }
 
-wgpu_request_device_result wgpu_request_device_sync(
-    WGPUInstance instance,
-    WGPUAdapter adapter,
-    WGPUDeviceDescriptor const * descriptor
-) {
+wgpu_request_device_result wgpu_request_device_sync(WGPUInstance instance,
+                                                    WGPUAdapter adapter,
+                                                    WGPUDeviceDescriptor const * descriptor) {
   wgpu_request_device_result result = {};
   WGPURequestDeviceCallbackInfo cb_info = {
     .mode = WGPUCallbackMode_WaitAnyOnly,
@@ -834,9 +832,9 @@ static int gpu_scalar_from_device(struct futhark_context *ctx,
 
   WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(ctx->device, NULL);
   wgpuCommandEncoderCopyBufferToBuffer(encoder,
-    src, lo,
-    ctx->scalar_readback_buffer, 0,
-    copy_size);
+                                       src, lo,
+                                       ctx->scalar_readback_buffer, 0,
+                                       copy_size);
 
   WGPUCommandBuffer commandBuffer = wgpuCommandEncoderFinish(encoder, NULL);
   wgpuQueueSubmit(ctx->queue, 1, &commandBuffer);
@@ -891,9 +889,9 @@ static int gpu_memcpy(struct futhark_context *ctx,
     gpu_alloc_actual(ctx, copy_size, &tmp);
 
     wgpuCommandEncoderCopyBufferToBuffer(encoder,
-      src, src_offset, tmp, 0, copy_size);
+                                         src, src_offset, tmp, 0, copy_size);
     wgpuCommandEncoderCopyBufferToBuffer(encoder,
-      tmp, 0, dst, dst_offset, copy_size);
+                                         tmp, 0, dst, dst_offset, copy_size);
     WGPUCommandBuffer commandBuffer = wgpuCommandEncoderFinish(encoder, NULL);
     wgpuQueueSubmit(ctx->queue, 1, &commandBuffer);
 
@@ -903,7 +901,7 @@ static int gpu_memcpy(struct futhark_context *ctx,
   }
   else {
     wgpuCommandEncoderCopyBufferToBuffer(encoder,
-      src, src_offset, dst, dst_offset, copy_size);
+                                         src, src_offset, dst, dst_offset, copy_size);
     WGPUCommandBuffer commandBuffer = wgpuCommandEncoderFinish(encoder, NULL);
     wgpuQueueSubmit(ctx->queue, 1, &commandBuffer);
   }
@@ -926,7 +924,7 @@ static int gpu_launch_kernel(struct futhark_context* ctx,
       kernel_info->num_shared_mem_overrides
       + kernel_info->num_scalars
       + kernel_info->num_bindings
-  ) {
+     ) {
     futhark_panic(-1, "Kernel %s called with num_args not maching its info\n",
                   name);
   }
@@ -941,7 +939,7 @@ static int gpu_launch_kernel(struct futhark_context* ctx,
   void *scalars = calloc(1, kernel_info->scalars_size);
   for (int i = 0; i < kernel_info->num_scalars; i++) {
     memcpy(scalars + kernel_info->scalar_offsets[i],
-        args[scalars_start + i], args_sizes[scalars_start + i]);
+           args[scalars_start + i], args_sizes[scalars_start + i]);
   }
 
   WGPUBindGroupEntry *bg_entries = calloc(1 + kernel_info->num_bindings,
