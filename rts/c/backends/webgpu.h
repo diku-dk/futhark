@@ -1,53 +1,46 @@
 // Start of backends/webgpu.h.
 
-// Synchronous wrapper around asynchronous WebGPU APIs, based on looping with
-// emscripten_sleep until the respective callback gets called.
 
-// Helper to convert C strings to WGPUStringView for the Dawn API.
+// Helper to convert C strings to WGPUStringView for the WebGPU API.
 static inline WGPUStringView wgpu_str(const char *s) {
   WGPUStringView sv = { .data = s, .length = s ? strlen(s) : 0 };
   return sv;
 }
 
-typedef struct wgpu_wait_info {
-  bool released;
-  void *result;
-} wgpu_wait_info;
+// We define synchronous wrappers around asynchronous WebGPU APIs. Waiting on a
+// future with a timeout suspends with Asyncify until the corresponding
+// JavaScript promise settles, after which wgpuInstanceWaitAny runs the
+// callback.
+
+static void wgpu_wait_future(WGPUInstance instance, WGPUFuture future) {
+  WGPUFutureWaitInfo f_info = { .future = future, .completed = false };
+  WGPUWaitStatus status = wgpuInstanceWaitAny(instance, 1, &f_info, UINT64_MAX);
+  if (status != WGPUWaitStatus_Success || !f_info.completed) {
+    futhark_panic(-1, "Failed to wait for WebGPU future, status: %d\n", status);
+  }
+}
 
 void wgpu_map_sync_callback(WGPUMapAsyncStatus status,
                             WGPUStringView message,
                             void *userdata1, void *userdata2) {
   (void)message;
   (void)userdata2;
-  wgpu_wait_info *info = (wgpu_wait_info *)userdata1;
-  *((WGPUMapAsyncStatus *) info->result) = status;
-  info->released = true;
+  *(WGPUMapAsyncStatus *)userdata1 = status;
 }
 
 WGPUMapAsyncStatus wgpu_map_buffer_sync(WGPUInstance instance,
                                         WGPUBuffer buffer,
                                         WGPUMapMode mode,
                                         size_t offset, size_t size) {
-  WGPUMapAsyncStatus status;
-  wgpu_wait_info info = {
-    .released = false,
-    .result = (void *)&status,
-  };
-
+  WGPUMapAsyncStatus status = 0;
   WGPUBufferMapCallbackInfo cb_info = {
-    .mode = WGPUCallbackMode_AllowSpontaneous,
+    .mode = WGPUCallbackMode_WaitAnyOnly,
     .callback = wgpu_map_sync_callback,
-    .userdata1 = (void *) &info,
+    .userdata1 = (void *) &status,
     .userdata2 = NULL,
   };
-  wgpuBufferMapAsync(buffer, mode, offset, size, cb_info);
-
-  // TODO: Should this do some kind of volatile load?
-  // (Same for other _sync wrappers below.)
-  while (!info.released) {
-    emscripten_sleep(0);
-  }
-
+  wgpu_wait_future(instance,
+                   wgpuBufferMapAsync(buffer, mode, offset, size, cb_info));
   return status;
 }
 
@@ -62,35 +55,23 @@ void wgpu_request_adapter_callback(WGPURequestAdapterStatus status,
                                    WGPUStringView message,
                                    void *userdata1, void *userdata2) {
   (void)userdata2;
-  wgpu_wait_info *info = (wgpu_wait_info *)userdata1;
-  wgpu_request_adapter_result *result
-    = (wgpu_request_adapter_result *)info->result;
+  wgpu_request_adapter_result *result = userdata1;
   result->status = status;
   result->adapter = adapter;
   result->message = message;
-  info->released = true;
 }
 
 wgpu_request_adapter_result wgpu_request_adapter_sync(
     WGPUInstance instance, WGPURequestAdapterOptions const * options) {
   wgpu_request_adapter_result result = {};
-  wgpu_wait_info info = {
-    .released = false,
-    .result = (void *)&result,
-  };
-
   WGPURequestAdapterCallbackInfo cb_info = {
-    .mode = WGPUCallbackMode_AllowSpontaneous,
+    .mode = WGPUCallbackMode_WaitAnyOnly,
     .callback = wgpu_request_adapter_callback,
-    .userdata1 = (void *) &info,
+    .userdata1 = (void *) &result,
     .userdata2 = NULL,
   };
-  wgpuInstanceRequestAdapter(instance, options, cb_info);
-
-  while (!info.released) {
-    emscripten_sleep(0);
-  }
-
+  wgpu_wait_future(instance,
+                   wgpuInstanceRequestAdapter(instance, options, cb_info));
   return result;
 }
 
@@ -105,13 +86,10 @@ void wgpu_request_device_callback(WGPURequestDeviceStatus status,
                                   WGPUStringView message,
                                   void *userdata1, void *userdata2) {
   (void)userdata2;
-  wgpu_wait_info *info = (wgpu_wait_info *)userdata1;
-  wgpu_request_device_result *result
-    = (wgpu_request_device_result *)info->result;
+  wgpu_request_device_result *result = userdata1;
   result->status = status;
   result->device = device;
   result->message = message;
-  info->released = true;
 }
 
 wgpu_request_device_result wgpu_request_device_sync(
@@ -120,23 +98,14 @@ wgpu_request_device_result wgpu_request_device_sync(
     WGPUDeviceDescriptor const * descriptor
 ) {
   wgpu_request_device_result result = {};
-  wgpu_wait_info info = {
-    .released = false,
-    .result = (void *)&result,
-  };
-
   WGPURequestDeviceCallbackInfo cb_info = {
-    .mode = WGPUCallbackMode_AllowSpontaneous,
+    .mode = WGPUCallbackMode_WaitAnyOnly,
     .callback = wgpu_request_device_callback,
-    .userdata1 = (void *) &info,
+    .userdata1 = (void *) &result,
     .userdata2 = NULL,
   };
-  wgpuAdapterRequestDevice(adapter, descriptor, cb_info);
-
-  while (!info.released) {
-    emscripten_sleep(0);
-  }
-
+  wgpu_wait_future(instance,
+                   wgpuAdapterRequestDevice(adapter, descriptor, cb_info));
   return result;
 }
 
@@ -145,31 +114,19 @@ void wgpu_on_work_done_callback(WGPUQueueWorkDoneStatus status,
                                 void *userdata1, void *userdata2) {
   (void)message;
   (void)userdata2;
-  wgpu_wait_info *info = (wgpu_wait_info *)userdata1;
-  *((WGPUQueueWorkDoneStatus *)info->result) = status;
-  info->released = true;
+  *(WGPUQueueWorkDoneStatus *)userdata1 = status;
 }
 
 WGPUQueueWorkDoneStatus wgpu_block_until_work_done(WGPUInstance instance,
                                                    WGPUQueue queue) {
-  WGPUQueueWorkDoneStatus status;
-  wgpu_wait_info info = {
-    .released = false,
-    .result = (void *)&status,
-  };
-
+  WGPUQueueWorkDoneStatus status = 0;
   WGPUQueueWorkDoneCallbackInfo cb_info = {
-    .mode = WGPUCallbackMode_AllowSpontaneous,
+    .mode = WGPUCallbackMode_WaitAnyOnly,
     .callback = wgpu_on_work_done_callback,
-    .userdata1 = (void *) &info,
+    .userdata1 = (void *) &status,
     .userdata2 = NULL,
   };
-  wgpuQueueOnSubmittedWorkDone(queue, cb_info);
-
-  while (!info.released) {
-    emscripten_sleep(0);
-  }
-
+  wgpu_wait_future(instance, wgpuQueueOnSubmittedWorkDone(queue, cb_info));
   return status;
 }
 
@@ -421,7 +378,18 @@ int backend_context_setup(struct futhark_context *ctx) {
   // be a way to get L2 cache size from the WebGPU API.
   ctx->max_cache = 2097152;
 
-  ctx->instance = wgpuCreateInstance(NULL);
+  // Needed by wgpu_wait_future, which waits with a timeout.
+  WGPUInstanceFeatureName instance_features[] = {
+    WGPUInstanceFeatureName_TimedWaitAny
+  };
+  WGPUInstanceDescriptor instance_desc = {
+    .requiredFeatureCount = 1,
+    .requiredFeatures = instance_features,
+  };
+  ctx->instance = wgpuCreateInstance(&instance_desc);
+  if (ctx->instance == NULL) {
+    futhark_panic(-1, "Could not create WebGPU instance.\n");
+  }
 
   wgpu_request_adapter_result adapter_result
     = wgpu_request_adapter_sync(ctx->instance, NULL);
