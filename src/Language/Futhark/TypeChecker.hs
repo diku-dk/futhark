@@ -94,7 +94,7 @@ checkDec ::
 checkDec files src env name d =
   second (fmap massage) $
     runTypeM env files' name src $ do
-      (env', d') <- checkOneDec d
+      (_, env', d') <- checkOneDec d
       pure (env' <> env, d')
   where
     massage ((env', d'), src') =
@@ -152,7 +152,8 @@ envWithImports imports env =
 checkProgM :: UncheckedProg -> TypeM FileModule
 checkProgM (Prog doc decs) = do
   checkForDuplicateDecs decs
-  ((env, decs', full_env), abs) <- collectTySet $ checkDecs decs
+  (_, env, decs', full_env) <- checkDecs decs
+  abs <- getTySet
   pure (FileModule abs env (Prog doc decs') full_env)
 
 dupDefinitionError ::
@@ -381,9 +382,9 @@ checkOneModExp (ModParens e loc) = do
   pure (mty, ModParens e' loc)
 checkOneModExp (ModDecs decs loc) = do
   checkForDuplicateDecs decs
-  ((env, decs', _), abstypes) <- collectTySet $ checkDecs decs
+  (abs, env, decs', _) <- checkDecs decs
   pure
-    ( MTy abstypes $ ModEnv env,
+    ( MTy abs $ ModEnv env,
       ModDecs decs' loc
     )
 checkOneModExp (ModVar v loc) = do
@@ -405,9 +406,9 @@ checkOneModExp (ModApply f e NoInfo NoInfo loc) = do
   case mtyMod f_mty of
     ModFun functor -> do
       (e_mty, e') <- checkOneModExp e
-      (mty, psubsts, rsubsts) <- applyFunctor (locOf loc) functor e_mty
+      (MTy r_abs r_mod, psubsts, rsubsts) <- applyFunctor (locOf loc) functor e_mty
       pure
-        ( mty,
+        ( MTy (mtyAbs f_mty <> mtyAbs e_mty <> r_abs) r_mod,
           ModApply f' e' (Info psubsts) (Info rsubsts) loc
         )
     _ ->
@@ -427,12 +428,12 @@ checkOneModExp (ModLambda param maybe_fsig_e body_e loc) =
         ModLambda param' maybe_fsig_e' body_e' loc
       )
 
-checkOneModExpToEnv :: ModExpBase NoInfo Name -> TypeM (Env, ModExpBase Info VName)
+checkOneModExpToEnv :: ModExpBase NoInfo Name -> TypeM (TySet, Env, ModExpBase Info VName)
 checkOneModExpToEnv e = do
   (MTy abs mod, e') <- checkOneModExp e
   addTySet abs
   case mod of
-    ModEnv env -> pure (env, e')
+    ModEnv env -> pure (abs, env, e')
     ModFun {} -> unappliedFunctor $ srclocOf e
 
 withModParam ::
@@ -484,13 +485,14 @@ checkModBody maybe_fsig_e body_e loc = enteringModule $ do
           fsig_mty
         )
 
-checkModBind :: ModBindBase NoInfo Name -> TypeM (Env, ModBindBase Info VName)
+checkModBind :: ModBindBase NoInfo Name -> TypeM (TySet, Env, ModBindBase Info VName)
 checkModBind (ModBind name [] maybe_fsig_e e doc loc) = do
   (maybe_fsig_e', e', mty) <- checkModBody (fst <$> maybe_fsig_e) e loc
   bindSpaced1 Term name loc $ \name' -> do
     usedName name'
     pure
-      ( mempty
+      ( mtyAbs mty,
+        mempty
           { envModTable = M.singleton name' $ mtyMod mty,
             envNameMap = M.singleton (Term, name) $ qualName name'
           },
@@ -512,7 +514,8 @@ checkModBind (ModBind name (p : ps) maybe_fsig_e body_e doc loc) = do
   bindSpaced1 Term name loc $ \name' -> do
     usedName name'
     pure
-      ( mempty
+      ( mempty,
+        mempty
           { envModTable =
               M.singleton name' $ ModFun funsig,
             envNameMap =
@@ -713,38 +716,43 @@ checkValBind vb = do
       vb'
     )
 
-checkOneDec :: DecBase NoInfo Name -> TypeM (Env, DecBase Info VName)
+-- | Also returns the abstract types the declaration creates, which are
+-- existentially quantified in the module type of an enclosing module
+-- expression. Abstract types merely brought into scope, such as by an import or
+-- by a module type declaration, are not included.
+checkOneDec :: DecBase NoInfo Name -> TypeM (TySet, Env, DecBase Info VName)
 checkOneDec (ModDec struct) = do
-  (modenv, struct') <- checkModBind struct
-  pure (modenv, ModDec struct')
+  (abs, modenv, struct') <- checkModBind struct
+  pure (abs, modenv, ModDec struct')
 checkOneDec (ModTypeDec sig) = do
   (sigenv, sig') <- checkModTypeBind sig
-  pure (sigenv, ModTypeDec sig')
+  pure (mempty, sigenv, ModTypeDec sig')
 checkOneDec (TypeDec tdec) = do
   (tenv, tdec') <- checkTypeBind tdec
-  pure (tenv, TypeDec tdec')
+  pure (mempty, tenv, TypeDec tdec')
 checkOneDec (OpenDec x loc) = do
-  (x_env, x') <- checkOneModExpToEnv x
-  pure (x_env, OpenDec x' loc)
+  (abs, x_env, x') <- checkOneModExpToEnv x
+  pure (abs, x_env, OpenDec x' loc)
 checkOneDec (LocalDec d loc) = do
-  (env, d') <- checkOneDec d
-  pure (env, LocalDec d' loc)
+  (abs, env, d') <- checkOneDec d
+  pure (abs, env, LocalDec d' loc)
 checkOneDec (ImportDec name NoInfo loc) = do
   (name', env) <- lookupImport loc name
   when (isBuiltin name) $
     typeError loc mempty $
       pretty name <+> "may not be explicitly imported."
-  pure (env, ImportDec name (Info name') loc)
+  pure (mempty, env, ImportDec name (Info name') loc)
 checkOneDec (ValDec vb) = do
   (env, vb') <- checkValBind vb
-  pure (env, ValDec vb')
+  pure (mempty, env, ValDec vb')
 
-checkDecs :: [DecBase NoInfo Name] -> TypeM (Env, [DecBase Info VName], Env)
+checkDecs :: [DecBase NoInfo Name] -> TypeM (TySet, Env, [DecBase Info VName], Env)
 checkDecs (d : ds) = do
-  (d_env, d') <- checkOneDec d
-  (ds_env, ds', full_env) <- localEnv d_env $ checkDecs ds
+  (d_abs, d_env, d') <- checkOneDec d
+  (ds_abs, ds_env, ds', full_env) <- localEnv d_env $ checkDecs ds
   pure
-    ( case d' of
+    ( d_abs <> ds_abs,
+      case d' of
         LocalDec {} -> ds_env
         ImportDec {} -> ds_env
         _ -> ds_env <> d_env,
@@ -753,4 +761,4 @@ checkDecs (d : ds) = do
     )
 checkDecs [] = do
   full_env <- askEnv
-  pure (mempty, [], full_env)
+  pure (mempty, mempty, [], full_env)

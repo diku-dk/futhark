@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * An infinite loop in fusion. (#2624)
 
+* Abstract types created by anonymous module applications in the body of a
+  parametric module were shared by all applications of that parametric module,
+  which was unsound and could crash the compiler. (#2632)
+
 ## [0.29.1]
 
 ### Added

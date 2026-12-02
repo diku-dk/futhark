@@ -289,12 +289,7 @@ resolveAbsTypes ::
   TySet ->
   Loc ->
   Either TypeError (M.Map VName (QualName VName, TypeBinding))
-resolveAbsTypes mod_abs mod sig_abs loc = do
-  let abs_mapping =
-        M.fromList $
-          zip
-            (map (fmap baseName . fst) $ M.toList mod_abs)
-            (M.toList mod_abs)
+resolveAbsTypes mod_abs mod sig_abs loc =
   fmap M.fromList . forM (M.toList sig_abs) $ \(name, name_l) ->
     case findTypeDef (fmap baseName name) mod of
       Just (name', TypeAbbr mod_l ps t)
@@ -310,8 +305,6 @@ resolveAbsTypes mod_abs mod sig_abs loc = do
               (map qualLeaf $ M.keys mod_abs)
               name
               (mod_l, ps, t)
-        | Just (abs_name, _) <- M.lookup (fmap baseName name) abs_mapping ->
-            pure (qualLeaf name, (abs_name, TypeAbbr name_l ps t))
         | otherwise ->
             pure (qualLeaf name, (name', TypeAbbr name_l ps t))
       _ ->
