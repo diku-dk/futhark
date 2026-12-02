@@ -6,10 +6,10 @@
 #   futhark test --backend=webgpu --runner=tools/webgpu/node-runner.sh prog.fut
 #
 # WebGPU is provided by Dawn, through the 'webgpu' npm package, which must be
-# found through NODE_PATH (the '#test-webgpu' Nix shell sets this up).  To run
-# on the CPU, without a GPU, point VK_DRIVER_FILES at the driver file of a
-# software Vulkan implementation, such as Mesa's lavapipe (the '#test-webgpu'
-# Nix shell has its path in LAVAPIPE_ICD).
+# found through NODE_PATH (the '#test-webgpu' Nix shell sets this up). To run on
+# the CPU, without a GPU, point VK_DRIVER_FILES at the driver file of a software
+# Vulkan implementation, such as Mesa's lavapipe (the '#test-webgpu' Nix shell
+# has its path in LAVAPIPE_ICD).
 
 prog=$1
 shift
