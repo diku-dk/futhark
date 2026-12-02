@@ -34,19 +34,6 @@ WGPUMapAsyncStatus wgpu_map_buffer_sync(WGPUInstance instance,
     .result = (void *)&status,
   };
 
-#ifdef USE_DAWN
-  WGPUBufferMapCallbackInfo cb_info = {
-    .mode = WGPUCallbackMode_WaitAnyOnly,
-    .callback = wgpu_map_sync_callback,
-    .userdata1 = (void *) &info,
-    .userdata2 = NULL,
-  };
-  WGPUFuture f = wgpuBufferMapAsyncF(buffer, mode, offset, size, cb_info);
-  WGPUFutureWaitInfo f_info = { .future = f };
-  while (!info.released) {
-    wgpuInstanceWaitAny(instance, 1, &f_info, 0);
-  }
-#else
   WGPUBufferMapCallbackInfo cb_info = {
     .mode = WGPUCallbackMode_AllowSpontaneous,
     .callback = wgpu_map_sync_callback,
@@ -60,7 +47,6 @@ WGPUMapAsyncStatus wgpu_map_buffer_sync(WGPUInstance instance,
   while (!info.released) {
     emscripten_sleep(0);
   }
-#endif
 
   return status;
 }
@@ -93,19 +79,6 @@ wgpu_request_adapter_result wgpu_request_adapter_sync(
     .result = (void *)&result,
   };
 
-#ifdef USE_DAWN
-  WGPURequestAdapterCallbackInfo cb_info = {
-    .mode = WGPUCallbackMode_WaitAnyOnly,
-    .callback = wgpu_request_adapter_callback,
-    .userdata1 = (void *) &info,
-    .userdata2 = NULL,
-  };
-  WGPUFuture f = wgpuInstanceRequestAdapterF(instance, options, cb_info);
-  WGPUFutureWaitInfo f_info = { .future = f };
-  while (!info.released) {
-    wgpuInstanceWaitAny(instance, 1, &f_info, 0);
-  }
-#else
   WGPURequestAdapterCallbackInfo cb_info = {
     .mode = WGPUCallbackMode_AllowSpontaneous,
     .callback = wgpu_request_adapter_callback,
@@ -117,7 +90,6 @@ wgpu_request_adapter_result wgpu_request_adapter_sync(
   while (!info.released) {
     emscripten_sleep(0);
   }
-#endif
 
   return result;
 }
@@ -153,19 +125,6 @@ wgpu_request_device_result wgpu_request_device_sync(
     .result = (void *)&result,
   };
 
-#ifdef USE_DAWN
-  WGPURequestDeviceCallbackInfo cb_info = {
-    .mode = WGPUCallbackMode_WaitAnyOnly,
-    .callback = wgpu_request_device_callback,
-    .userdata1 = (void *) &info,
-    .userdata2 = NULL,
-  };
-  WGPUFuture f = wgpuAdapterRequestDeviceF(adapter, descriptor, cb_info);
-  WGPUFutureWaitInfo f_info = { .future = f };
-  while (!info.released) {
-    wgpuInstanceWaitAny(instance, 1, &f_info, 0);
-  }
-#else
   WGPURequestDeviceCallbackInfo cb_info = {
     .mode = WGPUCallbackMode_AllowSpontaneous,
     .callback = wgpu_request_device_callback,
@@ -177,7 +136,6 @@ wgpu_request_device_result wgpu_request_device_sync(
   while (!info.released) {
     emscripten_sleep(0);
   }
-#endif
 
   return result;
 }
@@ -200,19 +158,6 @@ WGPUQueueWorkDoneStatus wgpu_block_until_work_done(WGPUInstance instance,
     .result = (void *)&status,
   };
 
-#ifdef USE_DAWN
-  WGPUQueueWorkDoneCallbackInfo cb_info = {
-    .mode = WGPUCallbackMode_WaitAnyOnly,
-    .callback = wgpu_on_work_done_callback,
-    .userdata1 = (void *) &info,
-    .userdata2 = NULL,
-  };
-  WGPUFuture f = wgpuQueueOnSubmittedWorkDoneF(queue, cb_info);
-  WGPUFutureWaitInfo f_info = { .future = f };
-  while (!info.released) {
-    wgpuInstanceWaitAny(instance, 1, &f_info, 0);
-  }
-#else
   WGPUQueueWorkDoneCallbackInfo cb_info = {
     .mode = WGPUCallbackMode_AllowSpontaneous,
     .callback = wgpu_on_work_done_callback,
@@ -224,7 +169,6 @@ WGPUQueueWorkDoneStatus wgpu_block_until_work_done(WGPUInstance instance,
   while (!info.released) {
     emscripten_sleep(0);
   }
-#endif
 
   return status;
 }

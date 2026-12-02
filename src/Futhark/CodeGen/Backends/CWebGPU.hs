@@ -236,12 +236,8 @@ compileProg version prog = do
         }
     webgpu_includes =
       [untrimming|
-       #ifdef USE_DAWN
-         #include <dawn/webgpu.h>
-       #else
-         #include <webgpu/webgpu.h>
-         #include <emscripten.h>
-       #endif
+       #include <webgpu/webgpu.h>
+       #include <emscripten.h>
       |]
 
 -- | JavaScript that runs a server, in Node or in a browser.
