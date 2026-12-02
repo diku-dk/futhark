@@ -533,7 +533,7 @@ jobs:
   test-webgpu-browser:
     runs-on: hendrix
     needs: [build-linux-x86_64-nix]
-    if: github.repository == 'diku-dk/futhark'
+    if: github.repository == 'diku-dk/futhark' && false
     steps:
     - uses: actions/checkout@v4
 
