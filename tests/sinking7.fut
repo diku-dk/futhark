@@ -1,7 +1,7 @@
 -- #2623
 -- ==
 -- input { [0i64, 3i64, 5i64] } output { [0i64, 8i64, 23i64] }
--- input { [-1i64] } error: r >= 0
+-- no_webgpu input { [-1i64] } error: r >= 0
 
 entry main (rs: []i64) =
   map (\r ->
