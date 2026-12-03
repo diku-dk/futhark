@@ -58,12 +58,14 @@ atomics =
       "ptr<workgroup, atomic<i32>>"
       (T.replace "_global(" "_shared(" atomicsGlobal)
 
+-- | The directives and support functions that precede all generated WGSL.
 wgslPrelude :: T.Text
 wgslPrelude =
   -- Put scalar32 in front of the other integer types since they are all
   -- internally represented using i32.
   mconcat
     [ "enable f16;\n",
+      "requires unrestricted_pointer_parameters;\n",
       scalar,
       scalar32,
       scalar8,
