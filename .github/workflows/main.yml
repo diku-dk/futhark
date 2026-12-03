@@ -587,6 +587,7 @@ jobs:
   test-metal:
     runs-on: macos-latest
     needs: [build-mac-cabal]
+    timeout-minutes: 120
 
     steps:
     - uses: actions/checkout@v7
@@ -608,7 +609,7 @@ jobs:
         python3 -m venv virtualenv
         source virtualenv/bin/activate
         pip install jsonschema
-        futhark test tests --no-terminal --backend=metal
+        tools/metal/watchdog.sh 3000 futhark test tests --no-terminal --backend=metal
 
     - name: Run library tests
       run: |
