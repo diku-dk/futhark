@@ -17,6 +17,7 @@ import Futhark.CodeGen.Backends.GenericWASM (emccExportNames, javascriptWrapper)
 import Futhark.CodeGen.ImpCode.WebGPU
 import Futhark.CodeGen.ImpGen.WebGPU qualified as ImpGen
 import Futhark.CodeGen.RTS.C (backendsWebGPUH)
+import Futhark.CodeGen.RTS.JavaScript (serverJs)
 import Futhark.CodeGen.RTS.WGSL qualified as RTS
 import Futhark.CodeGen.RTS.WebGPU (serverWsJs)
 import Futhark.IR.GPUMem (GPUMem, Prog)
@@ -242,4 +243,4 @@ compileProg version prog = do
 
 -- | JavaScript that runs a server, in Node or in a browser.
 runServer :: T.Text
-runServer = serverWsJs <> "\nawait futhark_webgpu_server_main();\n"
+runServer = serverJs <> serverWsJs <> "\nawait futhark_webgpu_server_main();\n"

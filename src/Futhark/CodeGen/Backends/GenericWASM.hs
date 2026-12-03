@@ -87,8 +87,7 @@ manifestFunctions manifest =
 javascriptWrapper :: Manifest -> T.Text
 javascriptWrapper manifest =
   T.unlines
-    [ serverJs,
-      valuesJs,
+    [ valuesJs,
       wrappersJs,
       "const futhark_manifest = " <> manifestToJSON manifest <> ";"
     ]
@@ -97,7 +96,8 @@ javascriptWrapper manifest =
 -- run a Futhark server instance when it is loaded.
 runServer :: T.Text
 runServer =
-  [text|
+  serverJs
+    <> [text|
    // Worker threads (wasm-multicore) also load this module.
    const is_main_thread = globalThis.process?.versions?.node
      ? (await import("node:worker_threads")).isMainThread
