@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * A bug in the tracking of higher-order module substitutions (again) could cause
   a compiler crash. (#2634)
 
+* Invalid copy removal could cause a compiler crash. (#2633)
+
 ## [0.29.1]
 
 ### Added

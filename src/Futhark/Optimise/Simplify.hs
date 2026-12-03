@@ -124,7 +124,7 @@ simplifyFun simpl rules blockers vtable fd =
       simpl
       rules
       blockers
-      vtable
+      (ST.deepen vtable)
       (informFunDef fd)
 
 -- | Simplify just a single t'Lambda'.
