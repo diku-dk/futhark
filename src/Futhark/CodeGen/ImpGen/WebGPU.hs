@@ -40,6 +40,8 @@ data WebGPUS = WebGPUS
     wsNextBindSlot :: Int,
     -- | Device functions already generated.
     wsDevFuns :: S.Set Name,
+    -- | The primitive types used by kernels and device functions.
+    wsUsedTypes :: S.Set PrimType,
     wsFuns :: ImpGPU.Functions ImpGPU.HostOp
   }
 
@@ -265,9 +267,15 @@ genKernel kernel = do
             sharedMemoryOverrides = sharedMemOverrides,
             gpuProgram = T.empty
           }
-  State.modify $ \ws -> ws {wsKernels = wsKernels ws <> [(name, interface)]}
+  State.modify $ \ws ->
+    ws
+      { wsKernels = wsKernels ws <> [(name, interface)],
+        wsUsedTypes = wsUsedTypes ws <> ImpGPU.typesInKernel kernel <> scalar_types
+      }
   pure (nameFromText name, map (,IntType Int32) sharedMemExps)
   where
+    scalar_types = S.fromList [t | ImpGPU.ScalarUse _ t <- ImpGPU.kernelUses kernel]
+
     gen = do
       genConstAndBuiltinDecls
       genScalarDecls
@@ -334,13 +342,21 @@ generateDeviceFun fname device_func = do
 
   lift $ State.modify $ \s ->
     s
-      { wsDevFuns = S.insert fname $ wsDevFuns s
+      { wsDevFuns = S.insert fname $ wsDevFuns s,
+        wsUsedTypes = wsUsedTypes s <> ImpGPU.typesInCode (functionBody device_func) <> param_types
       }
 
   genDeviceFuns $ functionBody device_func
   where
     memParam MemParam {} = True
     memParam ScalarParam {} = False
+
+    param_types =
+      S.fromList
+        [ t
+        | ScalarParam _ t <-
+            functionInput device_func ++ functionOutput device_func
+        ]
 
 -- Ensure that this device function is available, but don't regenerate
 -- it if it already exists.
@@ -405,6 +421,7 @@ kernelsToWebGPU prog =
             wsKernels = mempty,
             wsNextBindSlot = 0,
             wsDevFuns = mempty,
+            wsUsedTypes = mempty,
             wsFuns = defFuns prog
           }
 
@@ -418,11 +435,13 @@ kernelsToWebGPU prog =
       kernels = M.fromList $ map (first nameFromText) (wsKernels translation)
       constants = wsMacroDefs translation
       failures = mempty
+      used_types = wsUsedTypes translation
    in Program
         { webgpuProgram = wsCode translation,
-          webgpuPrelude = RTS.wgslPrelude,
+          webgpuPrelude = RTS.wgslPrelude used_types,
           webgpuMacroDefs = constants,
           webgpuKernels = kernels,
+          webgpuUsedTypes = S.toList used_types,
           webgpuFailures = failures,
           hostDefinitions = prog'
         }
@@ -445,8 +464,10 @@ wgslPrimType (FloatType Float16) = WGSL.F16
 wgslPrimType (FloatType Float32) = WGSL.F32
 wgslPrimType (FloatType Float64) = compilerLimitation "WebGPU backend does not support f64."
 wgslPrimType Bool = WGSL.Bool
--- TODO: Make sure we do not ever codegen statements involving Unit variables
-wgslPrimType Unit = WGSL.F16 -- error "TODO: no unit in WGSL"
+-- Unit values are never generated, and statements that only move them are
+-- dropped, but kernels still declare Unit-typed parameters and buffers. Their
+-- type is arbitrary, so we pick one that needs no extension.
+wgslPrimType Unit = WGSL.I32
 
 -- | Types smaller than a word. These are packed into words, which WGSL can only
 -- modify in part with atomics, as neighbouring elements may be written

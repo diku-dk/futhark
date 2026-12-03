@@ -143,26 +143,14 @@ fn trunc_i64_i16(a: i64) -> i16 {
   return trunc_i32_i16(a.x);
 }
 
-fn f16_to_u16(a: f16) -> i16 {
-  return f32_to_u16(f32(a));
-}
-
 fn f32_to_u16(a: f32) -> i16 {
   if (!futrts_fpto_in_range(a, 0.0f, 65536.0f)) { return 0; }
   return norm_i16(i32(u32(a)));
 }
 
-fn f16_to_i16(a: f16) -> i16 {
-  return f32_to_i16(f32(a));
-}
-
 fn f32_to_i16(a: f32) -> i16 {
   if (!futrts_fpto_in_range(a, -32768.0f, 32768.0f)) { return 0; }
   return norm_i16(i32(a));
-}
-
-fn u16_to_f16(a: i16) -> f16 {
-  return f16(bitcast<u32>(a));
 }
 
 fn u16_to_f32(a: i16) -> f32 {
@@ -171,22 +159,6 @@ fn u16_to_f32(a: i16) -> f32 {
 
 fn bool_to_i16(a: bool) -> i16 {
   if a { return 1; } else { return 0; }
-}
-
-fn f16_inf_helper() -> u32 { return 0x7c00u; }
-fn f16_neg_inf_helper() -> u32 { return 0xfc00u; }
-fn f16_nan_helper() -> u32 { return 0xffffu; }
-
-fn f16_inf() -> f16 {
-  return f16_from_bits(f16_inf_helper());
-}
-
-fn f16_neg_inf() -> f16 {
-  return f16_from_bits(f16_neg_inf_helper());
-}
-
-fn f16_nan() -> f16 {
-  return f16_from_bits(f16_nan_helper());
 }
 
 // End of scalar16.wgsl

@@ -54,6 +54,8 @@ data Program = Program
     -- compiler.
     webgpuMacroDefs :: [(Name, KernelConstExp)],
     webgpuKernels :: M.Map KernelName KernelInterface,
+    -- | So we can detect whether the device is capable.
+    webgpuUsedTypes :: [PrimType],
     -- | Assertion failure error messages.
     webgpuFailures :: [FailureMsg],
     hostDefinitions :: Definitions HostOp

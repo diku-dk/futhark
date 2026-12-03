@@ -157,26 +157,14 @@ fn trunc_i64_i8(a: i64) -> i8 {
   return trunc_i32_i8(a.x);
 }
 
-fn f16_to_u8(a: f16) -> i8 {
-  return f32_to_u8(f32(a));
-}
-
 fn f32_to_u8(a: f32) -> i8 {
   if (!futrts_fpto_in_range(a, 0.0f, 256.0f)) { return 0; }
   return norm_i8(i32(u32(a)));
 }
 
-fn f16_to_i8(a: f16) -> i8 {
-  return f32_to_i8(f32(a));
-}
-
 fn f32_to_i8(a: f32) -> i8 {
   if (!futrts_fpto_in_range(a, -128.0f, 128.0f)) { return 0; }
   return norm_i8(i32(a));
-}
-
-fn u8_to_f16(a: i8) -> f16 {
-  return f16(bitcast<u32>(a));
 }
 
 fn u8_to_f32(a: i8) -> f32 {

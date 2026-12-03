@@ -15,6 +15,8 @@ module Futhark.CodeGen.ImpCode.GPU
     AtomicOp (..),
     atomicOpMem,
     atomicOpType,
+    typesInKernel,
+    typesInCode,
     BlockDim,
     Kernel (..),
     KernelUse (..),
@@ -23,6 +25,7 @@ module Futhark.CodeGen.ImpCode.GPU
   )
 where
 
+import Data.Set qualified as S
 import Futhark.CodeGen.ImpCode
 import Futhark.IR.GPU.Sizes
 import Futhark.IR.Pretty ()
@@ -425,3 +428,57 @@ instance FreeIn KernelOp where
 
 brace :: Doc a -> Doc a
 brace body = " {" </> indent 2 body </> "}"
+
+-- | The primitive types used by the code of a kernel.
+typesInKernel :: Kernel -> S.Set PrimType
+typesInKernel kernel = typesInCode $ kernelBody kernel
+
+-- | The primitive types used by kernel code.
+typesInCode :: KernelCode -> S.Set PrimType
+typesInCode Skip = mempty
+typesInCode (c1 :>>: c2) = typesInCode c1 <> typesInCode c2
+typesInCode (For _ e c) = typesInExp e <> typesInCode c
+typesInCode (While (TPrimExp e) c) = typesInExp e <> typesInCode c
+typesInCode DeclareMem {} = mempty
+typesInCode (DeclareScalar _ _ t) = S.singleton t
+typesInCode (DeclareArray _ t _) = S.singleton t
+typesInCode (Allocate _ (Count (TPrimExp e)) _) = typesInExp e
+typesInCode Free {} = mempty
+typesInCode (Copy t shape _ (Count (TPrimExp dstoffset), dststrides) _ (Count (TPrimExp srcoffset), srcstrides)) =
+  S.singleton t
+    <> foldMap (typesInExp . untyped . unCount) shape
+    <> typesInExp dstoffset
+    <> foldMap (typesInExp . untyped . unCount) dststrides
+    <> typesInExp srcoffset
+    <> foldMap (typesInExp . untyped . unCount) srcstrides
+typesInCode (Write _ (Count (TPrimExp e1)) t _ _ e2) =
+  typesInExp e1 <> S.singleton t <> typesInExp e2
+typesInCode (Read _ _ (Count (TPrimExp e1)) t _ _) =
+  typesInExp e1 <> S.singleton t
+typesInCode (SetScalar _ e) = typesInExp e
+typesInCode SetMem {} = mempty
+typesInCode (Call _ _ es) = mconcat $ map typesInArg es
+  where
+    typesInArg MemArg {} = mempty
+    typesInArg (ExpArg e) = typesInExp e
+typesInCode (If (TPrimExp e) c1 c2) =
+  typesInExp e <> typesInCode c1 <> typesInCode c2
+typesInCode (Assert e _ _) = typesInExp e
+typesInCode (OnFailure body handler) = typesInCode body <> typesInCode handler
+typesInCode (Meta _) = mempty
+typesInCode (DebugPrint _ v) = maybe mempty typesInExp v
+typesInCode (TracePrint msg) = foldMap typesInExp msg
+typesInCode (GetUserParam _ _ def) = typesInExp (untyped def)
+typesInCode (Op (ErrorSync _ handler)) = typesInCode handler
+typesInCode Op {} = mempty
+
+typesInExp :: Exp -> S.Set PrimType
+typesInExp (ValueExp v) = S.singleton $ primValueType v
+typesInExp (BinOpExp _ e1 e2) = typesInExp e1 <> typesInExp e2
+typesInExp (CmpOpExp _ e1 e2) = typesInExp e1 <> typesInExp e2
+typesInExp (ConvOpExp op e) = S.fromList [from, to] <> typesInExp e
+  where
+    (from, to) = convOpType op
+typesInExp (UnOpExp _ e) = typesInExp e
+typesInExp (FunExp _ args t) = S.singleton t <> mconcat (map typesInExp args)
+typesInExp LeafExp {} = mempty

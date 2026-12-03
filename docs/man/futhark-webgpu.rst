@@ -84,9 +84,6 @@ need a resolution at the compiler level. This is a *non-exhaustive list*.
   failed assertions, are not detected. The program instead produces unspecified
   results.
 
-* Programs only run on devices that support the ``shader-f16`` feature, even if
-  they do not use ``f16``.
-
 * A tuning parameter (``#[param]``) whose default value is computed in
   parallel code makes the compiler crash.
 

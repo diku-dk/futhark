@@ -457,6 +457,9 @@ generateGPUBoilerplate gpu_program macros backendH kernels types failures = do
       f64_required
         | FloatType Float64 `elem` types = [C.cexp|1|]
         | otherwise = [C.cexp|0|]
+      f16_required
+        | FloatType Float16 `elem` types = [C.cexp|1|]
+        | otherwise = [C.cexp|0|]
       max_failure_args = foldl max 0 $ map (errorMsgNumArgs . failureError) failures
 
       setMacro i (name, e) =
@@ -471,6 +474,7 @@ generateGPUBoilerplate gpu_program macros backendH kernels types failures = do
              static const typename int64_t bookkeeping_counters_size = $int:(bookkeepingSize BookkeepingCounters);
              static const typename int64_t bookkeeping_locks_size = $int:(bookkeepingSize BookkeepingLocks);
              static const int f64_required = $exp:f64_required;
+             static const int f16_required = $exp:f16_required;
              static const char *gpu_program[] = {$inits:program_fragments};
              $esc:(T.unpack gpuPrototypesH)
              $esc:(T.unpack backendH)

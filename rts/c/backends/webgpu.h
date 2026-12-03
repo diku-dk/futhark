@@ -429,8 +429,15 @@ int backend_context_setup(struct futhark_context *ctx) {
   required_limits.maxComputeWorkgroupSizeZ = supported.maxComputeWorkgroupSizeZ;
   required_limits.maxComputeWorkgroupsPerDimension = supported.maxComputeWorkgroupsPerDimension;
 
-  // Require support for 16-bit floats
+  // Require f16 support if needed.
   WGPUFeatureName required_features[] = { WGPUFeatureName_ShaderF16 };
+  size_t num_required_features = 0;
+  if (f16_required) {
+    if (!wgpuAdapterHasFeature(ctx->adapter, WGPUFeatureName_ShaderF16)) {
+      futhark_panic(1, "Program uses half-precision floats, but the WebGPU adapter does not support the shader-f16 feature.\n");
+    }
+    num_required_features = 1;
+  }
 
   // Error callback must be set in device descriptor (not after creation).
   WGPUUncapturedErrorCallbackInfo error_cb = {
@@ -439,7 +446,7 @@ int backend_context_setup(struct futhark_context *ctx) {
     .userdata2 = NULL,
   };
   WGPUDeviceDescriptor device_desc = {
-    .requiredFeatureCount = 1,
+    .requiredFeatureCount = num_required_features,
     .requiredFeatures = required_features,
     .requiredLimits = &required_limits,
     .uncapturedErrorCallbackInfo = error_cb,

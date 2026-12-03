@@ -8,6 +8,7 @@ module Futhark.CodeGen.Backends.CWebGPU
 where
 
 import Data.Map qualified as M
+import Data.Set qualified as S
 import Data.Text qualified as T
 import Futhark.CodeGen.Backends.GPU
 import Futhark.CodeGen.Backends.GenericC qualified as GC
@@ -147,8 +148,11 @@ builtinKernels =
             if atomic
               then T.replace "<ELEM_TYPE>" "<atomic<ELEM_TYPE>>" kernel
               else kernel
-       in RTS.wgslPrelude
+       in RTS.wgslPrelude builtin_types
             <> T.replace "NAME" name (T.replace "ELEM_TYPE" elemType baseKernel)
+
+    -- The built-in kernels move elements as integers of 1, 2, 4 or 8 bytes.
+    builtin_types = S.fromList $ map IntType [minBound .. maxBound]
 
     generateKernels (template, (offsets, size), program) =
       [ ( nameFromText (T.replace "NAME" name template),
@@ -214,7 +218,7 @@ compileProg ::
   m (ImpGen.Warnings, (GC.CParts, T.Text, [String]))
 compileProg version prog = do
   ( ws,
-    Program wgsl_code wgsl_prelude macros kernels failures prog'
+    Program wgsl_code wgsl_prelude macros kernels types failures prog'
     ) <-
     ImpGen.compileProg prog
   c <-
@@ -222,7 +226,7 @@ compileProg version prog = do
       "webgpu"
       version
       operations
-      (mkBoilerplate (wgsl_prelude <> wgsl_code) macros kernels [] failures)
+      (mkBoilerplate (wgsl_prelude <> wgsl_code) macros kernels types failures)
       webgpu_includes
       (Space "device", [Space "device", DefaultSpace])
       cliOptions

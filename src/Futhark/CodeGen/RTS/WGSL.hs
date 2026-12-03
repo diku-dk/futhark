@@ -14,7 +14,9 @@ module Futhark.CodeGen.RTS.WGSL
 where
 
 import Data.FileEmbed
+import Data.Set qualified as S
 import Data.Text qualified as T
+import Language.Futhark.Primitive (FloatType (..), PrimType (..))
 
 -- | @rts/wgsl/scalar.wgsl@
 scalar :: T.Text
@@ -46,33 +48,54 @@ atomicsGlobal :: T.Text
 atomicsGlobal = $(embedStringFile "rts/wgsl/atomics.wgsl")
 {-# NOINLINE atomicsGlobal #-}
 
--- | The atomic operations of @rts/wgsl/atomics.wgsl@, for both storage buffers
--- ('_global') and workgroup memory ('_shared'). WGSL functions cannot be
--- polymorphic in the address space of a pointer, so the latter are copies of
--- the former with a different pointer type.
-atomics :: T.Text
-atomics =
-  atomicsGlobal
+-- | @rts/wgsl/atomics_f16.wgsl@
+atomicsF16Global :: T.Text
+atomicsF16Global = $(embedStringFile "rts/wgsl/atomics_f16.wgsl")
+{-# NOINLINE atomicsF16Global #-}
+
+-- | @rts/wgsl/scalar_f16.wgsl@
+scalarF16 :: T.Text
+scalarF16 = $(embedStringFile "rts/wgsl/scalar_f16.wgsl")
+{-# NOINLINE scalarF16 #-}
+
+-- | The given atomic operations on storage buffers ('_global'), followed by
+-- the same operations on workgroup memory ('_shared'). WGSL functions cannot
+-- be polymorphic in the address space of a pointer, so the latter are copies
+-- of the former with a different pointer type.
+withSharedAtomics :: T.Text -> T.Text
+withSharedAtomics global =
+  global
     <> T.replace
       "ptr<storage, atomic<i32>, read_write>"
       "ptr<workgroup, atomic<i32>>"
-      (T.replace "_global(" "_shared(" atomicsGlobal)
+      (T.replace "_global(" "_shared(" global)
 
--- | The directives and support functions that precede all generated WGSL.
-wgslPrelude :: T.Text
-wgslPrelude =
+-- | The atomic operations of @rts/wgsl/atomics.wgsl@, for both storage buffers
+-- and workgroup memory.
+atomics :: T.Text
+atomics = withSharedAtomics atomicsGlobal
+
+-- | The directives and support functions that precede all generated WGSL,
+-- given the primitive types used by the kernels.  Support for f16 is only
+-- included if it is used, as it requires a device with the @shader-f16@
+-- feature.
+wgslPrelude :: S.Set PrimType -> T.Text
+wgslPrelude types =
   -- Put scalar32 in front of the other integer types since they are all
   -- internally represented using i32.
-  mconcat
-    [ "enable f16;\n",
-      "requires unrestricted_pointer_parameters;\n",
-      scalar,
-      scalar32,
-      scalar8,
-      scalar16,
-      scalar64,
-      atomics
-    ]
+  mconcat $
+    ["enable f16;\n" | f16]
+      ++ [ "requires unrestricted_pointer_parameters;\n",
+           scalar,
+           scalar32,
+           scalar8,
+           scalar16,
+           scalar64,
+           atomics
+         ]
+      ++ concat [[scalarF16, withSharedAtomics atomicsF16Global] | f16]
+  where
+    f16 = FloatType Float16 `S.member` types
 
 -- | @rts/wgsl/lmad_copy.wgsl@
 lmadCopy :: T.Text
