@@ -16,8 +16,8 @@
 // addresses.  The struct layout is obtained by pipeline reflection.
 // Since kernels access buffers only through their GPU addresses, all
 // buffers are made resident through a residency set, and command
-// buffers are chained through an event, as untracked buffers would
-// otherwise let them overlap.  Some devices, such as the paravirtual
+// buffers are chained through a shared event, as untracked buffers
+// would otherwise let them overlap.  Some devices, such as the paravirtual
 // GPU of a virtual machine, do not support residency sets; there the
 // buffers passed to each kernel are made resident with useResource
 // instead.
@@ -191,7 +191,7 @@ struct futhark_context {
   id<MTLCommandBuffer> cb;
   id<MTLComputeCommandEncoder> encoder;
   // Signalled by every command buffer, and waited for by the next.
-  id<MTLEvent> timeline;
+  id<MTLSharedEvent> timeline;
   uint64_t timeline_value;
   struct metal_kernel* copy_kernel;
   struct metal_kernel* write_kernel;
@@ -257,7 +257,18 @@ static id<MTLCommandBuffer> metal_commit(struct futhark_context *ctx) {
   ctx->encoder = nil;
   id<MTLCommandBuffer> cb = ctx->cb;
   ctx->cb = nil;
-  [cb encodeSignalEvent:ctx->timeline value:++ctx->timeline_value];
+  uint64_t value = ++ctx->timeline_value;
+  [cb encodeSignalEvent:ctx->timeline value:value];
+  // A command buffer that fails (for example because of a GPU
+  // timeout) never signals the event, which would leave every
+  // following command buffer waiting forever.  A shared event can also
+  // be signalled from the host, so we do that instead.
+  id<MTLSharedEvent> timeline = ctx->timeline;
+  [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
+      if ([done status] == MTLCommandBufferStatusError) {
+        [timeline setSignaledValue:value];
+      }
+    }];
   [cb commit];
   return cb;
 }
@@ -935,7 +946,7 @@ int backend_context_setup(struct futhark_context* ctx) {
   } else {
     ctx->queue = [ctx->device newCommandQueue];
   }
-  ctx->timeline = [ctx->device newEvent];
+  ctx->timeline = [ctx->device newSharedEvent];
   ctx->timeline_value = 0;
 
   @autoreleasepool {
