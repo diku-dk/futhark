@@ -815,17 +815,23 @@ runUnifyM rigid_tparams nonrigid_tparams (UnifyM m) =
     rigid (TypeParamDim p ploc) = Just (p, (0, ParamSize $ locOf ploc))
     rigid TypeParamType {} = Nothing
 
--- | Check that two types match, instantiating the nonrigid type
--- parameters of the second type as necessary. This is used when
--- matching a value or type in a module against a specification.
+-- | Check that two types match, instantiating the nonrigid type parameters of
+-- the second type as necessary. This is used when matching a value or type in a
+-- module against a specification.
 --
--- This works in two phases. First the types are checked while
--- disregarding sizes entirely, using the same constraint solver as
--- the unsized type checker. This also determines the instantiation
--- of the nonrigid type parameters, up to sizes. Then the
--- instantiations, given fresh size variables, are substituted into
--- the second type, and the sizes are checked with ordinary
--- (size-only) unification.
+-- Since The two lists of type parameters may share names, for example when both
+-- types come from the same module type, we rename the nonrigid type parameters.
+-- We use negative tags, which are guaranteed to not clash.
+--
+-- Then unification occurs in two phases.
+--
+-- First, first the types are checked while disregarding sizes entirely, using
+-- the same constraint solver as the unsized type checker. This also determines
+-- the instantiation of the nonrigid type parameters, up to sizes.
+--
+-- Second, then the instantiations, given fresh size variables, are substituted
+-- into the second type, and the sizes are checked with ordinary (size-only)
+-- unification.
 doUnification ::
   Loc ->
   [TypeParam] ->
@@ -833,7 +839,29 @@ doUnification ::
   StructType ->
   StructType ->
   Either TypeError ()
-doUnification loc rigid_tparams nonrigid_tparams spec_t t = do
+doUnification loc rigid_tparams nonrigid_tparams spec_t t =
+  unifyApart loc rigid_tparams nonrigid_tparams' spec_t $
+    applySubst (`M.lookup` substs) t
+  where
+    -- Name sources never produce negative tags, so these names cannot occur in
+    -- either type.
+    nonrigid_tparams' = zipWith rename [-1, -2 ..] nonrigid_tparams
+    rename tag (TypeParamDim v ploc) = TypeParamDim (VName (baseName v) tag) ploc
+    rename tag (TypeParamType l v ploc) = TypeParamType l (VName (baseName v) tag) ploc
+    substs = M.fromList $ zipWith toSubst nonrigid_tparams nonrigid_tparams'
+    toSubst p (TypeParamDim v' ploc) =
+      (typeParamName p, ExpSubst $ sizeFromName (qualName v') ploc)
+    toSubst p (TypeParamType _ v' _) =
+      (typeParamName p, Subst [] $ RetType [] $ Scalar $ TypeVar NoMode (qualName v') [])
+
+unifyApart ::
+  Loc ->
+  [TypeParam] ->
+  [TypeParam] ->
+  StructType ->
+  StructType ->
+  Either TypeError ()
+unifyApart loc rigid_tparams nonrigid_tparams spec_t t = do
   -- Phase 1: types.
   let typarams =
         M.fromList

@@ -175,6 +175,11 @@ prettyStacktrace cur = T.unlines . zipWith f [(0 :: Int) ..]
 
 -- | A name tagged with some integer.  Only the integer is used in
 -- comparisons, no matter the type of @vn@.
+--
+-- We have a special convention regarding negative tags. While they are allowed,
+-- they must never occur in the AST of programs. Instead, they can be used
+-- locally for analysis, with the knowledge that they will never conflict with
+-- any tag in the program.
 data VName = VName !Name !Int
   deriving (Show)
 
