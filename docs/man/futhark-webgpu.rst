@@ -68,6 +68,9 @@ resolved. The following are the main restrictions that a Futhark programmer will
 notice. Some of them can be worked around in the source program, whilst others
 need a resolution at the compiler level. This is a *non-exhaustive list*.
 
+* Generated WGSL shaders require the ``unrestricted_pointer_parameters``
+  extension, which is not supported by Firefox.
+
 * ``f64`` is not supported in parallel code. Programs that use it there fail to
   compile.
 
