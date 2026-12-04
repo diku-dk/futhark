@@ -607,14 +607,22 @@ static int gpu_lmad_copy(struct futhark_context* ctx, const char* provenance,
       return map_transpose_gpu2gpu_##NAME                               \
         (ctx, provenance, dst, dst_offset, src, src_offset, &tr);       \
     } else if (lmad_memcpyable(r, dst_strides, src_strides, shape)) {   \
-      if (ctx->logging) {fprintf(ctx->log, "## Flat copy\n\n");}        \
+      if (ctx->logging) {                                               \
+        lock_lock(&ctx->log_lock);                                      \
+        fprintf(ctx->log, "## Flat copy\n\n");                          \
+        lock_lock(&ctx->log_lock);                                      \
+      }                                                                 \
       return gpu_memcpy(ctx,                                            \
                         provenance,                                     \
                         dst, dst_offset*sizeof(ELEM_TYPE),              \
                         src, src_offset*sizeof(ELEM_TYPE),              \
                         size * sizeof(ELEM_TYPE));                      \
     } else {                                                            \
-      if (ctx->logging) {fprintf(ctx->log, "## General copy\n\n");}     \
+      if (ctx->logging) {                                               \
+        lock_lock(&ctx->log_lock);                                      \
+        fprintf(ctx->log, "## General copy\n\n");                       \
+        lock_unlock(&ctx->log_lock);                                    \
+      }                                                                 \
       return lmad_copy_elements_gpu2gpu_##NAME                          \
         (ctx, provenance,                                               \
          r,                                                             \
@@ -667,14 +675,22 @@ static int lmad_copy_host2gpu(struct futhark_context* ctx, const char* provenanc
   if (size == 0) { return FUTHARK_SUCCESS; }
   int64_t k, n, m;
   if (lmad_memcpyable(r, dst_strides, src_strides, shape)) {
-    if (ctx->logging) {fprintf(ctx->log, "## Flat copy\n\n");}
+    if (ctx->logging) {
+      lock_lock(&ctx->log_lock);
+      fprintf(ctx->log, "## Flat copy\n\n");
+      lock_unlock(&ctx->log_lock);
+    }
     return memcpy_host2gpu(ctx, provenance,
                            sync,
                            dst, dst_offset*elem_size,
                            src, src_offset*elem_size,
                            size);
   } else {
-    if (ctx->logging) {fprintf(ctx->log, "## General copy\n\n");}
+    if (ctx->logging) {
+      lock_lock(&ctx->log_lock);
+      fprintf(ctx->log, "## General copy\n\n");
+      lock_unlock(&ctx->log_lock);
+    }
     int error;
     error = lmad_copy_elements_host2gpu
       (ctx, provenance,
@@ -702,14 +718,22 @@ static int lmad_copy_gpu2host(struct futhark_context* ctx, const char* provenanc
   if (size == 0) { return FUTHARK_SUCCESS; }
   int64_t k, n, m;
   if (lmad_memcpyable(r, dst_strides, src_strides, shape)) {
-    if (ctx->logging) {fprintf(ctx->log, "## Flat copy\n\n");}
+    if (ctx->logging) {
+      lock_lock(&ctx->log_lock);
+      fprintf(ctx->log, "## Flat copy\n\n");
+      lock_unlock(&ctx->log_lock);
+    }
     return memcpy_gpu2host(ctx, provenance,
                            sync,
                            dst, dst_offset*elem_size,
                            src, src_offset*elem_size,
                            size);
   } else {
-    if (ctx->logging) {fprintf(ctx->log, "## General copy\n\n");}
+    if (ctx->logging) {
+      lock_lock(&ctx->log_lock);
+      fprintf(ctx->log, "## General copy\n\n");
+      lock_unlock(&ctx->log_lock);
+    }
     int error;
     error = lmad_copy_elements_gpu2host
       (ctx, provenance, elem_size, r,

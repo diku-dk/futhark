@@ -179,6 +179,7 @@ struct futhark_context* futhark_context_new(struct futhark_context_config* cfg) 
   ctx->program_initialised = false;
   create_lock(&ctx->error_lock);
   create_lock(&ctx->mem_lock);
+  create_lock(&ctx->log_lock);
   create_lock(&ctx->lock);
   free_list_init(&ctx->free_list);
   event_list_init(&ctx->event_list);
