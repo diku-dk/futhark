@@ -111,21 +111,4 @@ static void lmad_copy_elements_8b(int r,
                                   uint64_t *src, int64_t src_strides[r],
                                   int64_t shape[r]);
 
-static void lmad_copy_1b(struct futhark_context *ctx, int r,
-                         uint8_t* dst, int64_t dst_offset, int64_t dst_strides[r],
-                         uint8_t *src, int64_t src_offset, int64_t src_strides[r],
-                         int64_t shape[r]);
-static void lmad_copy_2b(struct futhark_context *ctx, int r,
-                         uint16_t* dst, int64_t dst_offset, int64_t dst_strides[r],
-                         uint16_t *src, int64_t src_offset, int64_t src_strides[r],
-                         int64_t shape[r]);
-static void lmad_copy_4b(struct futhark_context *ctx, int r,
-                         uint32_t* dst, int64_t dst_offset, int64_t dst_strides[r],
-                         uint32_t *src, int64_t src_offset, int64_t src_strides[r],
-                         int64_t shape[r]);
-static void lmad_copy_8b(struct futhark_context *ctx, int r,
-                         uint64_t* dst, int64_t dst_offset, int64_t dst_strides[r],
-                         uint64_t *src, int64_t src_offset, int64_t src_strides[r],
-                         int64_t shape[r]);
-
 // End of of context_prototypes.h
