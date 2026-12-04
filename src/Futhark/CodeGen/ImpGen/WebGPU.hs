@@ -9,10 +9,9 @@ module Futhark.CodeGen.ImpGen.WebGPU
 where
 
 import Control.Monad (forM, forM_, liftM2, unless, when)
-import Control.Monad.Trans.Class
-import Control.Monad.Trans.RWS
-import Control.Monad.Trans.State qualified as State
-import Data.Bifunctor (first, second)
+import Control.Monad.RWS
+import Control.Monad.State
+import Data.Bifunctor (first)
 import Data.Bits qualified as Bits
 import Data.Map qualified as M
 import Data.Maybe (catMaybes, fromMaybe)
@@ -27,7 +26,7 @@ import Futhark.IR.GPUMem qualified as F
 import Futhark.MonadFreshNames
 import Futhark.Util (convFloat, nubOrd, zEncodeText)
 import Futhark.Util.Pretty (align, docText, indent, pretty, stack, (</>))
-import Language.Futhark.Warnings (Warnings)
+import Language.Futhark.Warnings (Warnings, singleWarning')
 import Language.WGSL qualified as WGSL
 
 -- State carried during WebGPU translation.
@@ -42,19 +41,21 @@ data WebGPUS = WebGPUS
     wsDevFuns :: S.Set Name,
     -- | The primitive types used by kernels and device functions.
     wsUsedTypes :: S.Set PrimType,
-    wsFuns :: ImpGPU.Functions ImpGPU.HostOp
+    wsFuns :: ImpGPU.Functions ImpGPU.HostOp,
+    -- | Warnings that occurred during code generation.
+    wsWarnings :: Warnings
   }
 
 -- The monad in which we perform the overall translation.
-type WebGPUM = State.State WebGPUS
+type WebGPUM = State WebGPUS
 
 addMacroDef :: Name -> KernelConstExp -> WebGPUM ()
 addMacroDef key e =
-  State.modify $ \s -> s {wsMacroDefs = (key, e) : wsMacroDefs s}
+  modify $ \s -> s {wsMacroDefs = (key, e) : wsMacroDefs s}
 
 addCode :: T.Text -> WebGPUM ()
 addCode code =
-  State.modify $ \s -> s {wsCode = wsCode s <> code}
+  modify $ \s -> s {wsCode = wsCode s <> code}
 
 newtype KernelR = KernelR {krKernel :: ImpGPU.Kernel}
 
@@ -103,6 +104,12 @@ data KernelState = KernelState
 
 type KernelM = RWST KernelR () KernelState WebGPUM
 
+warn :: (Located loc) => loc -> [loc] -> T.Text -> WebGPUM ()
+warn loc locs problem =
+  modify $ \s -> s {wsWarnings = wsWarnings s <> w}
+  where
+    w = singleWarning' (locOf loc) (map locOf locs) (pretty problem)
+
 addRename :: WGSL.Ident -> WGSL.Ident -> KernelM ()
 addRename old new = modify $
   \s -> s {ksNameReplacements = M.insert old new (ksNameReplacements s)}
@@ -138,10 +145,10 @@ getIdent name = gets (M.findWithDefault t t . ksNameReplacements)
 -- by the current kernel.
 assignBindSlot :: KernelM Int
 assignBindSlot = do
-  wState <- lift State.get
+  wState <- lift get
   let slot = wsNextBindSlot wState
   modify $ \s -> s {ksBindSlots = ksBindSlots s ++ [slot]}
-  lift $ State.put (wState {wsNextBindSlot = slot + 1})
+  lift $ put (wState {wsNextBindSlot = slot + 1})
   pure slot
 
 -- | Add an override declaration to the module. Overrides are set when the
@@ -267,7 +274,7 @@ genKernel kernel = do
             sharedMemoryOverrides = sharedMemOverrides,
             gpuProgram = T.empty
           }
-  State.modify $ \ws ->
+  modify $ \ws ->
     ws
       { wsKernels = wsKernels ws <> [(name, interface)],
         wsUsedTypes = wsUsedTypes ws <> ImpGPU.typesInKernel kernel <> scalar_types
@@ -340,7 +347,7 @@ generateDeviceFun fname device_func = do
         WGSL.functionBody = fun_body
       }
 
-  lift $ State.modify $ \s ->
+  lift $ modify $ \s ->
     s
       { wsDevFuns = S.insert fname $ wsDevFuns s,
         wsUsedTypes = wsUsedTypes s <> ImpGPU.typesInCode (functionBody device_func) <> param_types
@@ -362,14 +369,14 @@ generateDeviceFun fname device_func = do
 -- it if it already exists.
 ensureDeviceFun :: Name -> ImpGPU.Function ImpGPU.KernelOp -> KernelM ()
 ensureDeviceFun fname host_func = do
-  exists <- lift $ State.gets $ S.member fname . wsDevFuns
+  exists <- lift $ gets $ S.member fname . wsDevFuns
   unless exists $ generateDeviceFun fname host_func
 
 genDeviceFuns :: ImpGPU.KernelCode -> KernelM ()
 genDeviceFuns code = do
   let called = calledFuncs (const mempty) code
   forM_ (S.toList called) $ \fname -> do
-    def <- lift $ State.gets $ lookupFunction fname
+    def <- lift $ gets $ lookupFunction fname
     case def of
       Just host_func -> do
         let device_func = fmap toDevice host_func
@@ -406,7 +413,7 @@ onHostOp (ImpGPU.GetBookkeeping v b) =
   pure $ GetBookkeeping v b
 
 -- | Generate WebGPU host and device code.
-kernelsToWebGPU :: ImpGPU.Program -> Program
+kernelsToWebGPU :: ImpGPU.Program -> (Warnings, Program)
 kernelsToWebGPU prog =
   let ImpGPU.Definitions
         params
@@ -422,11 +429,12 @@ kernelsToWebGPU prog =
             wsNextBindSlot = 0,
             wsDevFuns = mempty,
             wsUsedTypes = mempty,
-            wsFuns = defFuns prog
+            wsFuns = defFuns prog,
+            wsWarnings = mempty
           }
 
       ((consts', funs'), translation) =
-        flip State.runState initial_state $
+        flip runState initial_state $
           (,) <$> traverse onHostOp consts <*> traverse (traverse (traverse onHostOp)) funs
 
       prog' =
@@ -436,19 +444,24 @@ kernelsToWebGPU prog =
       constants = wsMacroDefs translation
       failures = mempty
       used_types = wsUsedTypes translation
-   in Program
-        { webgpuProgram = wsCode translation,
-          webgpuPrelude = RTS.wgslPrelude used_types,
-          webgpuMacroDefs = constants,
-          webgpuKernels = kernels,
-          webgpuUsedTypes = S.toList used_types,
-          webgpuFailures = failures,
-          hostDefinitions = prog'
-        }
+   in ( wsWarnings translation,
+        Program
+          { webgpuProgram = wsCode translation,
+            webgpuPrelude = RTS.wgslPrelude used_types,
+            webgpuMacroDefs = constants,
+            webgpuKernels = kernels,
+            webgpuUsedTypes = S.toList used_types,
+            webgpuFailures = failures,
+            hostDefinitions = prog'
+          }
+      )
 
 -- | Compile the program to ImpCode with WebGPU kernels.
 compileProg :: (MonadFreshNames m) => F.Prog F.GPUMem -> m (Warnings, Program)
-compileProg prog = second kernelsToWebGPU <$> ImpGPU.compileProgOpenCL prog
+compileProg prog = do
+  (ws, prog') <- ImpGPU.compileProgOpenCL prog
+  let (ws_webgpu, prog'') = kernelsToWebGPU prog'
+  pure (ws <> ws_webgpu, prog'')
 
 wgslInt8, wgslInt16, wgslInt64 :: WGSL.Type
 wgslInt8 = WGSL.I32
@@ -828,7 +841,9 @@ genWGSLStm (If cond cThen cElse) = do
       (pre, uniform_cond) <- uniformValue Bool cond'
       pure $ WGSL.Compound $ pre ++ [branch uniform_cond]
     else pure $ branch cond'
-genWGSLStm s@(Assert {}) = pure $ WGSL.Comment $ "assert: " <> prettyText s
+genWGSLStm s@(Assert _ _ (loc, locs)) = do
+  lift $ warn loc (reverse locs) "Safety check ignored in 'webgpu' backend."
+  pure $ WGSL.Comment $ "assert: " <> prettyText s
 genWGSLStm (Meta (MetaComment c)) =
   pure $ WGSL.Comment c
 genWGSLStm (Meta (MetaProvenance (Provenance _ l))) =

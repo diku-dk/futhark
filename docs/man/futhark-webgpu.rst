@@ -80,9 +80,10 @@ need a resolution at the compiler level. This is a *non-exhaustive list*.
 * Some programs that produce arrays with ``if`` or ``loop`` inside parallel code
   fail to compile.
 
-* Errors in parallel code, such as out-of-bounds indexing, division by zero, and
-  failed assertions, are not detected. The program instead produces unspecified
-  results.
+* Failures in WebGPU shader code, such as out-of-bounds indexing, division by
+  zero, and failed assertions, are not detected. The program instead produces
+  unspecified result if the check would fail. The compiler warns upon
+  encountering such checks.
 
 * A tuning parameter (``#[param]``) whose default value is computed in
   parallel code makes the compiler crash.
