@@ -555,6 +555,7 @@ commandLineOptions =
                 "opencl" -> Right $ GPUMemAction compileOpenCLAction
                 "hip" -> Right $ GPUMemAction compileHIPAction
                 "cuda" -> Right $ GPUMemAction compileCUDAAction
+                "metal" -> Right $ GPUMemAction compileMetalAction
                 "wasm" -> Right $ SeqMemAction compileCtoWASMAction
                 "wasm-multicore" -> Right $ MCMemAction compileMulticoreToWASMAction
                 "ispc" -> Right $ MCMemAction compileMulticoreToISPCAction
@@ -565,7 +566,7 @@ commandLineOptions =
 
               Right $ \opts -> opts {futharkAction = action}
           )
-          "c|multicore|opencl|cuda|hip|python|pyopencl|webgpu"
+          "c|multicore|opencl|cuda|hip|metal|python|pyopencl|webgpu"
       )
       "Run this compiler backend on pipeline result.",
     Option

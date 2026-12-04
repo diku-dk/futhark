@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * New **experimental** backend: `webgpu`. Many limitations.
 
+* New backend: `futhark metal`, for Apple GPUs.  It does not support
+  `f64` or 64-bit atomic operations in GPU code.
+
 ### Removed
 
 ### Changed
