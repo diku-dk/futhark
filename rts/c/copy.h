@@ -186,6 +186,7 @@ static void log_copy(struct futhark_context* ctx,
                      int64_t src_offset, int64_t src_strides[r],
                      int64_t shape[r]) {
   if (ctx->logging) {
+    lock_lock(&ctx->log_lock);
     fprintf(ctx->log, "\n# Copy %s\n", kind);
     if (provenance) { fprintf(ctx->log, "At: %s\n", provenance); }
     fprintf(ctx->log, "Shape: ");
@@ -199,12 +200,14 @@ static void log_copy(struct futhark_context* ctx,
     fprintf(ctx->log, "Src strides:");
     for (int i = 0; i < r; i++) { fprintf(ctx->log, " %ld", (long int)src_strides[i]); }
     fprintf(ctx->log, "\n");
+    lock_unlock(&ctx->log_lock);
   }
 }
 
 static void log_transpose(struct futhark_context* ctx,
                           const struct lmad_transpose *tr) {
   if (ctx->logging) {
+    lock_lock(&ctx->log_lock);
     fprintf(ctx->log, "## Transpose\n");
     fprintf(ctx->log, "Arrays     : %ld\n", (long int)tr->num_arrays);
     fprintf(ctx->log, "X elements : %ld\n", (long int)tr->cols);
@@ -214,6 +217,7 @@ static void log_transpose(struct futhark_context* ctx,
     fprintf(ctx->log, "Src strides: %ld %ld\n",
             (long int)tr->src_array_stride, (long int)tr->src_row_stride);
     fprintf(ctx->log, "\n");
+    lock_unlock(&ctx->log_lock);
   }
 }
 
@@ -233,10 +237,18 @@ static void log_transpose(struct futhark_context* ctx,
       log_transpose(ctx, &tr);                                          \
       map_transpose_##NAME(dst+dst_offset, src+src_offset, &tr);        \
     } else if (lmad_memcpyable(r, dst_strides, src_strides, shape)) {   \
-      if (ctx->logging) {fprintf(ctx->log, "## Flat copy\n\n");}          \
+      if (ctx->logging) {                                               \
+        lock_lock(&ctx->log_lock);                                      \
+        fprintf(ctx->log, "## Flat copy\n\n");                          \
+        lock_unlock(&ctx->log_lock);                                    \
+      }                                                                 \
       memcpy(dst+dst_offset, src+src_offset, size*sizeof(*dst));        \
     } else {                                                            \
-      if (ctx->logging) {fprintf(ctx->log, "## General copy\n\n");}       \
+      if (ctx->logging) {                                               \
+        lock_lock(&ctx->log_lock);                                      \
+        fprintf(ctx->log, "## General copy\n\n");                       \
+        lock_unlock(&ctx->log_lock);                                    \
+      }                                                                 \
       lmad_copy_elements_##NAME                                         \
         (r,                                                             \
          dst+dst_offset, dst_strides,                                   \
