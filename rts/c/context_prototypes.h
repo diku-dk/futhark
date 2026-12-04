@@ -76,4 +76,39 @@ static void backend_context_config_teardown(struct futhark_context_config* cfg);
 static int backend_context_setup(struct futhark_context *ctx);
 static void backend_context_teardown(struct futhark_context *ctx);
 
+static void transpose_1b(uint8_t* dst, int64_t dst_row_stride,
+                         uint8_t* src, int64_t src_row_stride,
+                         int64_t rb, int64_t re, int64_t cb, int64_t ce);
+static void transpose_2b(uint16_t* dst, int64_t dst_row_stride,
+                         uint16_t* src, int64_t src_row_stride,
+                         int64_t rb, int64_t re, int64_t cb, int64_t ce);
+static void transpose_4b(uint32_t* dst, int64_t dst_row_stride,
+                         uint32_t* src, int64_t src_row_stride,
+                         int64_t rb, int64_t re, int64_t cb, int64_t ce);
+static void transpose_8b(uint64_t* dst, int64_t dst_row_stride,
+                         uint64_t* src, int64_t src_row_stride,
+                         int64_t rb, int64_t re, int64_t cb, int64_t ce);
+
+static void map_transpose_1b(uint8_t* dst, uint8_t* src, const struct lmad_transpose *tr);
+static void map_transpose_2b(uint16_t* dst, uint16_t* src, const struct lmad_transpose *tr);
+static void map_transpose_4b(uint32_t* dst, uint32_t* src, const struct lmad_transpose *tr);
+static void map_transpose_8b(uint64_t* dst, uint64_t* src, const struct lmad_transpose *tr);
+
+static void lmad_copy_elements_1b(int r,
+                                  uint8_t* dst, int64_t dst_strides[r],
+                                  uint8_t *src, int64_t src_strides[r],
+                                  int64_t shape[r]);
+static void lmad_copy_elements_2b(int r,
+                                  uint16_t* dst, int64_t dst_strides[r],
+                                  uint16_t *src, int64_t src_strides[r],
+                                  int64_t shape[r]);
+static void lmad_copy_elements_4b(int r,
+                                  uint32_t* dst, int64_t dst_strides[r],
+                                  uint32_t *src, int64_t src_strides[r],
+                                  int64_t shape[r]);
+static void lmad_copy_elements_8b(int r,
+                                  uint64_t* dst, int64_t dst_strides[r],
+                                  uint64_t *src, int64_t src_strides[r],
+                                  int64_t shape[r]);
+
 // End of of context_prototypes.h
