@@ -742,7 +742,7 @@ static void par_lmad_copy_##NAME(                                   \
       &tr                                                           \
     );                                                              \
   } else if (lmad_memcpyable(r, dst_strides, src_strides, shape)) { \
-    if (ctx->logging) fprintf(ctx->log, "## Flat copynn");          \
+    if (ctx->logging) fprintf(ctx->log, "## Flat copy\n\n");        \
     par_memcpy(                                                     \
       ctx,                                                          \
       time, iter,                                                   \
@@ -751,7 +751,7 @@ static void par_lmad_copy_##NAME(                                   \
       size*sizeof(*dst)                                             \
     );                                                              \
   } else {                                                          \
-    if (ctx->logging) fprintf(ctx->log, "## General copynn");       \
+    if (ctx->logging) fprintf(ctx->log, "## General copy\n\n");     \
     par_lmad_copy_elements_##NAME(                                  \
       ctx,                                                          \
       time, iter,                                                   \
