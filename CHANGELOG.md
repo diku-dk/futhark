@@ -65,6 +65,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Taking the derivative of `ldexp` would crash the compiler due to a type
   mismatch.
 
+* Some cases of invalid constant folding of floating-point numbers involving NaN
+  and negative zero.
+
 ## [0.29.1]
 
 ### Added

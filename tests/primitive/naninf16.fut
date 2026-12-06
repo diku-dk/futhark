@@ -55,6 +55,21 @@
 -- input { [-2f16, -1f16, 2f16, f16.nan, f16.inf, -f16.inf] }
 -- output { [true, false, false, true, false, true] }
 
+-- ==
+-- entry: eqSelf
+-- input { [2f16, f16.nan, f16.inf, -f16.inf] }
+-- output { [true, false, true, true] }
+
+-- ==
+-- entry: neqSelf
+-- input { [2f16, f16.nan, f16.inf, -f16.inf] }
+-- output { [false, true, false, false] }
+
+-- ==
+-- entry: lteSelf
+-- input { [2f16, f16.nan, f16.inf, -f16.inf] }
+-- output { [true, false, true, true] }
+
 entry eqNaN = map (\x -> x == f16.nan)
 entry ltNaN = map (\x -> x < f16.nan)
 entry lteNaN = map (\x -> x <= f16.nan)
@@ -66,3 +81,6 @@ entry sumInf = map (\x -> f16.isinf (x + f16.inf))
 entry log2 = map (\x -> f16.isnan (f16.log2 (x)))
 entry log10 = map (\x -> f16.isnan (f16.log10 (x)))
 entry log1p = map (\x -> f16.isnan (f16.log1p (x)))
+entry eqSelf = map (\(x: f16) -> x == x)
+entry neqSelf = map (\(x: f16) -> x != x)
+entry lteSelf = map (\(x: f16) -> x <= x)
