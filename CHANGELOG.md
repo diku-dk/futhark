@@ -76,6 +76,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * A bug in loop size inference could cause a size ascription on an outer
   function parameter to be overwritten.
 
+* Potential deadlock in `multicore` and `ispc` backends for SOACs with no
+  iterations, under some circumstances.
+
 ## [0.29.1]
 
 ### Added

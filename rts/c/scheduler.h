@@ -948,9 +948,12 @@ static inline int scheduler_prepare_task(struct scheduler* scheduler,
   }
 
   info.wake_up_threads = 0;
-  // We only use the nested parallel segop function if we can't exchaust all cores
-  // using the outer most level
-  if (task->nested_fn != NULL && info.nsubtasks < scheduler->num_threads && info.nsubtasks == task->iterations) {
+  // We only use the nested parallel segop function if we can't exhaust all
+  // cores using the outermost level, and the task is not empty.
+  if (task->nested_fn != NULL &&
+      task->iterations > 0 &&
+      info.nsubtasks < scheduler->num_threads &&
+      info.nsubtasks == task->iterations) {
     if (worker->nested == 0)
       info.wake_up_threads = 1;
     return task->nested_fn(task->args, task->iterations, worker->tid, info);
