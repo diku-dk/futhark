@@ -140,7 +140,9 @@ fusible form_p out_p inp_c form_c = do
   ((_, post_scan_p, _), _) <-
     splitLambdaByPar post_scan_pars_p (lambdaParams post_p) post_p (lambdaReturnType post_p)
   let post_scan_res_p = bodyResult $ lambdaBody post_scan_p
-      forbidden_p = namesFromList $ resToOut out_p post_p <$> post_scan_res_p
+      -- The reduction results first; the rest are those of the post lambda.
+      post_out_p = drop num_red_p out_p
+      forbidden_p = namesFromList $ resToOut post_out_p post_p <$> post_scan_res_p
       is_fusible =
         fuseIsVarish inp_c out_p
           && not (forbidden_c `namesIntersect` forbidden_p)
