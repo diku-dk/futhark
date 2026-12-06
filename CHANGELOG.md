@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Invalid CSE in the presence of some loops that produce fresh results. (#2638)
 
+* Compiler crash in defunctionalisation type to a mistake when checking
+  expression similarity. (#2639)
+
 ## [0.29.1]
 
 ### Added

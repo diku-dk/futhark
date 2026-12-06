@@ -1543,7 +1543,9 @@ similarExps
   (AppExp (BinOp (op2, _) _ (x2, _) (y2, _) _) _)
     | op1 == op2 = Just [(x1, x2), (y1, y2)]
 similarExps (AppExp (Apply f1 args1 _) _) (AppExp (Apply f2 args2 _) _)
-  | f1 == f2 = Just $ zip (map snd $ NE.toList args1) (map snd $ NE.toList args2)
+  | f1 == f2,
+    length args1 == length args2 =
+      Just $ zip (map snd $ NE.toList args1) (map snd $ NE.toList args2)
 similarExps (AppExp (Index arr1 slice1 _) _) (AppExp (Index arr2 slice2 _) _)
   | arr1 == arr2,
     length slice1 == length slice2 =
