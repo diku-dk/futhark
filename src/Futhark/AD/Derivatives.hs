@@ -396,19 +396,25 @@ pdBuiltin "lerp64" [v0, v1, t] =
     ]
 pdBuiltin "ldexp16" [x, y] =
   Just
-    [ untyped $ 2 ** isF16 x,
-      untyped $ log 2 * (2 ** isF16 y) * isF16 x
+    [ untyped $ 2 ** y',
+      untyped $ log 2 * (2 ** y') * isF16 x
     ]
+  where
+    y' = isF16 $ ConvOpExp (SIToFP Int32 Float16) y
 pdBuiltin "ldexp32" [x, y] =
   Just
-    [ untyped $ 2 ** isF32 x,
-      untyped $ log 2 * (2 ** isF32 y) * isF32 x
+    [ untyped $ 2 ** y',
+      untyped $ log 2 * (2 ** y') * isF32 x
     ]
+  where
+    y' = isF32 $ ConvOpExp (SIToFP Int32 Float32) y
 pdBuiltin "ldexp64" [x, y] =
   Just
-    [ untyped $ 2 ** isF64 x,
-      untyped $ log 2 * (2 ** isF64 y) * isF64 x
+    [ untyped $ 2 ** y',
+      untyped $ log 2 * (2 ** y') * isF64 x
     ]
+  where
+    y' = isF64 $ ConvOpExp (SIToFP Int32 Float64) y
 pdBuiltin "erf16" [z] =
   Just [untyped $ (2 / sqrt pi) * exp (negate (isF16 z * isF16 z))]
 pdBuiltin "erf32" [z] =

@@ -1869,27 +1869,32 @@ initialCtx =
           retf =<< op x'
         unopDefAD' (_, _, _, dop) (x, i) = dop x i
 
-    tbopDef op f = fun1 $ \v -> do
+    -- An operation whose arguments are passed as a tuple.
+    tupleOpDef op f = fun1 $ \v -> do
       i <- getCounter
       case fromTuple v of
-        Just [ValuePrim x, ValuePrim y]
-          | Just x' <- getV x,
-            Just y' <- getV y,
-            Just z <- putV <$> f x' y' -> do
-              breakOnNaN [x, y] z
+        Just xs
+          | Just vs <- mapM getPrim xs,
+            Just z <- putV <$> (f =<< mapM getV vs) -> do
+              breakOnNaN vs z
               pure $ ValuePrim z
-        Just [x, y]
-          | Just x' <- getAD x,
-            Just y' <- getAD y,
-            Right (z, i') <- AD.doOp op [x', y'] i -> do
+          | Just xs' <- mapM getAD xs,
+            Right (z, i') <- AD.doOp op xs' i -> do
               putCounter i'
-              breakOnNaN [adToPrim x', adToPrim y'] $ adToPrim z
+              breakOnNaN (map adToPrim xs') $ adToPrim z
               pure $ putAD z
         _ ->
           bad noLoc mempty . docText $
             "Cannot apply operator to argument"
               <+> dquotes (prettyValue v)
               <> "."
+      where
+        getPrim (ValuePrim x) = Just x
+        getPrim _ = Nothing
+
+    tbopDef op f = tupleOpDef op $ \case
+      [x, y] -> f x y
+      _ -> Nothing
 
     def :: T.Text -> Maybe TermBinding
     def "!" =
@@ -2016,17 +2021,7 @@ initialCtx =
       | Just (pts, _, f) <- M.lookup s P.primFuns =
           case length pts of
             1 -> Just $ unopDef [(getV, Just . putV, f . pure, adUnOp $ AD.OpFn s)]
-            _ -> Just $
-              fun1 $ \x -> do
-                let getV' (ValuePrim v) = Just v
-                    getV' _ = Nothing
-                case mapM getV' =<< fromTuple x of
-                  Just vs
-                    | Just res <- fmap putV . f =<< mapM getV vs -> do
-                        breakOnNaN vs res
-                        pure $ ValuePrim res
-                  _ ->
-                    error $ "Cannot apply " <> prettyString s ++ " to " <> show x
+            _ -> Just $ tupleOpDef (AD.OpFn s) f
       | "sign_" `T.isPrefixOf` s =
           Just $
             fun1 $ \x ->

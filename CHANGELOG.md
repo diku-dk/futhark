@@ -60,6 +60,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Incorrect derivatives for `atan` (and friends) and `cbrt`, in some cases not
   even of the right type, which would crash the compiler.
 
+* The interpreter was unable to perform AD on multi-parameter builtin functions.
+
+* Taking the derivative of `ldexp` would crash the compiler due to a type
+  mismatch.
+
 ## [0.29.1]
 
 ### Added

@@ -257,6 +257,7 @@ diffStm stm@(Let pat _ (Apply f args _ _)) m
           convert (FloatType ft) (FloatType tt) = ConvOpExp (FPConv ft tt)
           convert Bool (FloatType tt) = ConvOpExp (BToF tt)
           convert (FloatType ft) Bool = ConvOpExp (FToB ft)
+          convert (FloatType ft) (IntType tt) = ConvOpExp (FPToSI ft tt)
           convert ft tt = error $ "diffStm.convert: " ++ prettyString (f, ft, tt)
 
       adj_shape <- askShape

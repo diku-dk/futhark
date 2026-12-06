@@ -624,6 +624,7 @@ fwdStm stm@(Let pat aux (Apply f args _ _))
                       (FloatType tt', FloatType ft) -> ConvOpExp (FPConv ft tt') e
                       (Bool, FloatType ft) -> ConvOpExp (FToB ft) e
                       (FloatType tt', Bool) -> ConvOpExp (BToF tt') e
+                      (FloatType tt', IntType ft) -> ConvOpExp (SIToFP ft tt') e
                       _ -> error $ "fwdStm.convertTo: " ++ prettyString (f, tt, e_t)
                 where
                   e_t = primExpType e
