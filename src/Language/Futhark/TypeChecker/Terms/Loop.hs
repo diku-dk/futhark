@@ -229,15 +229,17 @@ checkLoop checkExp (looppat, loopinit, form, loopbody) loc = do
               forM_ (fvVars $ freeInExp e) $ \v ->
                 case initialOf v of
                   Just e'
+                    -- If the size now predates the loop (due to unification),
+                    -- we do not classify it.
+                    | v `S.member` known_before ->
+                        pure ()
                     | sameSize e' d ->
                         modify $ M.insert v $ Reproduces Nothing
                     | v `elem` new_dims,
                       Just u <- sharesInitial e' d ->
                         modify $ M.insert v $ Reproduces (Just u)
-                    | not $ v `S.member` known_before ->
-                        modify $ M.insert v New
                     | otherwise ->
-                        pure ()
+                        modify $ M.insert v New
                   Nothing ->
                     pure ()
               pure e

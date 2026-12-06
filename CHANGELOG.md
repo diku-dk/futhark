@@ -71,6 +71,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Some cases of invalid constant folding of floating-point numbers involving NaN
   and negative zero.
 
+* A bug in loop size inference could cause a size ascription on an outer
+  function parameter to be overwritten.
+
 ## [0.29.1]
 
 ### Added
