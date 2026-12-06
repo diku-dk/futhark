@@ -79,6 +79,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Potential deadlock in `multicore` and `ispc` backends for SOACs with no
   iterations, under some circumstances.
 
+* A case where a `map` on the `reverse` of an array would invalidly put the
+  result in the memory of the input.
+
 ## [0.29.1]
 
 ### Added

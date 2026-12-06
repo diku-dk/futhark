@@ -1480,14 +1480,17 @@ genSSPointInfoSeqMem _ _ _ _ _ _ =
 --
 --  1. The 'SegMap' has only one return/pattern value, which is a 'Returns'.
 --
---  2. The 'KernelBody' contains an 'Index' statement that is indexing an array using
---  only the values from the 'SegSpace'.
+--  2. The 'KernelBody' contains an 'Index' statement that is indexing an array
+--  with exactly the indices of the 'SegSpace', in order.
 --
 --  3. The array being indexed is last-used in that statement, is free in the
 --  'SegMap', is consumed or has been recently allocated (specifically, it should
 --  not be a non-consumed argument to the enclosing function), has elements with
 --  the same bit-size as the pattern elements, and has the exact same 'LMAD' as
 --  the pattern of the 'SegMap' statement.
+--
+--  4. The memory of the array is accessed only as in 2, so each thread reads
+--  only the element that it overwrites.
 --
 -- There can be multiple candidate arrays, but the current implementation will
 -- always just try the first one.
@@ -1511,12 +1514,10 @@ genSSPointInfoSegOp
         mapMaybe getPotentialMapShortCircuit $ stmsToList $ bodyStms kernel_body =
         Just [(MapCoal, id, dst, dst_mem, dst_ixf, src, src_mem, src_ixf, src_pt, shp, certs)]
     where
-      iterators = map fst $ unSegSpace space
       frees = freeIn kernel_body
 
       getPotentialMapShortCircuit (Let (Pat [PatElem x _]) _ (BasicOp (Index src slc)))
-        | Just inds <- sliceIndices slc,
-          L.sort inds == L.sort (map Var iterators),
+        | isOwnElement space slc,
           Just last_uses <- M.lookup x lutab,
           src `nameIn` last_uses,
           Just memblock@(MemBlock src_pt _ src_mem src_ixf) <-
@@ -1527,12 +1528,37 @@ genSSPointInfoSegOp
           -- include non-consumed memory blocks from the enclosing function.
           src_mem `M.member` alloc td_env,
           src `nameIn` frees,
+          onlyElementwise scopetab space src src_mem kernel_body,
           src_ixf == dst_ixf,
           primBitSize src_pt == primBitSize dst_pt =
             Just (src, memblock)
       getPotentialMapShortCircuit _ = Nothing
 genSSPointInfoSegOp _ _ _ _ _ _ =
   Nothing
+
+-- | Does this slice index the thread's own element?
+isOwnElement :: SegSpace -> Slice SubExp -> Bool
+isOwnElement space slc =
+  sliceIndices slc == Just (map (Var . fst) (unSegSpace space))
+
+-- | Is this memory accessed only through the thread's own element of this
+-- array?
+onlyElementwise ::
+  (Coalesceable rep inner) =>
+  ScopeTab rep ->
+  SegSpace ->
+  VName ->
+  VName ->
+  KernelBody (Aliases rep) ->
+  Bool
+onlyElementwise scopetab space src src_mem = all ok . bodyStms
+  where
+    ok (Let _ _ (BasicOp (Index v slc)))
+      | v == src = isOwnElement space slc
+    ok stm = not $ any inSrcMem $ namesToList $ freeIn stm
+
+    inSrcMem v =
+      maybe False ((== src_mem) . memName) (getScopeMemInfo v scopetab)
 
 genSSPointInfoMemOp ::
   GenSSPoint rep (inner (Aliases rep)) ->
