@@ -1591,7 +1591,8 @@ similarExps (OpSectionLeft op1 _ x1 _ _ _) (OpSectionLeft op2 _ x2 _ _ _)
 similarExps (OpSectionRight op1 _ x1 _ _ _) (OpSectionRight op2 _ x2 _ _ _)
   | op1 == op2 = Just [(x1, x2)]
 similarExps (UpdateSection steps1 _ _) (UpdateSection steps2 _ _)
-  | length steps1 == length steps2 = concat <$> zipWithM similarStep steps1 steps2
+  | length steps1 == length steps2 =
+      concat <$> zipWithM similarStep steps1 steps2
   where
     similarStep (UpdateStepField f1) (UpdateStepField f2)
       | f1 == f2 = Just []
