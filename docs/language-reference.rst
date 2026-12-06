@@ -1972,3 +1972,25 @@ Spec attributes
 No spec attributes are currently supported by the compiler itself,
 although they are syntactically permitted and may be used by other
 tools.
+
+.. _floating-point:
+
+Floating-point numbers
+----------------------
+
+Futhark strives for IEEE 754 compliance, including correct handling of
+infinities, NaN, and negative zero. However, the compiler backends do not try to
+cover up defects in the target platform, except when that can be done with
+negligible overhead. As a result, you may find that Futhark programs produce
+different results on different machines.
+
+Further, whilst floating-point arithmetic is not associative, it is fairly
+common to perform parallel reductions using floating-point summation or
+addition. Since the precise operation ordering can then vary between different
+machines, this also means results may not be fully portable.
+
+When a system does not implement half-precision floating point numbers (``f16``)
+natively, Futhark emulates these, typically with ``f32`` numbers, possibly
+without rounding in between operations. This means the numerical behaviour will
+be "better" than with true half-precision numbers. Arrays of ``f16`` numbers
+still require only two bytes per element.
