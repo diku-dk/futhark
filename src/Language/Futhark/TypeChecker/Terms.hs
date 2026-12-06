@@ -90,7 +90,7 @@ unifyBranches loc e1 e2 = do
   unifyBranchTypes loc e1_t e2_t
 
 sliceShape ::
-  Maybe (SrcLoc, Rigidity) ->
+  (SrcLoc, Rigidity) ->
   [DimIndex] ->
   TypeBase Size o ->
   TermTypeM (TypeBase Size o, [VName])
@@ -106,24 +106,20 @@ sliceShape r slice t@(Array o (Shape orig_dims) et) =
     -- ceremony; see e.g. tests/inplace5.fut.
     isRigid Rigid {} = True
     isRigid _ = False
-    refine_sizes = maybe False (isRigid . snd) r
+    refine_sizes = isRigid $ snd r
 
     sliceSize orig_d i j stride =
       case r of
-        Just (loc, Rigid _) -> do
+        (loc, Rigid _) -> do
           (d, ext) <-
             lift . extSize loc $
               SourceSlice orig_d' (bareExp <$> i) (bareExp <$> j) (bareExp <$> stride)
           modify (maybeToList ext ++)
           pure d
-        Just (loc, Nonrigid) ->
+        (loc, Nonrigid) ->
           lift $
             flip sizeFromName loc . qualName
               <$> newFlexibleDim (mkUsage loc "size of slice") "slice_dim"
-        Nothing -> do
-          v <- lift $ newID "slice_anydim"
-          modify (v :)
-          pure $ sizeFromName (qualName v) mempty
       where
         -- The original size does not matter if the slice is fully specified.
         orig_d'
@@ -652,7 +648,7 @@ checkExp (AppExp (Index e slice loc) _) = do
   e' <- checkExp e
   -- XXX, the RigidSlice here will be overridden in sliceShape with a proper value.
   (t', retext) <-
-    sliceShape (Just (loc, Rigid (RigidSlice Nothing ""))) slice'
+    sliceShape (loc, Rigid (RigidSlice Nothing "")) slice'
       =<< expTypeFully e'
 
   pure $ AppExp (Index e' slice' loc) (Info $ AppRes t' retext)
@@ -802,7 +798,9 @@ checkExp (UpdateSection steps (Info ft) loc) = do
                   <> prettyString t'
         UpdateStepSlice slice -> do
           slice' <- checkSlice slice
-          (t', retext) <- sliceShape Nothing slice' =<< normTypeFully t
+          (t', retext) <-
+            sliceShape (loc, Rigid (RigidSlice Nothing "")) slice'
+              =<< normTypeFully t
           (rest', target_t, retext_rest) <- checkSectionSteps t' rest
           pure (UpdateStepSlice slice' : rest', target_t, retext <> retext_rest)
 checkExp (AppExp (Loop _ mergepat loopinit form loopbody loc) _) = do
@@ -890,7 +888,7 @@ checkUpdateSteps loc t (step : rest) =
   case step of
     UpdateStepSlice slice -> do
       slice' <- checkSlice slice
-      (elem_t, _) <- sliceShape (Just (loc, Nonrigid)) slice' =<< normTypeFully t
+      (elem_t, _) <- sliceShape (loc, Nonrigid) slice' =<< normTypeFully t
       (rest', target_t) <- checkUpdateSteps loc elem_t rest
       pure (UpdateStepSlice slice' : rest', target_t)
     UpdateStepField f -> do

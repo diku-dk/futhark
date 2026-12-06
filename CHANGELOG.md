@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Out-of-bounds literals are now detected in `case`.
 
+* Slice sections such as `(.[1:])` now have a non-existential return size,
+  similarly to their normal slice counterparts.
+
 ### Removed
 
 ### Changed
