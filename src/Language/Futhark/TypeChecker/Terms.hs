@@ -1219,7 +1219,8 @@ causalityCheck binding_body = do
             <+> align
               ( textwrap "Bind the expression producing"
                   <+> dquotes (prettyName d)
-                  <+> "with 'let' beforehand."
+                  <+> "with 'let' beforehand,"
+                  </> "or add an explicit type ascription."
               )
 
 mustBeIrrefutable :: (MonadTypeChecker f) => Pat StructType -> f ()
