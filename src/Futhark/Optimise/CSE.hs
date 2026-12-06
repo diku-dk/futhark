@@ -202,10 +202,15 @@ cseInStms consumed (stm : stms) m =
     pure (stmsFromList stm'' <> stms', a)
   where
     nestedCSE stm' = do
-      let ds =
+      let pat_ds = map patElemDiet $ patElems $ stmPat stm'
+          ds =
             case stmExp stm' of
-              Loop merge _ _ -> map (diet . declTypeOf . fst) merge
-              _ -> map patElemDiet $ patElems $ stmPat stm'
+              -- The diet of a loop parameter (as far as CSE is concerned) is
+              -- also affected by whether the pattern element is consumed. See
+              -- #2638.
+              Loop merge _ _ ->
+                zipWith max pat_ds $ map (diet . declTypeOf . fst) merge
+              _ -> pat_ds
       e <- mapExpM (cse ds) $ stmExp stm'
       pure stm' {stmExp = e}
 

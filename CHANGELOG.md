@@ -52,6 +52,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Invalid copy removal could cause a compiler crash. (#2633)
 
+* Invalid CSE in the presence of some loops that produce fresh results. (#2638)
+
 ## [0.29.1]
 
 ### Added
