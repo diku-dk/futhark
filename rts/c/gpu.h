@@ -610,7 +610,7 @@ static int gpu_lmad_copy(struct futhark_context* ctx, const char* provenance,
       if (ctx->logging) {                                               \
         lock_lock(&ctx->log_lock);                                      \
         fprintf(ctx->log, "## Flat copy\n\n");                          \
-        lock_lock(&ctx->log_lock);                                      \
+        lock_unlock(&ctx->log_lock);                                    \
       }                                                                 \
       return gpu_memcpy(ctx,                                            \
                         provenance,                                     \
