@@ -5,7 +5,6 @@ module Futhark.CLI.Test (main) where
 
 import Control.Applicative.Lift (Errors, Lift (..), failure, runErrors)
 import Control.Concurrent
-import Control.Concurrent.Async
 import Control.Exception
 import Control.Monad
 import Control.Monad.Except (ExceptT (..), MonadError, runExceptT, withExceptT)
@@ -99,7 +98,9 @@ pureTestResults m = do
     collectErrors Success errs = errs
     collectErrors (Failure err) errs = err : errs
 
--- | The longest we are willing to wait for a test, in microseconds.
+-- | The longest we are willing to wait for a test program, in microseconds.
+-- This covers running the program and shutting down its server, which includes
+-- freeing the Futhark context.
 timeout :: Int
 timeout = 5 * 60 * 1000000
 
@@ -119,29 +120,32 @@ withProgramServer program runner extra_options phaseRef f = do
         "Running " <> T.pack (unwords $ binpath : extra_options)
 
   context prog_ctx . pureTestResults . liftIO $
-    withServer (futharkServerCfg to_run to_run_args) $ \server ->
-      race (threadDelay timeout) (f server) >>= \case
-        Left _ -> do
-          abortServer server
-          st <- readIORef phaseRef
-          fail . T.unpack $
-            "test timeout after " <> showText timeout <> " microseconds" <> case activeTest st of
-              Nothing -> mempty
-              Just activeTestName -> do
-                -- use annotate to make the phase name stand out in the error message, since it is the most likely place to find out what went wrong
-                let phaseInfo = maybe mempty (" during phase " <>) (phase st)
-                    shrinkInfo = maybe mempty (" while shrinking with " <>) (shrinkWith st)
-                    sizeInfo = maybe mempty ((" at size=" <>) . showText) (phaseSize st)
-                    seedInfo = maybe mempty ((" and seed=" <>) . showText) (phaseSeed st)
-                    tacticInfo = maybe mempty ((" with tactic=" <>) . showText) (phaseRandom st)
-                ". Was evaluating property:\n"
-                  <> activeTestName
-                  <> phaseInfo
-                  <> shrinkInfo
-                  <> sizeInfo
-                  <> seedInfo
-                  <> tacticInfo
-        Right r -> pure r
+    withServerTimeout timeout (futharkServerCfg to_run to_run_args) f >>= \case
+      Right r -> pure r
+      Left TimedOutStopping ->
+        fail . T.unpack $
+          "test timeout after "
+            <> showText timeout
+            <> " microseconds while waiting for the server to shut down."
+      Left TimedOutRunning -> do
+        st <- readIORef phaseRef
+        fail . T.unpack $
+          "test timeout after " <> showText timeout <> " microseconds" <> case activeTest st of
+            Nothing -> mempty
+            Just activeTestName -> do
+              -- use annotate to make the phase name stand out in the error message, since it is the most likely place to find out what went wrong
+              let phaseInfo = maybe mempty (" during phase " <>) (phase st)
+                  shrinkInfo = maybe mempty (" while shrinking with " <>) (shrinkWith st)
+                  sizeInfo = maybe mempty ((" at size=" <>) . showText) (phaseSize st)
+                  seedInfo = maybe mempty ((" and seed=" <>) . showText) (phaseSeed st)
+                  tacticInfo = maybe mempty ((" with tactic=" <>) . showText) (phaseRandom st)
+              ". Was evaluating property:\n"
+                <> activeTestName
+                <> phaseInfo
+                <> shrinkInfo
+                <> sizeInfo
+                <> seedInfo
+                <> tacticInfo
 
 data TestMode
   = -- | Only type check.

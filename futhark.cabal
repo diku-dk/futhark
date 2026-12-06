@@ -507,7 +507,6 @@ library
       aeson >=2.0.0.0
     , ansi-terminal >=0.6.3.1
     , array >=0.4
-    , async >=2.0
     , base >=4.20 && <5
     , base16-bytestring
     , binary >=0.8.3
@@ -528,7 +527,7 @@ library
     , filepath >=1.4.1.1
     , free >=5.1.10
     , futhark-data >= 1.1.4.0
-    , futhark-server >= 1.5.0.0
+    , futhark-server >= 1.5.1.0
     , futhark-manifest == 1.11.0.0
     , githash >=0.1.6.1
     , half >= 0.3
