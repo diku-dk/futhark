@@ -258,7 +258,7 @@ shortCircuitSegOp lvlOK lutab pat pat_certs (SegHist lvl space _ kernel_body his
           case M.lookup p_mem $ successCoals acc of
             Just entry ->
               -- Update this entry with an optdep for the memory block of hist_dest
-              let entry' = entry {optdeps = M.insert p p_mem $ optdeps entry}
+              let entry' = entry {optdeps = M.insert hist_dest dest_mem $ optdeps entry}
                in acc
                     { successCoals = M.insert p_mem entry' $ successCoals acc,
                       activeCoals = M.insert dest_mem entry $ activeCoals acc

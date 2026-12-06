@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * A case where a `map` on the `reverse` of an array would invalidly put the
   result in the memory of the input.
 
+* Short-circuiting of histograms.
+
 ## [0.29.1]
 
 ### Added
