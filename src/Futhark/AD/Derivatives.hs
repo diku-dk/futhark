@@ -180,7 +180,7 @@ pdBuiltin "cbrt32" [x] =
 pdBuiltin "cbrt64" [x] =
   Just [untyped $ 1 / (3 * cbrt64 (isF64 x) * cbrt64 (isF64 x))]
   where
-    cbrt64 a = isF64 $ FunExp "cbrt64" [untyped a] $ FloatType Float32
+    cbrt64 a = isF64 $ FunExp "cbrt64" [untyped a] $ FloatType Float64
 pdBuiltin "log16" [x] =
   Just [untyped $ 1 / isF16 x]
 pdBuiltin "log32" [x] =
@@ -300,47 +300,47 @@ pdBuiltin "atan16" [x] =
 pdBuiltin "atan32" [x] =
   Just [untyped $ 1 / (1 + isF32 x * isF32 x)]
 pdBuiltin "atan64" [x] =
-  Just [untyped $ 1 / (pi * (1 + isF64 x * isF64 x))]
+  Just [untyped $ 1 / (1 + isF64 x * isF64 x)]
 pdBuiltin "atanpi16" [x] =
   Just [untyped $ 1 / (pi * (1 + isF16 x * isF16 x))]
 pdBuiltin "atanpi32" [x] =
   Just [untyped $ 1 / (pi * (1 + isF32 x * isF32 x))]
 pdBuiltin "atanpi64" [x] =
-  Just [untyped $ 1 / (1 + isF64 x * isF64 x)]
+  Just [untyped $ 1 / (pi * (1 + isF64 x * isF64 x))]
 pdBuiltin "atanh16" [x] =
-  Just [untyped $ cosh (isF16 x) * cosh (isF16 x)]
+  Just [untyped $ 1 / (1 - isF16 x * isF16 x)]
 pdBuiltin "atanh32" [x] =
-  Just [untyped $ cosh (isF32 x) * cosh (isF32 x)]
+  Just [untyped $ 1 / (1 - isF32 x * isF32 x)]
 pdBuiltin "atanh64" [x] =
-  Just [untyped $ cosh (isF64 x) * cosh (isF64 x)]
+  Just [untyped $ 1 / (1 - isF64 x * isF64 x)]
 pdBuiltin "atan2_16" [x, y] =
   Just
-    [ untyped $ -isF16 y / (isF16 x * isF16 x + isF16 y * isF16 y),
+    [ untyped $ isF16 y / (isF16 x * isF16 x + isF16 y * isF16 y),
       untyped $ -isF16 x / (isF16 x * isF16 x + isF16 y * isF16 y)
     ]
 pdBuiltin "atan2_32" [x, y] =
   Just
-    [ untyped $ -isF32 y / (isF32 x * isF32 x + isF32 y * isF32 y),
+    [ untyped $ isF32 y / (isF32 x * isF32 x + isF32 y * isF32 y),
       untyped $ -isF32 x / (isF32 x * isF32 x + isF32 y * isF32 y)
     ]
 pdBuiltin "atan2_64" [x, y] =
   Just
-    [ untyped $ -isF64 y / (isF64 x * isF64 x + isF64 y * isF64 y),
+    [ untyped $ isF64 y / (isF64 x * isF64 x + isF64 y * isF64 y),
       untyped $ -isF64 x / (isF64 x * isF64 x + isF64 y * isF64 y)
     ]
 pdBuiltin "atan2pi_16" [x, y] =
   Just
-    [ untyped $ -isF16 y / (pi * (isF16 x * isF16 x + isF16 y * isF16 y)),
+    [ untyped $ isF16 y / (pi * (isF16 x * isF16 x + isF16 y * isF16 y)),
       untyped $ -isF16 x / (pi * (isF16 x * isF16 x + isF16 y * isF16 y))
     ]
 pdBuiltin "atan2pi_32" [x, y] =
   Just
-    [ untyped $ -isF32 y / (pi * (isF32 x * isF32 x + isF32 y * isF32 y)),
+    [ untyped $ isF32 y / (pi * (isF32 x * isF32 x + isF32 y * isF32 y)),
       untyped $ -isF32 x / (pi * (isF32 x * isF32 x + isF32 y * isF32 y))
     ]
 pdBuiltin "atan2pi_64" [x, y] =
   Just
-    [ untyped $ -isF64 y / (pi * (isF64 x * isF64 x + isF64 y * isF64 y)),
+    [ untyped $ isF64 y / (pi * (isF64 x * isF64 x + isF64 y * isF64 y)),
       untyped $ -isF64 x / (pi * (isF64 x * isF64 x + isF64 y * isF64 y))
     ]
 pdBuiltin "tanh16" [x] =

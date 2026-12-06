@@ -57,6 +57,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Compiler crash in defunctionalisation type to a mistake when checking
   expression similarity. (#2639)
 
+* Incorrect derivatives for `atan` (and friends) and `cbrt`, in some cases not
+  even of the right type, which would crash the compiler.
+
 ## [0.29.1]
 
 ### Added
