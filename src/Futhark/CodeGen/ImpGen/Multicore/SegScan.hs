@@ -428,7 +428,8 @@ nonsegmentedScan
   post_op
   nsubtasks = do
     let multiplier = 1 -- For playing with.
-        blockSize = cacheSize `ceilDiv` (totalBytes scan_ops * multiplier)
+    -- Avoid division by zero.
+        blockSize = cacheSize `ceilDiv` sMax64 1 (totalBytes scan_ops * multiplier)
 
     block_no <- dPrimV "nblocks" (pe64 n `ceilDiv` blockSize)
 
