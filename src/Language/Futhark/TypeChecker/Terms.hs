@@ -1278,6 +1278,7 @@ localChecks tparams orig_body = void $ check orig_body
           </> indent 2 (align (pretty (appResType rt)))
           </> "but match-results may not be of function type."
       let ps = fmap (\(CasePat p _ _) -> p) cs
+      mapM_ checkPatLits ps
       case unmatched $ NE.toList ps of
         [] -> recurse e
         ps' ->
@@ -1389,6 +1390,18 @@ localChecks tparams orig_body = void $ check orig_body
     inBoundsF x Float16 = not $ isInfinite (realToFrac x :: Float)
     inBoundsF x Float32 = not $ isInfinite (realToFrac x :: Float)
     inBoundsF x Float64 = not $ isInfinite x
+
+    checkPatLits (PatLit (PatLitInt x) (Info (Scalar (Prim t))) loc) =
+      errorBounds (inBoundsI x t) x t loc
+    checkPatLits (PatLit (PatLitFloat x) (Info (Scalar (Prim (FloatType t)))) loc) =
+      errorBounds (inBoundsF x t) x t loc
+    checkPatLits (TuplePat ps _) = mapM_ checkPatLits ps
+    checkPatLits (RecordPat fs _) = mapM_ (checkPatLits . snd) fs
+    checkPatLits (PatParens p _) = checkPatLits p
+    checkPatLits (PatAscription p _ _) = checkPatLits p
+    checkPatLits (PatConstr _ _ ps _) = mapM_ checkPatLits ps
+    checkPatLits (PatAttr _ p _) = checkPatLits p
+    checkPatLits _ = pure ()
 
     errorBounds inBounds x ty loc =
       unless inBounds $

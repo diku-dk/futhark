@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Integer literals can now also match floating-point values in `case`.
 
+* Out-of-bounds literals are now detected in `case`.
+
 ### Removed
 
 ### Changed
