@@ -45,6 +45,13 @@ fn futrts_lerp16(a: f16, b: f16, t: f16) -> f16 { return mix(a, b, t); }
 fn futrts_mad16(a: f16, b: f16, c: f16) -> f16 { return a * b + c; }
 fn futrts_fma16(a: f16, b: f16, c: f16) -> f16 { return fma(a, b, c); }
 
+fn fmod_f16(a: f16, b: f16) -> f16 {
+  let r = a % b;
+  if (r == 0) { return f16(bitcast<f32>(bitcast<u32>(f32(b)) & 0x80000000u)); }
+  if ((r < 0) != (b < 0)) { return r + b; }
+  return r;
+}
+
 //// Bit patterns ////
 
 // WGSL has no 16-bit integer type, so an f16 bit pattern is carried in the low

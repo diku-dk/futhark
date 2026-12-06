@@ -840,9 +840,9 @@ The predefined operators and their semantics are:
 
   ``*``, ``/``, ``%``, ``+``, ``-``
 
-    The usual arithmetic operators, defined for all numeric types.
-    Note that ``/`` and ``%`` rounds towards negative infinity when
-    used on integers - this is different from in C.
+    The usual arithmetic operators, defined for all numeric types. Note that
+    ``/`` on integers and ``%`` on all numeric types rounds towards negative
+    infinity - this is different from in C.
 
   ``^``, ``&``, ``|``, ``>>``, ``<<``
 

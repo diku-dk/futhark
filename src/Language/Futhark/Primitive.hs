@@ -130,7 +130,6 @@ import Data.Bits
     (.&.),
     (.|.),
   )
-import Data.Fixed (mod') -- Weird location.
 import Data.Int (Int16, Int32, Int64, Int8)
 import Data.List qualified as L
 import Data.Map qualified as M
@@ -467,19 +466,20 @@ data BinOp
     SCeilDiv IntType Safety
   | -- | Floating-point division.
     FDiv FloatType
-  | -- | Floating-point modulus.
+  | -- | Floating-point modulus.  Rounds the quotient towards
+    -- negative infinity; the counterpart to 'SMod'.
     FMod FloatType
-  | -- | Unsigned integer modulus; the countepart to 'UDiv'.
+  | -- | Unsigned integer modulus; the counterpart to 'UDiv'.
     UMod IntType Safety
-  | -- | Signed integer modulus; the countepart to 'SDiv'.
+  | -- | Signed integer modulus; the counterpart to 'SDiv'.
     SMod IntType Safety
   | -- | Signed integer division.  Rounds towards zero.  This
     -- corresponds to the @sdiv@ instruction in LLVM and
     -- integer division in C.
     SQuot IntType Safety
-  | -- | Signed integer division.  Rounds towards zero.  This
-    -- corresponds to the @srem@ instruction in LLVM and
-    -- integer modulo in C.
+  | -- | Signed integer remainder.  Rounds the quotient towards
+    -- zero.  This corresponds to the @srem@ instruction in LLVM and
+    -- integer remainder in C.
     SRem IntType Safety
   | -- | Returns the smallest of two signed integers.
     SMin IntType
@@ -742,7 +742,7 @@ doBinOp UCeilDiv {} = doRiskyIntBinOp doUCeilDiv
 doBinOp SDiv {} = doRiskyIntBinOp doSDiv
 doBinOp SCeilDiv {} = doRiskyIntBinOp doSCeilDiv
 doBinOp FDiv {} = doFloatBinOp (/) (/) (/)
-doBinOp FMod {} = doFloatBinOp mod' mod' mod'
+doBinOp FMod {} = doFloatBinOp floatMod floatMod floatMod
 doBinOp UMod {} = doRiskyIntBinOp doUMod
 doBinOp SMod {} = doRiskyIntBinOp doSMod
 doBinOp SQuot {} = doRiskyIntBinOp doSQuot
@@ -868,17 +868,39 @@ doSCeilDiv v1 v2
         negate $
           negate (valueIntegral v1) `div` (valueIntegral v2 :: Integer)
 
--- | Unsigned integer modulus; the countepart to 'UDiv'.
+-- | Unsigned integer modulus; the counterpart to 'UDiv'.
 doUMod :: IntValue -> IntValue -> Maybe IntValue
 doUMod v1 v2
   | zeroIshInt v2 = Nothing
   | otherwise = Just $ intValue (intValueType v1) $ intToWord64 v1 `mod` intToWord64 v2
 
--- | Signed integer modulus; the countepart to 'SDiv'.
+-- | Signed integer modulus; the counterpart to 'SDiv'.
 doSMod :: IntValue -> IntValue -> Maybe IntValue
 doSMod v1 v2
   | zeroIshInt v2 = Nothing
   | otherwise = Just $ intValue (intValueType v1) $ intToInt64 v1 `mod` intToInt64 v2
+
+-- | Floating-point modulus. The quotient is rounded towards negative infinity,
+-- so the result has the sign of the divisor, or is NaN. This is C's @fmod@
+-- followed by a correction, matching @fmod32@ and friends in the C runtime.
+floatMod :: (RealFloat a) => a -> a -> a
+floatMod x y
+  | r == 0 = if y < 0 || isNegativeZero y then -0 else 0
+  | (r < 0) /= (y < 0) = r + y
+  | otherwise = r
+  where
+    r = floatRem x y
+
+-- | C's @fmod@: the remainder of division rounded towards zero, with the sign
+-- of the dividend.
+floatRem :: (RealFloat a) => a -> a -> a
+floatRem x y
+  | isNaN x || isNaN y || isInfinite x || y == 0 = 0 / 0
+  | isInfinite y = x
+  | otherwise =
+      let x' = toRational x
+          y' = toRational y
+       in fromRational $ x' - y' * fromInteger (truncate (x' / y'))
 
 -- | Signed integer division.  Rounds towards zero.
 -- This corresponds to the @sdiv@ instruction in LLVM, except that
@@ -1122,43 +1144,19 @@ intToInt64 (Int32Value v) = fromIntegral v
 intToInt64 (Int64Value v) = fromIntegral v
 
 floatToDouble :: FloatValue -> Double
-floatToDouble (Float16Value v)
-  | isInfinite v, v > 0 = 1 / 0
-  | isInfinite v, v < 0 = -1 / 0
-  | isNaN v = 0 / 0
-  | otherwise = fromRational $ toRational v
-floatToDouble (Float32Value v)
-  | isInfinite v, v > 0 = 1 / 0
-  | isInfinite v, v < 0 = -1 / 0
-  | isNaN v = 0 / 0
-  | otherwise = fromRational $ toRational v
+floatToDouble (Float16Value v) = convFloat v
+floatToDouble (Float32Value v) = convFloat v
 floatToDouble (Float64Value v) = v
 
 floatToFloat :: FloatValue -> Float
-floatToFloat (Float16Value v)
-  | isInfinite v, v > 0 = 1 / 0
-  | isInfinite v, v < 0 = -1 / 0
-  | isNaN v = 0 / 0
-  | otherwise = fromRational $ toRational v
+floatToFloat (Float16Value v) = convFloat v
 floatToFloat (Float32Value v) = v
-floatToFloat (Float64Value v)
-  | isInfinite v, v > 0 = 1 / 0
-  | isInfinite v, v < 0 = -1 / 0
-  | isNaN v = 0 / 0
-  | otherwise = fromRational $ toRational v
+floatToFloat (Float64Value v) = convFloat v
 
 floatToHalf :: FloatValue -> Half
 floatToHalf (Float16Value v) = v
-floatToHalf (Float32Value v)
-  | isInfinite v, v > 0 = 1 / 0
-  | isInfinite v, v < 0 = -1 / 0
-  | isNaN v = 0 / 0
-  | otherwise = fromRational $ toRational v
-floatToHalf (Float64Value v)
-  | isInfinite v, v > 0 = 1 / 0
-  | isInfinite v, v < 0 = -1 / 0
-  | isNaN v = 0 / 0
-  | otherwise = fromRational $ toRational v
+floatToHalf (Float32Value v) = convFloat v
+floatToHalf (Float64Value v) = convFloat v
 
 -- | The result type of a binary operator.
 binOpType :: BinOp -> PrimType

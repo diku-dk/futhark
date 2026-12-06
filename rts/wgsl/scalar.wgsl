@@ -51,6 +51,13 @@ fn futrts_lerp32(a: f32, b: f32, t: f32) -> f32 { return mix(a, b, t); }
 fn futrts_mad32(a: f32, b: f32, c: f32) -> f32 { return a * b + c; }
 fn futrts_fma32(a: f32, b: f32, c: f32) -> f32 { return fma(a, b, c); }
 
+fn fmod_f32(a: f32, b: f32) -> f32 {
+  let r = a % b;
+  if (r == 0) { return bitcast<f32>(bitcast<u32>(b) & 0x80000000u); }
+  if ((r < 0) != (b < 0)) { return r + b; }
+  return r;
+}
+
 fn futrts_popc64(a: i64) -> i32 { return countOneBits(a.x) + countOneBits(a.y); }
 fn futrts_popc32(a: i32) -> i32 { return countOneBits(a); }
 fn futrts_popc16(a: i16) -> i32 { return countOneBits(a & 0xffff); }

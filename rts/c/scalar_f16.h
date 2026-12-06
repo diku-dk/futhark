@@ -147,7 +147,7 @@ SCALAR_FUN_ATTR f16 futrts_gamma16(f16 x) { return tgamma(x); }
 SCALAR_FUN_ATTR f16 futrts_lgamma16(f16 x) { return lgamma(x); }
 SCALAR_FUN_ATTR f16 futrts_erf16(f16 x) { return erf(x); }
 SCALAR_FUN_ATTR f16 futrts_erfc16(f16 x) { return erfc(x); }
-SCALAR_FUN_ATTR f16 fmod16(f16 x, f16 y) { return fmod(x, y); }
+SCALAR_FUN_ATTR f16 frem16(f16 x, f16 y) { return fmod(x, y); }
 SCALAR_FUN_ATTR f16 futrts_round16(f16 x) { return rint(x); }
 SCALAR_FUN_ATTR f16 futrts_floor16(f16 x) { return floor(x); }
 SCALAR_FUN_ATTR f16 futrts_ceil16(f16 x) { return ceil(x); }
@@ -228,7 +228,9 @@ SCALAR_FUN_ATTR f16 futrts_lgamma16(f16 x) {
 SCALAR_FUN_ATTR f16 futrts_cbrt16(f16 x) { return (f16)futrts_cbrt32((float)x); }
 SCALAR_FUN_ATTR f16 futrts_erf16(f16 x) { return (f16)futrts_erf32((float)x); }
 SCALAR_FUN_ATTR f16 futrts_erfc16(f16 x) { return (f16)futrts_erfc32((float)x); }
-SCALAR_FUN_ATTR f16 fmod16(f16 x, f16 y) { return x - y * (float16)trunc((float) (x/y)); }
+SCALAR_FUN_ATTR f16 frem16(f16 x, f16 y) {
+  return futrts_isinf16(y) && futrts_isfinite16(x) ? x : x - y * (float16)trunc((float) (x/y));
+}
 SCALAR_FUN_ATTR f16 futrts_round16(f16 x) { return (float16)round((float)x); }
 SCALAR_FUN_ATTR f16 futrts_floor16(f16 x) { return (float16)floor((float)x); }
 SCALAR_FUN_ATTR f16 futrts_ceil16(f16 x) { return (float16)ceil((float)x); }
@@ -274,7 +276,7 @@ SCALAR_FUN_ATTR f16 futrts_gamma16(f16 x) { return tgammaf(x); }
 SCALAR_FUN_ATTR f16 futrts_lgamma16(f16 x) { return lgammaf(x); }
 SCALAR_FUN_ATTR f16 futrts_erf16(f16 x) { return erff(x); }
 SCALAR_FUN_ATTR f16 futrts_erfc16(f16 x) { return erfcf(x); }
-SCALAR_FUN_ATTR f16 fmod16(f16 x, f16 y) { return fmodf(x, y); }
+SCALAR_FUN_ATTR f16 frem16(f16 x, f16 y) { return fmodf(x, y); }
 SCALAR_FUN_ATTR f16 futrts_round16(f16 x) { return rintf(x); }
 SCALAR_FUN_ATTR f16 futrts_floor16(f16 x) { return hfloor(x); }
 SCALAR_FUN_ATTR f16 futrts_ceil16(f16 x) { return hceil(x); }
@@ -286,6 +288,12 @@ SCALAR_FUN_ATTR f16 futrts_mad16(f16 a, f16 b, f16 c) { return a * b + c; }
 SCALAR_FUN_ATTR f16 futrts_fma16(f16 a, f16 b, f16 c) { return fmaf(a, b, c); }
 
 #endif
+
+SCALAR_FUN_ATTR f16 fmod16(f16 x, f16 y) {
+  f16 r = frem16(x, y);
+  float rf = (float)r, yf = (float)y;
+  return rf == 0 ? futrts_copysign16((f16)0.0f, y) : ((rf < 0) != (yf < 0) ? r + y : r);
+}
 
 // The CUDA __half type cannot be put in unions for some reason, so we
 // use bespoke conversion functions instead.

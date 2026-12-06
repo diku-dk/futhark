@@ -43,10 +43,10 @@ entry f64_to_bool = map bool.f64
 -- entry: f32_to_f16_bits
 -- input { [1.0007f32, -1.0007f32, 1.00048828125f32, 1.00146484375f32,
 --          65519f32, 65520f32, 2.9802322e-8f32, 3e-8f32,
---          8.940697e-8f32] }
+--          8.940697e-8f32, -0f32] }
 -- output { [0x3c01u16, 0xbc01u16, 0x3c00u16, 0x3c02u16,
 --           0x7bffu16, 0x7c00u16, 0x0000u16, 0x0001u16,
---           0x0002u16] }
+--           0x0002u16, 0x8000u16] }
 
 -- ==
 -- entry: f32_to_f64
@@ -127,3 +127,20 @@ entry f64_to_bool = map bool.f64
 -- entry: f64_to_bool
 -- input { [f64.nan, f64.inf, -f64.inf, -1f64, 1f64, 0f64] }
 -- output { [true, true, true, true, true, false] }
+
+
+-- Negative zero keeps its sign through conversions and f16 rounding,
+-- also when the compiler computes them.  Compared as bits, since
+-- datasets cannot distinguish -0f16 from 0f16.
+entry neg_zero (_: i32) =
+  ( f16.to_bits (f16.f32 (-0))
+  , f16.to_bits (f16.f64 (-0))
+  , f32.to_bits (f32.f16 (-0))
+  , f64.to_bits (f64.f16 (-0))
+  , f16.to_bits (f16.round (-0.25))
+  )
+
+-- ==
+-- entry: neg_zero
+-- input { 0 }
+-- output { 0x8000u16 0x8000u16 0x80000000u32 0x8000000000000000u64 0x8000u16 }

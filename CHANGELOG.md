@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * WASM backends: the `from_data` method now returns a promise instead of being
   synchronous.
 
+* `%` on floating-point types now rounds toward negative infinity, just as
+  integers do.
+
 ### Fixed
 
 * Incorrect hoisting of unsafe expressions out of SOACs. (#2612)

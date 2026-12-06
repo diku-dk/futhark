@@ -37,12 +37,21 @@ entry pow = map2 (f64.**)
 -- entry: mod
 -- input { [0.0f64,  0.0f64,  1.0f64, 2.0f64]
 --         [1.0f64, -1.0f64, -1.0f64, 1.5f64] }
+-- input { [-2.5f64, 2.5f64, 5.25f64, -0.75f64]
+--         [2.0f64,  -2.0f64, -1.5f64, 0.5f64] }
+-- output { [1.5f64, -1.5f64, -0.75f64, 0.25f64] }
+-- input { [1.0f64, -1.0f64,  1.0f64]
+--         [0.0f64,  f64.inf, f64.inf] }
+-- output { [f64.nan, f64.inf, 1.0f64] }
 
 -- ==
 -- entry: pow
 -- input  { [0.0f64,  1.0f64, 2.0f64,                2.0f64, 10.0f64]
 --          [1.0f64, -1.0f64, 1.5f64,                0f64,   300.0f64] }
 -- output { [0.0f64,  1.0f64, 2.8284271247461903f64, 1f64,   1e300f64] }
+-- input { [0f64, f64.nan, 1f64,     -2f64, -0f64,  -1f64]
+--         [0f64, 0f64,     f64.nan, 3f64,  -1f64,  f64.inf] }
+-- output { [1f64, 1f64, 1f64, -8f64, -f64.inf, 1f64] }
 
 -- The remaining entries have a constant operand, which the simplifier
 -- may fold.  Taking the reciprocal makes the sign of a zero visible.

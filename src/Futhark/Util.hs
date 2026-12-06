@@ -382,12 +382,14 @@ interactWithFileSafely m =
           pure $ Just $ Left $ show e
 
 -- | Convert between different floating-point types, preserving
--- infinities and NaNs.
+-- infinities, NaNs, and the sign of zero, none of which 'Rational'
+-- can represent.
 convFloat :: (RealFloat from, RealFloat to) => from -> to
 convFloat v
   | isInfinite v, v > 0 = 1 / 0
   | isInfinite v, v < 0 = -1 / 0
   | isNaN v = 0 / 0
+  | isNegativeZero v = -0
   | otherwise = fromRational $ toRational v
 
 -- | Interleave two lists.

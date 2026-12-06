@@ -1175,18 +1175,24 @@ compilePrimValue (FloatValue (Float16Value v))
       if v > 0 then Var "np.float16(np.inf)" else Var "np.float16(-np.inf)"
   | isNaN v =
       Var "np.float16(np.nan)"
+  | isNegativeZero v =
+      Var "np.float16(-0.0)"
   | otherwise = simpleCall "np.float16" [Float $ fromRational $ toRational v]
 compilePrimValue (FloatValue (Float32Value v))
   | isInfinite v =
       if v > 0 then Var "np.float32(np.inf)" else Var "np.float32(-np.inf)"
   | isNaN v =
       Var "np.float32(np.nan)"
+  | isNegativeZero v =
+      Var "np.float32(-0.0)"
   | otherwise = simpleCall "np.float32" [Float $ fromRational $ toRational v]
 compilePrimValue (FloatValue (Float64Value v))
   | isInfinite v =
       if v > 0 then Var "np.inf" else Var "-np.inf"
   | isNaN v =
       Var "np.float64(np.nan)"
+  | isNegativeZero v =
+      Var "np.float64(-0.0)"
   | otherwise = simpleCall "np.float64" [Float $ fromRational $ toRational v]
 compilePrimValue (BoolValue v) = Bool v
 compilePrimValue UnitValue = Var "np.byte(0)"

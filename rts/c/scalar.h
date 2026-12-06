@@ -1047,10 +1047,13 @@ SCALAR_FUN_ATTR float fpow32(float x, float y) { return pow(x, y); }
 SCALAR_FUN_ATTR float fabs32(float x) { return abs(x); }
 SCALAR_FUN_ATTR float fmax32(float x, float y) { return isnan(x) ? y : isnan(y) ? x : max(x, y); }
 SCALAR_FUN_ATTR float fmin32(float x, float y) { return isnan(x) ? y : isnan(y) ? x : min(x, y); }
+// ISPC's float pow mishandles special cases such as a negative base
+// with an integral exponent, or 0**0, so go via double.
 SCALAR_FUN_ATTR float fpow32(float a, float b) {
   float ret;
   foreach_active (i) {
-      uniform float r = pow(extract(a, i), extract(b, i));
+      uniform float r = (uniform float)pow((uniform double)extract(a, i),
+                                           (uniform double)extract(b, i));
       ret = insert(ret, i, r);
   }
   return ret;
@@ -1179,7 +1182,7 @@ SCALAR_FUN_ATTR float futrts_gamma32(float x) { return tgamma(x); }
 SCALAR_FUN_ATTR float futrts_lgamma32(float x) { return lgamma(x); }
 SCALAR_FUN_ATTR float futrts_erf32(float x) { return erf(x); }
 SCALAR_FUN_ATTR float futrts_erfc32(float x) { return erfc(x); }
-SCALAR_FUN_ATTR float fmod32(float x, float y) { return fmod(x, y); }
+SCALAR_FUN_ATTR float frem32(float x, float y) { return fmod(x, y); }
 SCALAR_FUN_ATTR float futrts_round32(float x) { return rint(x); }
 SCALAR_FUN_ATTR float futrts_floor32(float x) { return floor(x); }
 SCALAR_FUN_ATTR float futrts_ceil32(float x) { return ceil(x); }
@@ -1328,7 +1331,9 @@ SCALAR_FUN_ATTR float futrts_erfc32(float x) {
   return res;
 }
 
-SCALAR_FUN_ATTR float fmod32(float x, float y) { return x - y * trunc(x/y); }
+SCALAR_FUN_ATTR float frem32(float x, float y) {
+  return futrts_isinf32(y) && futrts_isfinite32(x) ? x : x - y * trunc(x/y);
+}
 SCALAR_FUN_ATTR float futrts_round32(float x) { return round(x); }
 SCALAR_FUN_ATTR float futrts_floor32(float x) { return floor(x); }
 SCALAR_FUN_ATTR float futrts_ceil32(float x) { return ceil(x); }
@@ -1415,7 +1420,7 @@ SCALAR_FUN_ATTR float futrts_gamma32(float x) { return tgammaf(x); }
 SCALAR_FUN_ATTR float futrts_lgamma32(float x) { return lgammaf(x); }
 SCALAR_FUN_ATTR float futrts_erf32(float x) { return erff(x); }
 SCALAR_FUN_ATTR float futrts_erfc32(float x) { return erfcf(x); }
-SCALAR_FUN_ATTR float fmod32(float x, float y) { return fmodf(x, y); }
+SCALAR_FUN_ATTR float frem32(float x, float y) { return fmodf(x, y); }
 SCALAR_FUN_ATTR float futrts_round32(float x) { return rintf(x); }
 SCALAR_FUN_ATTR float futrts_floor32(float x) { return floorf(x); }
 SCALAR_FUN_ATTR float futrts_ceil32(float x) { return ceilf(x); }
@@ -1427,6 +1432,11 @@ SCALAR_FUN_ATTR float futrts_mad32(float a, float b, float c) { return a * b + c
 SCALAR_FUN_ATTR float futrts_fma32(float a, float b, float c) { return fmaf(a, b, c); }
 
 #endif
+
+SCALAR_FUN_ATTR float fmod32(float x, float y) {
+  float r = frem32(x, y);
+  return r == 0 ? futrts_copysign32(0, y) : ((r < 0) != (y < 0) ? r + y : r);
+}
 
 #if defined(ISPC)
 
@@ -1705,8 +1715,8 @@ SCALAR_FUN_ATTR uniform double bitstofp_i64_f64(uniform int64_t x) {
   return doublebits(x);
 }
 
-SCALAR_FUN_ATTR double fmod64(double x, double y) {
-  return x - y * trunc(x/y);
+SCALAR_FUN_ATTR double frem64(double x, double y) {
+  return futrts_isinf64(y) && futrts_isfinite64(x) ? x : x - y * trunc(x/y);
 }
 
 SCALAR_FUN_ATTR double fsignum64(double x) {
@@ -1952,7 +1962,7 @@ SCALAR_FUN_ATTR double bitstofp_i64_f64(int64_t x) {
   return p.t;
 }
 
-SCALAR_FUN_ATTR double fmod64(double x, double y) {
+SCALAR_FUN_ATTR double frem64(double x, double y) {
   return fmod(x, y);
 }
 
@@ -1990,6 +2000,11 @@ SCALAR_FUN_ATTR float fpconv_f64_f32(double x) { return (float) x; }
 SCALAR_FUN_ATTR double fpconv_f64_f64(double x) { return (double) x; }
 
 #endif
+
+SCALAR_FUN_ATTR double fmod64(double x, double y) {
+  double r = frem64(x, y);
+  return r == 0 ? futrts_copysign64(0, y) : ((r < 0) != (y < 0) ? r + y : r);
+}
 
 #endif
 

@@ -913,8 +913,9 @@ static inline uniform float fmin32(uniform float x, uniform float y) {
   return isnan(x) ? y : isnan(y) ? x : min(x, y);
 }
 
+// See fpow32 in scalar.h.
 static inline uniform float fpow32(uniform float x, uniform float y) {
-  return pow(x, y);
+  return (uniform float)pow((uniform double)x, (uniform double)y);
 }
 
 static inline uniform bool futrts_isnan32(uniform float x) {
@@ -1137,8 +1138,13 @@ static inline uniform float futrts_erfc32(uniform float x) {
   return erfcf(x);
 }
 
+static inline uniform float frem32(uniform float x, uniform float y) {
+  return futrts_isinf32(y) && futrts_isfinite32(x) ? x : x - y * trunc(x/y);
+}
+
 static inline uniform float fmod32(uniform float x, uniform float y) {
-  return x - y * trunc(x/y);
+  uniform float r = frem32(x, y);
+  return r == 0 ? floatbits(intbits(y) & 0x80000000) : ((r < 0) != (y < 0) ? r + y : r);
 }
 
 static inline uniform float futrts_round32(uniform float x) {
@@ -1479,8 +1485,13 @@ static inline uniform double futrts_from_bits64(uniform int64_t x) {
   return doublebits(x);
 }
 
+static inline uniform double frem64(uniform double x, uniform double y) {
+  return futrts_isinf64(y) && futrts_isfinite64(x) ? x : x - y * trunc(x/y);
+}
+
 static inline uniform double fmod64(uniform double x, uniform double y) {
-  return x - y * trunc(x/y);
+  uniform double r = frem64(x, y);
+  return r == 0 ? doublebits(intbits(y) & (((uniform unsigned int64)1) << 63)) : ((r < 0) != (y < 0) ? r + y : r);
 }
 
 static inline uniform double fsignum64(uniform double x) {
@@ -1781,7 +1792,7 @@ static inline uniform f16 futrts_erfc32(uniform f16 x) {
 }
 
 static inline uniform f16 fmod16(uniform f16 x, uniform f16 y) {
-  return x - y * (uniform f16)trunc((uniform float) (x/y));
+  return (uniform f16)fmod32((uniform float)x, (uniform float)y);
 }
 
 static inline uniform f16 futrts_round16(uniform f16 x) {
