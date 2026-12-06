@@ -847,8 +847,8 @@ checkCase ::
   CaseBase Info VName ->
   TermTypeM (CaseBase Info VName, StructType, [VName])
 checkCase mt (CasePat p e loc) =
-  bindingPat [] p mt $ \p' -> do
-    e' <- checkExp e
+  incLevel . bindingPat [] p mt $ \p' -> do
+    e' <- incLevel $ checkExp e
     e_t <- expTypeFully e'
     (e_t', retext) <- unscopeType loc (patNames p') e_t
     pure (CasePat (fmap toStruct p') e' loc, e_t', retext)
