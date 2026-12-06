@@ -1083,6 +1083,8 @@ internalisePatLit (E.PatLitInt x) (E.Scalar (E.Prim (E.Signed it))) =
   I.IntValue $ intValue it x
 internalisePatLit (E.PatLitInt x) (E.Scalar (E.Prim (E.Unsigned it))) =
   I.IntValue $ intValue it x
+internalisePatLit (E.PatLitInt x) (E.Scalar (E.Prim (E.FloatType ft))) =
+  I.FloatValue $ floatValue ft x
 internalisePatLit (E.PatLitFloat x) (E.Scalar (E.Prim (E.FloatType ft))) =
   I.FloatValue $ floatValue ft x
 internalisePatLit l t =

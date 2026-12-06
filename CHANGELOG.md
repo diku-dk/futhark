@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * New **experimental** backend: `webgpu`. Many limitations.
 
+* Integer literals can now also match floating-point values in `case`.
+
 ### Removed
 
 ### Changed
