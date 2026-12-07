@@ -224,8 +224,7 @@ none = Visited M.empty
 --                                 INSERTION                                  --
 --------------------------------------------------------------------------------
 
--- | Insert a new vertex into the graph. If its variable already is represented
--- in the graph, the original graph is returned.
+-- | Insert a vertex into the graph, replacing any vertex with the same id.
 insert :: Vertex m -> Graph m -> Graph m
 insert v (Graph m) = Graph $ IM.insertWith const (vertexId v) v m
 
@@ -342,7 +341,12 @@ fold g f (res, vs) et i
 -- edges of @v@ that are available. @vs@ caches reductions of vertices that
 -- previously have been visited in the graph.
 --
--- The reduction of a cyclic reference resolves to 'mempty'.
+-- The reduction of a cyclic reference resolves to 'mempty'. A vertex that
+-- reaches a vertex whose reduction is still in progress is therefore cached
+-- with a reduction that may lack what is reachable through that vertex; the
+-- reduction of @i@ itself is complete. Sharing @vs@ between several calls is
+-- consequently only sound if their results are combined with '<>', in which
+-- case what one cached reduction lacks is part of an earlier result.
 reduce ::
   (Monoid a) =>
   Graph m ->

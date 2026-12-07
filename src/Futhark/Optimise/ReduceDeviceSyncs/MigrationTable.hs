@@ -444,24 +444,12 @@ graphStm stm = do
           graphInefficientReturn [] e
           one bs `reuses` arr
     BasicOp (FlatIndex arr s) -> do
-      -- Migrating a FlatIndex leads to a memory allocation error.
-      --
-      -- TODO: Fix FlatIndex memory allocation error.
-      --
-      -- Can be replaced with 'graphHostOnly e' to disable migration.
-      -- A fix can be verified by enabling tests/migration/reuse2_flatindex.fut
       graphInefficientReturn (flatSliceDims s) e
       one bs `reuses` arr
     BasicOp (FlatUpdate arr _ _) -> do
       graphInefficientReturn [] e
       one bs `reuses` arr
     BasicOp (Scratch _ s) ->
-      -- Migrating a Scratch leads to a memory allocation error.
-      --
-      -- TODO: Fix Scratch memory allocation error.
-      --
-      -- Can be replaced with 'graphHostOnly e' to disable migration.
-      -- A fix can be verified by enabling tests/migration/reuse4_scratch.fut
       graphInefficientReturn s e
     BasicOp (Reshape arr s) -> do
       graphInefficientReturn (shapeDims $ newShape s) e
@@ -723,7 +711,7 @@ graphLoop (b : bs) params lform body = do
   -- corresponding variables bound by the statement must be treated as
   -- sources.
   g' <- getGraph
-  let (dbs, rbc) = foldl' (deviceBindings g') (IS.empty, MG.none) srcs
+  let dbs = fst $ foldl' (deviceBindings g') (IS.empty, MG.none) srcs
   modifySources $ second (IS.toList dbs <>)
 
   -- Connect operands to sinks if they can reach a sink within the loop.
@@ -732,7 +720,7 @@ graphLoop (b : bs) params lform body = do
   -- This means a read can be delayed through a loop but not into it if
   -- that would increase the number of reads done by any given iteration.
   let ops = IS.filter (`MG.member` g) (bodyOperands stats)
-  foldM_ connectOperand rbc (IS.elems ops)
+  mapM_ connectOperand (IS.elems ops)
 
   -- It might be beneficial to move the whole loop to device, to avoid
   -- reading the (initial) loop condition value. This must be balanced
@@ -832,32 +820,29 @@ graphLoop (b : bs) params lform body = do
           IS.insert i rb
       | otherwise =
           rb
-    connectOperand ::
-      ReachableBindingsCache ->
-      Id ->
-      Grapher ReachableBindingsCache
-    connectOperand cache op = do
+    -- The bindings reachable from each operand are needed separately, so each
+    -- operand is searched with its own cache (see 'MG.reduce').
+    connectOperand :: Id -> Grapher ()
+    connectOperand op = do
       g <- getGraph
       case MG.lookup op g of
-        Nothing -> pure cache
+        Nothing -> pure ()
         Just v ->
           case vertexEdges v of
-            ToSink -> pure cache
-            ToNodes es Nothing -> connectOp g cache op es
-            ToNodes _ (Just nx) -> connectOp g cache op nx
+            ToSink -> pure ()
+            ToNodes es Nothing -> connectOp g op es
+            ToNodes _ (Just nx) -> connectOp g op nx
       where
         connectOp ::
           Graph ->
-          ReachableBindingsCache ->
           Id -> -- operand id
           IdSet -> -- its edges
-          Grapher ReachableBindingsCache
-        connectOp g rbc i es = do
-          let (res, nx, rbc') = findBindings g (IS.empty, [], rbc) (IS.elems es)
+          Grapher ()
+        connectOp g i es = do
+          let (res, nx, _) = findBindings g (IS.empty, [], MG.none) (IS.elems es)
           case res of
             FoundSink -> connectToSink i
             Produced rb -> modifyGraph $ MG.adjust (updateEdges nx rb) i
-          pure rbc'
         updateEdges ::
           NonExhausted ->
           ReachableBindings ->
