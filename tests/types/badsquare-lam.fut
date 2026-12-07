@@ -1,6 +1,5 @@
--- The error here could be better.
 -- ==
--- error: scope-violation
+-- error: Sizes.*do not match
 
 type square [n] 't = [n][n]t
 

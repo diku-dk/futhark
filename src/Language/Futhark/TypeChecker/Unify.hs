@@ -473,11 +473,11 @@ unifySizes usage bcs bound nonrigid e1 e2
 unifySizes usage bcs bound nonrigid (Var v1 _ _) e2
   | Just lvl1 <- nonrigid (qualLeaf v1),
     not (anyBound bound e2) || (qualLeaf v1 `elem` bound) =
-      linkVarToDim usage bcs (qualLeaf v1) lvl1 e2
+      linkVarToDim usage bcs bound (qualLeaf v1) lvl1 e2
 unifySizes usage bcs bound nonrigid e1 (Var v2 _ _)
   | Just lvl2 <- nonrigid (qualLeaf v2),
     not (anyBound bound e1) || (qualLeaf v2 `elem` bound) =
-      linkVarToDim usage bcs (qualLeaf v2) lvl2 e1
+      linkVarToDim usage bcs bound (qualLeaf v2) lvl2 e1
 unifySizes usage bcs bound _ e1 e2 = do
   -- A size arising from a type parameter instantiation may be linked
   -- to sizes bound within the instantiated type itself (reconstructing
@@ -590,15 +590,22 @@ unifySizes usage bcs bound _ e1 e2 = do
 unify :: (MonadUnify m) => Usage -> StructType -> StructType -> m ()
 unify usage = unifyWith (unifySizes usage) usage mempty mempty
 
+-- | Link a size variable to an expression. The variables of the expression must
+-- be visible where the size variable is introduced, which is checked by
+-- comparing levels. That check is not applied to the names in @bound@, which
+-- are binders (e.g. parameter names) of the types being unified, as the levels
+-- of those reflect where they are bound in the program, not their scope within
+-- those types.
 linkVarToDim ::
   (MonadUnify m) =>
   Usage ->
   BreadCrumbs ->
+  [VName] ->
   VName ->
   Level ->
   Exp ->
   m ()
-linkVarToDim usage bcs vn lvl e = do
+linkVarToDim usage bcs bound vn lvl e = do
   constraints <- getConstraints
 
   -- A copy of an instantiated size is equal to its canonical
@@ -615,7 +622,7 @@ linkVarToDim usage bcs vn lvl e = do
   case snd <$> M.lookup vn constraints of
     Just (CopySize c _ _)
       | Just (c_lvl, _) <- M.lookup c constraints ->
-          linkVarToDim usage bcs c c_lvl e'
+          linkVarToDim usage bcs bound c c_lvl e'
     _
       -- Linking a size to itself is a no-op. This can occur when
       -- unifying a canonical size with one of its own copies.
@@ -637,7 +644,8 @@ linkVarToDim usage bcs vn lvl e = do
               <+> dquotes (pretty e)
               <+> "."
     checkVar constraints dim'
-      | Just (dim_lvl, c) <- dim' `M.lookup` constraints,
+      | dim' `notElem` bound,
+        Just (dim_lvl, c) <- dim' `M.lookup` constraints,
         dim_lvl >= lvl =
           case c of
             ParamSize {} -> do
@@ -726,11 +734,11 @@ unifyMostCommon usage t1 t2 = do
       onDims bcs bound nonrigid (Var v1 _ _) e2
         | Just lvl1 <- nonrigid (qualLeaf v1),
           canLink lvl1 (qualLeaf v1) bound (expFreeVars e2) =
-            linkVarToDim usage bcs (qualLeaf v1) lvl1 e2
+            linkVarToDim usage bcs mempty (qualLeaf v1) lvl1 e2
       onDims bcs bound nonrigid e1 (Var v2 _ _)
         | Just lvl2 <- nonrigid (qualLeaf v2),
           canLink lvl2 (qualLeaf v2) bound (expFreeVars e1) =
-            linkVarToDim usage bcs (qualLeaf v2) lvl2 e1
+            linkVarToDim usage bcs mempty (qualLeaf v2) lvl2 e1
       onDims _ _ _ _ _ = pure ()
 
   unifyWith onDims usage mempty mempty t1 t2
