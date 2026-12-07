@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * `%` on floating-point types now rounds toward negative infinity, just as
   integers do.
 
+* When refining an abstract type of a module type, the refinement must not be
+  more lifted than the abstract type.
+
 ### Fixed
 
 * Incorrect hoisting of unsafe expressions out of SOACs. (#2612)

@@ -1721,6 +1721,9 @@ function arrow::
 
   val evens [n]: [n]i32 -> []i32
 
+When refining an abstract type with ``with``, the new type must not be more
+lifted than the abstract type.
+
 .. _other-files:
 
 Referencing Other Files

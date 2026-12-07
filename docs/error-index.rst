@@ -681,6 +681,39 @@ of the expected type:
 
 Now we can say ``M.y``.  See :ref:`module-system` for more.
 
+.. _refine-liftedness:
+
+"Cannot refine unlifted *x* with lifted *y*."
+---------------------------------------------
+
+This occurs when we have a module type with an abstract type such as the
+following:
+
+.. code-block:: futhark
+
+   module MT = {
+     type t
+     val v : t
+   }
+
+If we then say ``MT with t = []i32``, we are denoting a *refinement* of the
+abstract type ``t`` with the type ``[]i32``. However, ``[]i32`` has an
+:term:`anonymous size`, meaning it is a :term:`size-lifted type`, while ``t`` in
+the module type is unlifted.
+
+In many cases, the right solution is to make the type in the module type lifted:
+
+.. code-block:: futhark
+
+   module MT = {
+     type~ t
+     val v : t
+   }
+
+A similar situation would occur with ``MT with t = i32 -> i32`` (or some other
+fully lifted type), in which case the module type would also need to contain a
+lifted abstract type.
+
 Other errors
 ------------
 
