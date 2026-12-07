@@ -18,7 +18,7 @@ import Futhark.Analysis.PrimExp.Convert
 import Futhark.Builder
 import Futhark.IR.SOACS
 import Futhark.Tools
-import Futhark.Util (interleave, splitAt3, unterleave)
+import Futhark.Util (chunks, interleave, splitAt3, unterleave)
 
 zeroExp :: Type -> Exp SOACS
 zeroExp (Prim pt) =
@@ -416,7 +416,7 @@ fwdWithAccLambda inputs (Lambda params _ body) = do
   cert_params_tan <- replicateM (length inputs) $ newParam "acc_cert_tan" $ Prim Unit
   acc_params_tan <- zipWithM mkAccParam (map paramName cert_params_tan) inputs
 
-  mkLambda (cert_params <> cert_params_tan <> acc_params <> acc_params_tan) $ do
+  mkLambda (interleave cert_params cert_params_tan <> interleave acc_params acc_params_tan) $ do
     zipWithM_
       insertTan
       (map paramName (cert_params <> acc_params))
@@ -669,7 +669,15 @@ fwdStm (Let pat aux (WithAcc inputs lam)) = do
             (lambdaReturnType op_lam)
         pure $ Just (op_lam', nes)
     pure (tan_shape <> shape, arrs_tan, op')
-  pat' <- bundleNewPat pat
+  -- The arrays of each input are followed by those of its tangent. The other
+  -- results are each followed by their tangent.
+  let num_arrs = map (\(_, arrs, _) -> length arrs) inputs
+      (acc_pes, other_pes) = splitAt (sum num_arrs) $ patElems pat
+  acc_pes' <-
+    forM (chunks num_arrs acc_pes) $
+      fmap (uncurry (<>) . unzip) . mapM bundleNew
+  other_pes' <- bundleNewList other_pes
+  let pat' = Pat $ concat acc_pes' <> other_pes'
   lam' <- fwdWithAccLambda inputs lam
   addStm $ Let pat' aux $ WithAcc (interleave inputs inputs_tan) lam'
 fwdStm (Let pat aux (Op soac)) = fwdSOAC pat aux soac
