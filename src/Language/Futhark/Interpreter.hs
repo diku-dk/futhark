@@ -182,6 +182,12 @@ localExts m = do
 extEnv :: EvalM Env
 extEnv = valEnv . M.map (Nothing,) <$> getExts
 
+-- | The environment captured by a closure. The existential sizes in scope are
+-- part of it, as the closure may be applied after 'localExts' has discarded
+-- them.
+closureEnv :: Env -> EvalM Env
+closureEnv env = (<> env) <$> extEnv
+
 valueStructType :: ValueType -> StructType
 valueStructType = first $ flip sizeFromInteger mempty . toInteger
 
@@ -987,7 +993,8 @@ evalAppExp env (LetPat sizes p e body _) = do
       env'' = env' <> i64Env (resolveExistentials (map sizeName sizes) p_t v_s)
   eval env'' body
 evalAppExp env (LetFun (f, _) (tparams, ps, _, Info ret, fbody) body _) = do
-  binding <- evalValBinding env f tparams ps ret fbody
+  fenv <- closureEnv env
+  binding <- evalValBinding fenv f tparams ps ret fbody
   eval (env {envTerm = M.insert f binding $ envTerm env}) body
 evalAppExp env (BinOp (op, _) (Info op_t) (x, Info xext) (y, Info yext) loc)
   | baseName (qualLeaf op) == "&&" = do
@@ -1173,8 +1180,9 @@ eval env (Update src steps v _ loc) = do
 -- that takes an empty tuple '()' as argument!  Zero-parameter lambdas
 -- can never occur in a well-formed Futhark program, but they are
 -- convenient in the interpreter.
-eval env (Lambda ps body _ (Info (RetType _ rt)) _) =
-  evalBinding env [] ps body rt
+eval env (Lambda ps body _ (Info (RetType _ rt)) _) = do
+  env' <- closureEnv env
+  evalBinding env' [] ps body rt
 eval env (OpSection qv (Info t) _) =
   evalTermVar env qv $ toStruct t
 eval env (OpSectionLeft qv _ e (Info (_, _, argext), _) (Info (RetType _ t), _) loc) = do
