@@ -2162,9 +2162,26 @@ checkFunDef (fname, retdecl, tparams, params, body, loc) =
 --
 -- Which fresh sizes are absorbable is a fine line:
 --
--- - Sizes arising from instantiation - of type parameters and of size
---   parameters - are absorbable. They occur exactly once, and stand for
---   "whatever size the context provides", which may well be existential.
+-- - Sizes arising from instantiation of type parameters are absorbable. They
+--   occur exactly once, and stand for "whatever size the context provides",
+--   which may well be existential.
+--
+-- - Sizes arising from instantiation of size parameters are absorbable only if
+--   the size parameter is used constructively in the parameter types, such
+--   that its value is determined by the arguments (as in tests/issue1168.fut).
+--   Otherwise its value must be known at the instantiation site, and cannot be
+--   an existential size computed by it. For example:
+--
+--    def f [m] (g: i64 -> [m]i32) (x: i64) : [m]i32 = g x
+--
+--   We must not allow @f@ to be applied to a function that returns an array of
+--   the size of its argument. If the size parameter is also used
+--   constructively, as in
+--
+--    def f [m] (g: i64 -> [m]i32) (xs: [m]i32) : [m]i32 = map2 (+) (g 3) xs
+--
+--   then absorbing makes it an existential size in the type of a later
+--   parameter, which is rejected as for any other function.
 --
 -- - The sizes of a hole ('replaceTyVarsAbsorbable') are absorbable, as a hole
 --   adopts whatever type the context provides. This includes adopting declared

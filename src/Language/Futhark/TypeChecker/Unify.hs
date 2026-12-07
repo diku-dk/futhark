@@ -4,6 +4,7 @@
 -- blocks.
 module Language.Futhark.TypeChecker.Unify
   ( Constraint (..),
+    InstSource (..),
     Usage (..),
     mkUsage,
     mkUsage',
@@ -22,6 +23,7 @@ module Language.Futhark.TypeChecker.Unify
   )
 where
 
+import Control.Applicative ((<|>))
 import Control.Monad
 import Control.Monad.Except
 import Control.Monad.Reader
@@ -65,6 +67,10 @@ instance Located Usage where
 -- about a rigid type parameter or size.
 data Constraint
   = ParamSize Loc
+  | -- | A named parameter of an arrow in a type reconstructed from the
+    -- solution of the unsized type checker. Otherwise like 'ParamSize'. See
+    -- Note [Size Inference] in Language.Futhark.TypeChecker.Terms.
+    BinderSize Loc
   | -- | Is not actually a type, but a term-level size,
     -- possibly already set to something specific.
     Size (Maybe Exp) Usage
@@ -73,14 +79,13 @@ data Constraint
     -- whose return size is existential, or otherwise
     -- hiding a size.
     UnknownSize Loc RigidSource
-  | -- | A size arising from instantiating a type parameter (of the
-    -- given liftedness) with a type whose sizes are not yet known.
-    -- In contrast to an ordinary 'Size', unification may determine
-    -- that this size is actually existential (unless the type
-    -- parameter is unlifted), in which case the constraint is
-    -- replaced with 'ExistentialSize'. See Note [Size Inference] in
-    -- Language.Futhark.TypeChecker.Terms.
-    InstSize Liftedness Usage
+  | -- | A size arising from instantiating a type parameter with a type whose
+    -- sizes are not yet known, or from instantiating a size parameter. In
+    -- contrast to an ordinary 'Size', unification may determine that this size
+    -- is actually existential (if it is 'absorbable'), in which case the
+    -- constraint is replaced with 'ExistentialSize'. See Note [Size Inference]
+    -- in Language.Futhark.TypeChecker.Terms.
+    InstSize InstSource Usage
   | -- | Another occurrence of the instantiated size denoted by the
     -- given canonical size variable (an 'InstSize'). Kept distinct
     -- from the canonical variable because if the size turns out to
@@ -106,6 +111,7 @@ data Constraint
 
 instance Located Constraint where
   locOf (ParamSize loc) = locOf loc
+  locOf (BinderSize loc) = locOf loc
   locOf (Size _ usage) = locOf usage
   locOf (UnknownSize loc _) = locOf loc
   locOf (InstSize _ usage) = locOf usage
@@ -265,8 +271,38 @@ normTypeFully t = do
   constraints <- getConstraints
   pure $ applySubst (`lookupSubst` constraints) t
 
+-- | Is this the constraint of a parameter, whether of a function or of a
+-- type?
+isParamSize :: Constraint -> Bool
+isParamSize ParamSize {} = True
+isParamSize BinderSize {} = True
+isParamSize _ = False
+
+-- | What an instantiated size is an instantiation of.
+data InstSource
+  = -- | A type parameter of the given liftedness.
+    InstTypeParam Liftedness
+  | -- | A size parameter that is used constructively in the parameter types of
+    -- its function, such that its value is determined by the arguments. Ideally
+    -- I would like to remove this source and only use 'InstSizeParam', but this
+    -- would prevent unification of some functions of interest.
+    InstImplicitSizeParam
+  | -- | The given size parameter of the given function, which is not used
+    -- constructively in the parameter types, and so must be known at the
+    -- application.
+    InstSizeParam VName (QualName VName)
+  deriving (Show)
+
+-- | Can an instantiated size be determined to be existential? See Note [Size
+-- Inference] in Language.Futhark.TypeChecker.Terms.
+absorbable :: InstSource -> Bool
+absorbable (InstTypeParam l) = l /= Unlifted
+absorbable InstImplicitSizeParam = True
+absorbable InstSizeParam {} = False
+
 rigidConstraint :: Constraint -> Bool
 rigidConstraint ParamSize {} = True
+rigidConstraint BinderSize {} = True
 rigidConstraint UnknownSize {} = True
 rigidConstraint ExistentialSize {} = True
 rigidConstraint _ = False
@@ -420,12 +456,12 @@ unifyWith onDims usage = subunify False
                       | Just (Size (Just de) _) <- snd <$> M.lookup d constraints_after,
                         Var de_v _ _ <- applySubst (`lookupSubst` constraints_after) de =
                           case snd <$> M.lookup (qualLeaf de_v) constraints_after of
-                            Just (InstSize l usage')
-                              | l /= Unlifted ->
+                            Just (InstSize src usage')
+                              | absorbable src ->
                                   existentialise d (qualLeaf de_v) usage'
                             Just (CopySize c _ usage')
-                              | Just (InstSize l _) <- snd <$> M.lookup c constraints_after,
-                                l /= Unlifted ->
+                              | Just (InstSize src _) <- snd <$> M.lookup c constraints_after,
+                                absorbable src ->
                                   existentialise d c usage'
                             _ -> pure ()
                       | otherwise = pure ()
@@ -493,24 +529,15 @@ unifySizes usage bcs bound _ e1 e2 = do
       else (||) <$> maybeAbsorb e1 e2 <*> maybeAbsorb e2 e1
   unless absorbed $ do
     notes <- (<>) <$> dimNotes usage e1 <*> dimNotes usage e2
-    anon1 <- instMeetsAnonymous e1 e2
-    anon2 <- instMeetsAnonymous e2 e1
-    if anon1 || anon2
-      then
-        unifyError usage notes bcs $
-          "Sizes"
-            <+> dquotes (pretty e1)
-            <+> "and"
-            <+> dquotes (pretty e2)
-            <+> "do not match."
-            </> textwrap "This is because a type parameter would be instantiated with a type containing anonymous sizes."
-      else
-        unifyError usage notes bcs $
-          "Sizes"
-            <+> dquotes (pretty e1)
-            <+> "and"
-            <+> dquotes (pretty e2)
-            <+> "do not match."
+    reason1 <- instMeetsBound e1 e2
+    reason2 <- instMeetsBound e2 e1
+    unifyError usage notes bcs $
+      "Sizes"
+        <+> dquotes (pretty e1)
+        <+> "and"
+        <+> dquotes (pretty e2)
+        <+> "do not match."
+        <> maybe mempty (line <>) (reason1 <|> reason2)
   where
     instConstraint constraints v = do
       c <- snd <$> M.lookup v constraints
@@ -539,7 +566,7 @@ unifySizes usage bcs bound _ e1 e2 = do
           Var other_v _ _ -> Just $ qualLeaf other_v
           _ -> Nothing
     -- Linking is fine if every bound size mentioned is a binder of
-    -- the instantiated type itself (a registered 'ParamSize'), as
+    -- the instantiated type itself (a 'BinderSize'), as
     -- instantiated size variables occur exactly once, and binders
     -- are cloned between occurrences of the instantiated type.
     maybeLocalLink (Var v _ _) other
@@ -548,7 +575,7 @@ unifySizes usage bcs bound _ e1 e2 = do
           constraints <- getConstraints
           let mentioned = filter (`elem` bound) $ S.toList $ fvVars $ freeInExp other
               registeredBinder bv = case snd <$> M.lookup bv constraints of
-                Just (ParamSize _) -> True
+                Just BinderSize {} -> True
                 _ -> False
           case instConstraint constraints (qualLeaf v) of
             Just c
@@ -567,24 +594,36 @@ unifySizes usage bcs bound _ e1 e2 = do
         qualLeaf v `notElem` bound = do
           constraints <- getConstraints
           case snd <$> M.lookup (qualLeaf v) constraints of
-            Just (InstSize l usage')
-              | l /= Unlifted ->
+            Just (InstSize src usage')
+              | absorbable src ->
                   True <$ existentialise (qualLeaf v) other usage'
             Just ExistentialSize {} ->
               pure True
             Just (CopySize c _ usage') ->
               case snd <$> M.lookup c constraints of
-                Just (InstSize l _)
-                  | l /= Unlifted -> True <$ existentialise c other usage'
+                Just (InstSize src _)
+                  | absorbable src -> True <$ existentialise c other usage'
                 Just ExistentialSize {} -> pure True
                 _ -> pure False
             _ -> pure False
     maybeAbsorb _ _ = pure False
-    instMeetsAnonymous (Var v _ _) other
+    -- Why an instantiated size cannot be unified with a size bound in the
+    -- other type.
+    instMeetsBound (Var v _ _) other
       | anyBound bound other = do
           constraints <- getConstraints
-          pure $ isJust $ instConstraint constraints $ qualLeaf v
-    instMeetsAnonymous _ _ = pure False
+          pure $ case instConstraint constraints $ qualLeaf v of
+            Just (InstSize (InstSizeParam p f) _) ->
+              Just $
+                textwrap "This is because the size parameter"
+                  <+> dquotes (prettyName p)
+                  <+> "of"
+                  <+> dquotes (pretty f)
+                  <+> textwrap "would be instantiated with a size that is not known at the application."
+            Just _ ->
+              Just $ textwrap "This is because a type parameter would be instantiated with a type containing anonymous sizes."
+            Nothing -> Nothing
+    instMeetsBound _ _ = pure Nothing
 
 -- | Unifies two types.
 unify :: (MonadUnify m) => Usage -> StructType -> StructType -> m ()
@@ -647,8 +686,8 @@ linkVarToDim usage bcs bound vn lvl e = do
       | dim' `notElem` bound,
         Just (dim_lvl, c) <- dim' `M.lookup` constraints,
         dim_lvl >= lvl =
-          case c of
-            ParamSize {} -> do
+          if isParamSize c
+            then do
               notes <- dimNotes usage e
               unifyError usage notes bcs $
                 withIndexLink "scope-violation" $
@@ -662,7 +701,7 @@ linkVarToDim usage bcs bound vn lvl e = do
                     <+> "is not in scope when"
                     <+> dquotes (prettyName vn)
                     <+> "is introduced."
-            _ -> modifyConstraints $ M.insert dim' (lvl, c)
+            else modifyConstraints $ M.insert dim' (lvl, c)
     checkVar _ _ = pure ()
 
 newDimOnMismatch ::
@@ -715,7 +754,7 @@ unifyMostCommon usage t1 t2 = do
       -- scope check performed by linkVarToDim's checkVar.
       wouldFail lvl v =
         case M.lookup v constraints of
-          Just (dim_lvl, ParamSize {}) -> dim_lvl >= lvl
+          Just (dim_lvl, c) -> isParamSize c && dim_lvl >= lvl
           _ -> False
 
       -- Can we link a variable at the given level to an expression with the

@@ -101,6 +101,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   type checker would sometimes infer a nonsensical module type referencing names
   that were not visible outside the module itself. These are now type errors.
 
+* Size parameters can no longer be instantiated with existential sizes.
+
 ## [0.29.1]
 
 ### Added

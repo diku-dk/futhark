@@ -303,14 +303,14 @@ instance MonadUnify TermTypeM where
           </> "do not match."
 
 -- | Register the named parameters of arrows within a type as size parameters
--- ('ParamSize'), so that unification can reconstruct dependent function types
+-- ('BinderSize'), so that unification can reconstruct dependent function types
 -- by linking instantiated sizes to them (the connection between a binder and
 -- its uses is erased by the unsized pass). See Note [Size Inference] in
 -- Language.Futhark.TypeChecker.Terms.
 registerBinders :: Loc -> TypeBase Size o -> TermTypeM ()
 registerBinders loc (Scalar (Arrow _ pn _ ta (RetType _ tr))) = do
   case pn of
-    Named pv -> constrain pv $ ParamSize loc
+    Named pv -> constrain pv $ BinderSize loc
     Unnamed -> pure ()
   registerBinders loc ta
   registerBinders loc tr
@@ -365,7 +365,7 @@ replaceTyVarsWith absorbable loc orig_t = do
                   -- types) but only absorb existentials when absorbable.
                   -- See Note [Size Inference].
                   lift . forM_ (M.keys drepl) $ \d ->
-                    constrain d $ InstSize (if absorbable then Lifted else Unlifted) usage
+                    constrain d $ InstSize (InstTypeParam (if absorbable then Lifted else Unlifted)) usage
                   lift $ registerBinders (locOf loc) t'
                   modify $ M.insert v $ second (const NoMode) t'
                   pure t'
@@ -456,7 +456,7 @@ instTyVars loc names orig_t1 orig_t2 = do
                     -- These are canonical instantiated sizes, which
                     -- unification may determine to be existential.
                     lift $ forM_ (M.keys drepl) $ \d ->
-                      constrain d $ InstSize l usage
+                      constrain d $ InstSize (InstTypeParam l) usage
                     -- Named parameters of arrows inside the instantiated type
                     -- are registered as size parameters, such that unification
                     -- can reconstruct dependent function types by linking
@@ -505,10 +505,13 @@ instTypeScheme qn loc tparams scheme_t inferred = do
       TypeParamDim v _ -> do
         i <- incCounter
         v' <- newID $ mkTypeVarName (baseName v) i
-        -- The instantiation of a size parameter may turn out to be
-        -- an existential size, when the value whose type contains it
-        -- is returned from a function argument.
-        constrain v' . InstSize Lifted . mkUsage loc . docText $
+        -- The instantiation of a size parameter that is not witnessed by the
+        -- parameters cannot be an existential size. See Note [Size Inference]
+        -- in Language.Futhark.TypeChecker.Terms.
+        let src
+              | v `S.member` constructive = InstImplicitSizeParam
+              | otherwise = InstSizeParam v qn
+        constrain v' . InstSize src . mkUsage loc . docText $
           "instantiated size parameter of " <> dquotes (pretty qn)
         pure $ Just (v', (v, ExpSubst $ sizeFromName (qualName v') loc))
 
@@ -517,6 +520,10 @@ instTypeScheme qn loc tparams scheme_t inferred = do
       tpName TypeParamDim {} = Nothing
   t' <- instTyVars loc tp_names inferred $ applySubst (`lookup` substs) scheme_t
   pure (names, t')
+  where
+    constructive =
+      foldMap (fst . determineSizeWitnesses . toStruct . snd) . fst $
+        unfoldFunType scheme_t
 
 lookupQualNameEnv :: QualName VName -> TermTypeM (TermScope Size)
 lookupQualNameEnv qn = asks $ \tenv -> Scope.lookupQualNameEnv id (termScope tenv) qn
