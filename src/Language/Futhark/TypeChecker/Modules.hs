@@ -109,7 +109,6 @@ sizeRefsInEnv env =
   map valRefs (M.toList (envVtable env))
     <> map typeRefs (M.toList (envTypeTable env))
     <> concatMap sizeRefsInMod (M.elems (envModTable env))
-    <> concatMap mtyRefs (M.elems (envModTypeTable env))
   where
     valRefs (v, BoundV tps t) =
       ( hsep ("val" : prettyName v : map pretty tps) <+> colon <+> align (pretty t),
@@ -120,8 +119,6 @@ sizeRefsInEnv env =
         fvVars (freeInType t)
           `S.difference` S.fromList (map typeParamName ps <> ext)
       )
-    mtyRefs (MTy _ mod) =
-      map (fmap (`S.difference` allNamesInMod mod)) $ sizeRefsInMod mod
 
 -- | The sizes in the types of a module that refer to names that cannot be
 -- referred to through the given environment or the module itself, each with the
