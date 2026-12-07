@@ -63,3 +63,13 @@ entry thread_index_bound (n: i64) (xs: []f32) (ys: []f32) : []f32 =
          for j < i do
            acc + f32.sum (map2 (\x y -> x * y + f32.i64 j) xs ys))
       (iota n)
+
+-- The trip count of the loop is the size of an array that every thread
+-- computes in the prelude.
+-- ==
+-- entry: prelude_bound
+-- input { [1,2] [3,4,5] [1,-2,3] } output { [21, 21] }
+
+entry prelude_bound (xs: []i32) (ys: []i32) (qs: []i32) : []i32 =
+  #[flattening(only_outer)]
+  map (\x -> loop _acc = x for q in filter (> 0) qs do i32.sum (map (+ q) ys)) xs
