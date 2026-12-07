@@ -103,6 +103,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Size parameters can no longer be instantiated with existential sizes.
 
+* Somewhat obscure bug in GPU code generation for histograms, in the
+  single-histogram case where the result has a non-row-major layout.
+
 ## [0.29.1]
 
 ### Added

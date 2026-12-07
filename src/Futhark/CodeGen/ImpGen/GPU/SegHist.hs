@@ -139,38 +139,65 @@ computeHistoUsage space op = do
     let subhistos_shape =
           Shape (map snd segment_dims ++ [tvSize num_subhistos])
             <> stripDims num_segments (arrayShape dest_t)
+        subhistos_dims = map pe64 $ shapeDims subhistos_shape
+
+    -- The layout of the subhistograms is that of the destination when they
+    -- are the destination, and row-major otherwise.
+    subhistos_offset <- dPrim "subhistos_offset"
+    subhistos_strides <- mapM (const $ dPrim "subhistos_stride") subhistos_dims
+    let setLayout lmad = do
+          subhistos_offset <-- LMAD.offset lmad
+          zipWithM_ (<--) subhistos_strides $ map LMAD.ldStride $ LMAD.dims lmad
+
     subhistos <-
       sArray
         (baseName dest <> "_subhistos")
         (elemType dest_t)
         subhistos_shape
         subhistos_mem
-        $ LMAD.iota 0
-        $ map pe64
-        $ shapeDims subhistos_shape
+        $ LMAD.LMAD (tvExp subhistos_offset)
+        $ zipWith LMAD.LMADDim (map tvExp subhistos_strides) subhistos_dims
 
     pure $
       SubhistosInfo subhistos $ do
-        let unitHistoCase =
+        let unitHistoCase = do
+              let dest_lmad = memLocLMAD dest_mem
+                  (segment_ldims, bucket_ldims) =
+                    splitAt num_segments $ LMAD.dims dest_lmad
+              setLayout . LMAD.LMAD (LMAD.offset dest_lmad) $
+                segment_ldims ++ [LMAD.LMADDim 0 1] ++ bucket_ldims
               emit $
                 Imp.SetMem subhistos_mem (memLocName dest_mem) $
                   Space "device"
 
             multiHistoCase = do
+              setLayout $ LMAD.iota 0 subhistos_dims
               let num_elems = product $ map pe64 $ shapeDims subhistos_shape
                   subhistos_mem_size =
                     Imp.bytes $
                       Imp.unCount (Imp.elements num_elems `Imp.withElemType` elemType dest_t)
 
               sAlloc_ subhistos_mem subhistos_mem_size $ Space "device"
-              sReplicate subhistos ne
+              -- Initialise through a view with the static layout, as sReplicate
+              -- is more efficient for row-major arrays.
+              subhistos_init <-
+                sArray
+                  (baseName dest <> "_subhistos_init")
+                  (elemType dest_t)
+                  subhistos_shape
+                  subhistos_mem
+                  (LMAD.iota 0 subhistos_dims)
+              sReplicate subhistos_init ne
               subhistos_t <- lookupType subhistos
               let slice =
                     fullSliceNum (map pe64 $ arrayDims subhistos_t) $
                       map (unitSlice 0 . pe64 . snd) segment_dims
                         ++ [DimFix 0]
-              sUpdate subhistos slice $ Var dest
+              sUpdate subhistos_init slice $ Var dest
 
+        -- If there is only a single subhistogram, then we just reuse the
+        -- original destination. The idea is to avoid a copy if we are writing a
+        -- small number of values into a very large prior histogram.
         sIf (tvExp num_subhistos .==. 1) unitHistoCase multiHistoCase
 
   let h = histSpaceUsage op
@@ -361,28 +388,8 @@ prepareIntermediateArraysGlobal passage segments hist_T hist_N slugs = do
       num_subhistos <-- sExt64 hist_M
 
       -- Initialise sub-histograms.
-      --
-      -- If hist_M is 1, then we just reuse the original
-      -- destination.  The idea is to avoid a copy if we are writing a
-      -- small number of values into a very large prior histogram.
-      dests <- forM (zip (histDest op) subhisto_info) $ \(dest, info) -> do
-        dest_mem <- entryArrayLoc <$> lookupArray dest
-
-        sub_mem <-
-          fmap memLocName $
-            entryArrayLoc
-              <$> lookupArray (subhistosArray info)
-
-        let unitHistoCase =
-              emit $
-                Imp.SetMem sub_mem (memLocName dest_mem) $
-                  Space "device"
-
-            multiHistoCase = subhistosAlloc info
-
-        sIf (hist_M .==. 1) unitHistoCase multiHistoCase
-
-        pure $ subhistosArray info
+      mapM_ subhistosAlloc subhisto_info
+      let dests = map subhistosArray subhisto_info
 
       (l', do_op') <- prepareAtomicUpdateGlobal l segments dests slug
 
