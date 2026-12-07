@@ -21,3 +21,16 @@ if ! fgrep -q 'has too many elements' stderr; then
     cat stderr
     exit 1
 fi
+
+# The interpreter must also check the rank and element type of an argument
+# whose parameter type is an abbreviation.
+for input in '[[1i64,2i64,3i64]]' '[1i32,2i32,3i32]' '3i64'; do
+    if echo "$input" | futhark run -e abbrev bad_input.fut 2> stderr; then
+        echo "futhark run accepted $input."
+        exit 1
+    fi
+    if ! fgrep -q 'Invalid argument' stderr; then
+        cat stderr
+        exit 1
+    fi
+done

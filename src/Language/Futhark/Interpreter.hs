@@ -2607,14 +2607,19 @@ interpretFunction ctx fname vs = do
       Right t
 
     checkInput :: ValueType -> StructType -> Either T.Text ()
-    checkInput (Scalar (Prim vt)) (Scalar (Prim pt))
-      | vt /= pt = badPrim vt pt
-    checkInput (Array _ _ (Prim vt)) (Array _ _ (Prim pt))
-      | vt /= pt = badPrim vt pt
-    checkInput vArr@(Array _ (F.Shape vd) _) pArr@(Array _ (F.Shape pd) _)
-      | length vd /= length pd = badDim vArr pArr
-    checkInput _ _ =
-      Right ()
+    checkInput vt pt
+      | Scalar (Prim vpt) <- elemType vt,
+        Scalar (Prim ppt) <- elemType pt',
+        vpt /= ppt =
+          badPrim vpt ppt
+      | arrayRank vt /= arrayRank pt' =
+          badDim vt pt
+      | otherwise =
+          Right ()
+      where
+        pt' = expandType (ctxEnv ctx) pt
+
+    elemType t = stripArray (arrayRank t) t
 
     badPrim vt pt =
       Left . docText $
