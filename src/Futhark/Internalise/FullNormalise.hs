@@ -127,6 +127,15 @@ expRepName e = "d<{" <> nameFromText (prettyText (bareExp e)) <> "}>"
 argRepName :: Exp -> Int -> Name
 argRepName e i = expRepName e <> "_arg" <> nameFromText (showText i)
 
+-- Bind the existential part of the AppRes explicitly as size binders.
+letBody :: Bool -> AppRes -> SrcLoc -> Exp -> OrderingM Exp
+letBody final (AppRes _ []) _ body = getOrdering final body
+letBody _ (AppRes t ext) loc body = do
+  body' <- getOrdering True body
+  name <- newVName =<< ask
+  addBind $ PatBind (map (`SizeBinder` mempty) ext) (Id name (Info t) loc) body'
+  pure $ Var (qualName name) (Info t) loc
+
 -- Modify an expression as describe in module introduction,
 -- introducing the let-bindings in the state.
 getOrdering :: Bool -> Exp -> OrderingM Exp
@@ -279,14 +288,14 @@ getOrdering final (AppExp (Range start stride end loc) resT) = do
   stride' <- mapM (getOrdering False) stride
   end' <- mapM (getOrdering False) end
   nameExp final $ AppExp (Range start' stride' end' loc) resT
-getOrdering final (AppExp (LetPat sizes pat expr body _) _) = do
+getOrdering final (AppExp (LetPat sizes pat expr body loc) (Info appres)) = do
   expr' <- naming (patRepName pat) $ getOrdering True expr
   addBind $ PatBind sizes pat expr'
-  getOrdering final body
-getOrdering final (AppExp (LetFun (vn, _) (tparams, params, mrettype, rettype, body) e _) _) = do
+  letBody final appres loc body
+getOrdering final (AppExp (LetFun (vn, _) (tparams, params, mrettype, rettype, body) e loc) (Info appres)) = do
   body' <- transformBody body
   addBind $ FunBind vn (tparams, params, mrettype, rettype, body')
-  getOrdering final e
+  letBody final appres loc e
 getOrdering final (AppExp (If cond et ef loc) resT) = do
   cond' <- getOrdering True cond
   et' <- transformBody et
@@ -318,7 +327,7 @@ getOrdering final (AppExp (BinOp (op, oloc) opT (el, Info elp) (er, Info erp) lo
   where
     isOr = baseName (qualLeaf op) == "||"
     isAnd = baseName (qualLeaf op) == "&&"
-getOrdering final (AppExp (LetWith (Ident dest dty dloc) (Ident src sty sloc) steps e body _) _) = do
+getOrdering final (AppExp (LetWith (Ident dest dty dloc) (Ident src sty sloc) steps e body loc) (Info appres)) = do
   steps' <- mapM onStep steps
   e' <- getOrdering False e
   let loc' = srcspan dloc e
@@ -327,7 +336,7 @@ getOrdering final (AppExp (LetWith (Ident dest dty dloc) (Ident src sty sloc) st
       []
       (Id dest dty dloc)
       (Update (Var (qualName src) sty sloc) steps' e' (Info (unInfo sty)) loc')
-  getOrdering final body
+  letBody final appres loc body
   where
     mapper = identityMapper {mapOnExp = getOrdering False}
     onStep (UpdateStepSlice slice) = UpdateStepSlice <$> astMap mapper slice
