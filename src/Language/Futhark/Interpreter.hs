@@ -902,7 +902,7 @@ evalValBinding env name tparams ps ret fbody = do
        in pure binding
     (False, _) ->
       -- A polymorphic function.
-      let binding = TermPoly (Just $ T.BoundV [] ftype) $ \ftype' -> do
+      let binding = TermPoly (Just $ T.BoundV tparams ftype) $ \ftype' -> do
             let resolved =
                   resolveTypeParams (map typeParamName tparams) ftype ftype'
             tparam_env <- evalResolved resolved
@@ -2582,23 +2582,22 @@ interpretFunction :: Ctx -> VName -> [V.Value] -> Either T.Text (F ExtOp Value)
 interpretFunction ctx fname vs = do
   let env = ctxEnv ctx
 
-  (ft, mkf) <- case lookupVar (qualName fname) env of
-    Just (TermValue (Just (T.BoundV _ t)) v) -> do
-      ft <- updateType (map valueType vs) t
-      pure (ft, pure v)
-    Just (TermPoly (Just (T.BoundV _ t)) v) -> do
-      ft <- updateType (map valueType vs) t
-      pure (ft, v (structToEval env ft))
+  (T.BoundV tparams t, mkf) <- case lookupVar (qualName fname) env of
+    Just (TermValue (Just bv) v) ->
+      pure (bv, const $ pure v)
+    Just (TermPoly (Just bv) v) ->
+      pure (bv, v . structToEval env)
     _ ->
       Left $ "Unknown function `" <> nameToText (toName fname) <> "`."
 
-  let vs' = map fromDataValue vs
+  ft <- updateType (map valueType vs) t
 
   checkEntryArgs fname vs ft
 
   Right $ runEvalM (ctxImports ctx) $ do
-    f <- mkf
-    foldM (apply noLoc mempty) f vs'
+    checkEntrySizes env (map typeParamName $ filter isSizeParam tparams) t vs
+    f <- mkf ft
+    foldM (apply noLoc mempty) f $ map fromDataValue vs
   where
     updateType (vt : vts) (Scalar (Arrow als pn d pt (RetType dims rt))) = do
       checkInput vt pt
@@ -2614,11 +2613,6 @@ interpretFunction ctx fname vs = do
       | vt /= pt = badPrim vt pt
     checkInput vArr@(Array _ (F.Shape vd) _) pArr@(Array _ (F.Shape pd) _)
       | length vd /= length pd = badDim vArr pArr
-      | not . and $ zipWith sameShape vd pd = badDim vArr pArr
-      where
-        sameShape :: Int64 -> Size -> Bool
-        sameShape shape0 (IntLit shape1 _ _) = fromIntegral shape0 == shape1
-        sameShape _ _ = True
     checkInput _ _ =
       Right ()
 
@@ -2631,9 +2625,50 @@ interpretFunction ctx fname vs = do
           <+> align (pretty vt)
 
     badDim vd pd =
-      Left . docText $
-        "Invalid argument dimensions."
-          </> "Expected:"
-          <+> align (pretty pd)
-          </> "Got:     "
-          <+> align (pretty vd)
+      Left $ invalidDimensions vd pd
+
+invalidDimensions :: ValueType -> StructType -> T.Text
+invalidDimensions vt pt =
+  docText $
+    "Invalid argument dimensions."
+      </> "Expected:"
+      <+> align (pretty pt)
+      </> "Got:     "
+      <+> align (pretty vt)
+
+-- | Check that the arguments of an entry point have the sizes required by its
+-- parameter types. A size parameter takes its value from the first dimension
+-- that is just that size parameter, and a named parameter from its argument.
+checkEntrySizes :: Env -> [VName] -> StructType -> [V.Value] -> EvalM ()
+checkEntrySizes env sparams t vs =
+  forM_ dims $ \(pt, vt, SizeClosure denv e, x) -> do
+    y <- asInt64 <$> eval (i64Env sizes <> denv) e
+    when (x /= y) . liftF . ExtOpError . InterpreterError $
+      invalidDimensions vt pt
+  where
+    -- Pair every parameter with its argument.
+    params = zip (paramsOf t) vs
+
+    -- Environment containing a binding for every named parameter in the type.
+    named_env =
+      valEnv . M.fromList $ do
+        ((Named k, _), v) <- params
+        pure (k, (Nothing, fromDataValue v))
+
+    dims = do
+      ((_, pt), v) <- params
+      let vt = valueType v
+      (d, x) <-
+        zip
+          (shapeDims $ arrayShape $ expandType (named_env <> env) pt)
+          (shapeDims $ arrayShape vt)
+      pure (pt, vt, d, x)
+
+    sizes =
+      M.fromList . reverse $ do
+        (_, _, SizeClosure _ (Var (QualName [] v) _ _), x) <- dims
+        guard $ v `elem` sparams
+        pure (v, x)
+
+    paramsOf (Scalar (Arrow _ pn _ pt (RetType _ rt))) = (pn, pt) : paramsOf (toStruct rt)
+    paramsOf _ = []

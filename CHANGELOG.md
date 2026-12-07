@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Slice sections such as `(.[1:])` now have a non-existential return size,
   similarly to their normal slice counterparts.
 
+* `futhark run` now checks size constraints on entry point inputs.
+
 ### Removed
 
 ### Changed
