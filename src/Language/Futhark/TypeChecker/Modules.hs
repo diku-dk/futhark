@@ -3,6 +3,7 @@
 module Language.Futhark.TypeChecker.Modules
   ( matchMTys,
     newNamesForMTy,
+    hiddenSizeRefs,
     refineEnv,
     applyFunctor,
   )
@@ -82,6 +83,49 @@ allNamesInMod ModFun {} = mempty
 allNamesInMTy :: MTy -> S.Set VName
 allNamesInMTy (MTy abs mod) =
   S.fromList (map qualLeaf $ M.keys abs) <> allNamesInMod mod
+
+-- | Each binding in the module, described by its specification, with the names
+-- its type uses in sizes, other than those it binds itself.
+sizeRefsInMod :: Mod -> [(Doc (), S.Set VName)]
+sizeRefsInMod (ModEnv env) = sizeRefsInEnv env
+sizeRefsInMod (ModFun (FunModType _ p_mod (MTy _ body_mod))) =
+  map (fmap (`S.difference` bound)) $ sizeRefsInMod p_mod <> sizeRefsInMod body_mod
+  where
+    bound = allNamesInMod p_mod <> allNamesInMod body_mod
+
+sizeRefsInEnv :: Env -> [(Doc (), S.Set VName)]
+sizeRefsInEnv env =
+  map valRefs (M.toList (envVtable env))
+    <> map typeRefs (M.toList (envTypeTable env))
+    <> concatMap sizeRefsInMod (M.elems (envModTable env))
+    <> concatMap mtyRefs (M.elems (envModTypeTable env))
+  where
+    valRefs (v, BoundV tps t) =
+      ( hsep ("val" : prettyName v : map pretty tps) <+> colon <+> align (pretty t),
+        fvVars (freeInType t) `S.difference` S.fromList (map typeParamName tps)
+      )
+    typeRefs (v, TypeAbbr l ps (RetType ext t)) =
+      ( hsep (("type" <> pretty l) : prettyName v : map pretty ps) <+> equals <+> align (pretty t),
+        fvVars (freeInType t)
+          `S.difference` S.fromList (map typeParamName ps <> ext)
+      )
+    mtyRefs (MTy _ mod) =
+      map (fmap (`S.difference` allNamesInMod mod)) $ sizeRefsInMod mod
+
+-- | The sizes in the types of a module that refer to names that cannot be
+-- referred to through the given environment or the module itself, each with the
+-- specification of a binding whose type refers to it. If this list is nonempty,
+-- then it implies a corresponding module type cannot be expressed (and so this
+-- module should be rejected).
+hiddenSizeRefs :: Env -> Mod -> [(Doc (), VName)]
+hiddenSizeRefs outer mod =
+  [ (spec, x)
+  | (spec, refs) <- sizeRefsInMod mod,
+    x <- S.toList $ refs `S.difference` visible,
+    baseTag x > maxIntrinsicTag
+  ]
+  where
+    visible = allNamesInEnv outer <> allNamesInMod mod
 
 -- | Create unique renames for the module type. This is used for e.g. generative
 -- functor application. The returned substitution maps new names to old names.

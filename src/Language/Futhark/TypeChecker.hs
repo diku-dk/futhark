@@ -423,6 +423,7 @@ checkOneModExp (ModLambda param maybe_fsig_e body_e loc) =
   withModParam param $ \param' param_abs param_mod -> do
     (maybe_fsig_e', body_e', mty) <-
       checkModBody (fst <$> maybe_fsig_e) body_e loc
+    checkExpressible loc $ mtyMod mty
     pure
       ( MTy mempty $ ModFun $ FunModType param_abs param_mod mty,
         ModLambda param' maybe_fsig_e' body_e' loc
@@ -485,6 +486,24 @@ checkModBody maybe_fsig_e body_e loc = enteringModule $ do
           fsig_mty
         )
 
+-- | The type of a parametric module's body must be syntactically expressible as
+-- a module type.
+checkExpressible :: SrcLoc -> Mod -> TypeM ()
+checkExpressible loc mod = do
+  outer <- askEnv
+  case hiddenSizeRefs outer mod of
+    [] -> pure ()
+    (spec, x) : _ ->
+      typeError loc mempty $
+        "The body of this parametric module defines"
+          </> indent 2 spec
+          </> "where the size"
+          <+> dquotes (prettyName x)
+          <+> "is not visible outside the module."
+          </> "Hint:"
+          <+> align
+            (textwrap "use a size coercion (:>) to a size that is visible, or bind the size in a non-local definition.")
+
 checkModBind :: ModBindBase NoInfo Name -> TypeM (TySet, Env, ModBindBase Info VName)
 checkModBind (ModBind name [] maybe_fsig_e e doc loc) = do
   (maybe_fsig_e', e', mty) <- checkModBody (fst <$> maybe_fsig_e) e loc
@@ -504,6 +523,7 @@ checkModBind (ModBind name (p : ps) maybe_fsig_e body_e doc loc) = do
       withModParams ps $ \params_stuff -> do
         let (ps', ps_abs, ps_mod) = unzip3 params_stuff
         (maybe_fsig_e', body_e', mty) <- checkModBody (fst <$> maybe_fsig_e) body_e loc
+        checkExpressible loc $ mtyMod mty
         let addParam (x, y) mty' = MTy mempty $ ModFun $ FunModType x y mty'
         pure
           ( p' : ps',

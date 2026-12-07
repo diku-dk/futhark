@@ -92,6 +92,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Potential invalid results due to violation of C's strict aliasing rules.
   Futhark-generated code may still contain more violations of strict aliasing.
 
+* A hole in the interaction between existential sizes and modules, where the
+  type checker would sometimes infer a nonsensical module type referencing names
+  that were not visible outside the module itself. These are now type errors.
+
 ## [0.29.1]
 
 ### Added
