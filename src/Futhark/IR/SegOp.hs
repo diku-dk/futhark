@@ -1194,7 +1194,7 @@ segOpRules =
   ruleBook [RuleOp segOpRuleTopDown] [RuleOp segOpRuleBottomUp]
 
 segOpRuleTopDown ::
-  (HasSegOp rep, BuilderOps rep, Buildable rep) =>
+  (HasSegOp rep, BuilderOps rep, Buildable rep, Aliased rep) =>
   TopDownRuleOp rep
 segOpRuleTopDown vtable pat dec op
   | Just op' <- asSegOp op =
@@ -1225,7 +1225,7 @@ kernelBodyDependencies deps kbody =
         (bodyResult kbody)
 
 topDownSegOp ::
-  (HasSegOp rep, BuilderOps rep, Buildable rep) =>
+  (HasSegOp rep, BuilderOps rep, Buildable rep, Aliased rep) =>
   ST.SymbolTable rep ->
   Pat (LetDec rep) ->
   StmAux (ExpDec rep) ->
@@ -1314,9 +1314,12 @@ topDownSegOp _ (Pat pes) _ (SegRed lvl space ts kbody ops)
             op1_aux ++ op2_aux
           )
 
--- Remove unused kernelBody result in SegScan.
+-- Remove unused kernelBody result in SegScan.  The statements computing them
+-- are moved into the post lambda, which may only consume its parameters, so
+-- this is not done if the kernel body consumes anything.
 topDownSegOp _ pat aux op
   | SegScan lvl space ts kbody seg_op post_op <- op,
+    consumedInBody kbody == mempty,
     -- Figure out which of the names in 'pat' are used...
     Just (new_res, new_ts, m_new_post_op) <-
       newKbodyPostOp kbody ts seg_op post_op = Simplify $ do
