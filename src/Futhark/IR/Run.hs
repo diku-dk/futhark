@@ -1642,11 +1642,16 @@ runProgram eval_op prog entry inputs = runExceptT $ flip runReaderT initial_inte
     then interpError "entry point argument count mismatch"
     else do
       let (context_params, value_params) = splitAt context_count params
+          value_args = map snd converted_inputs
+          -- Dimensions may refer to constants and to other value parameters,
+          -- which the input must then match.
+          known_dims =
+            M.fromList (zip (map paramName value_params) value_args)
+              <> consts_env
       shape_bindings <-
-        foldM bindInputShape mempty $ zip value_params converted_inputs
+        foldM bindInputShape known_dims $ zip value_params converted_inputs
       context_args <- mapM (lookupContextArg shape_bindings) context_params
-      let value_args = map snd converted_inputs
-          arg_vals = context_args <> value_args
+      let arg_vals = context_args <> value_args
           env =
             M.union
               (M.fromList $ zip (map paramName params) arg_vals)
