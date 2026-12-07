@@ -89,6 +89,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Short-circuiting of histograms.
 
+* Potential invalid results due to violation of C's strict aliasing rules.
+  Futhark-generated code may still contain more violations of strict aliasing.
+
 ## [0.29.1]
 
 ### Added

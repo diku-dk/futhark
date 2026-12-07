@@ -1,5 +1,21 @@
 // Start of copy.h
 
+// The copy functions access memory through unsigned integer types of the
+// element size, which may differ from the actual types, and therefore violates
+// C's rules on strict aliasing. On clang and GCC we cast to a pointer type that
+// allows aliasing.
+#if defined(__GNUC__) || defined(__clang__)
+typedef uint8_t __attribute__((may_alias)) copy_elem_1b;
+typedef uint16_t __attribute__((may_alias)) copy_elem_2b;
+typedef uint32_t __attribute__((may_alias)) copy_elem_4b;
+typedef uint64_t __attribute__((may_alias)) copy_elem_8b;
+#else
+typedef uint8_t copy_elem_1b;
+typedef uint16_t copy_elem_2b;
+typedef uint32_t copy_elem_4b;
+typedef uint64_t copy_elem_8b;
+#endif
+
 // Cache-oblivious map-transpose function.
 #define GEN_MAP_TRANSPOSE(NAME, ELEM_TYPE)                              \
   static void transpose_##NAME                                          \
@@ -256,19 +272,19 @@ static void log_transpose(struct futhark_context* ctx,
     }                                                                   \
   }
 
-GEN_MAP_TRANSPOSE(1b, uint8_t)
-GEN_MAP_TRANSPOSE(2b, uint16_t)
-GEN_MAP_TRANSPOSE(4b, uint32_t)
-GEN_MAP_TRANSPOSE(8b, uint64_t)
+GEN_MAP_TRANSPOSE(1b, copy_elem_1b)
+GEN_MAP_TRANSPOSE(2b, copy_elem_2b)
+GEN_MAP_TRANSPOSE(4b, copy_elem_4b)
+GEN_MAP_TRANSPOSE(8b, copy_elem_8b)
 
-GEN_LMAD_COPY_ELEMENTS(1b, uint8_t)
-GEN_LMAD_COPY_ELEMENTS(2b, uint16_t)
-GEN_LMAD_COPY_ELEMENTS(4b, uint32_t)
-GEN_LMAD_COPY_ELEMENTS(8b, uint64_t)
+GEN_LMAD_COPY_ELEMENTS(1b, copy_elem_1b)
+GEN_LMAD_COPY_ELEMENTS(2b, copy_elem_2b)
+GEN_LMAD_COPY_ELEMENTS(4b, copy_elem_4b)
+GEN_LMAD_COPY_ELEMENTS(8b, copy_elem_8b)
 
-GEN_LMAD_COPY(1b, uint8_t)
-GEN_LMAD_COPY(2b, uint16_t)
-GEN_LMAD_COPY(4b, uint32_t)
-GEN_LMAD_COPY(8b, uint64_t)
+GEN_LMAD_COPY(1b, copy_elem_1b)
+GEN_LMAD_COPY(2b, copy_elem_2b)
+GEN_LMAD_COPY(4b, copy_elem_4b)
+GEN_LMAD_COPY(8b, copy_elem_8b)
 
 // End of copy.h
