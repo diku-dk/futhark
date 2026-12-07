@@ -220,8 +220,8 @@ newNamesForMTy orig_mty = do
           Record $ fmap substituteInType ts
         substituteInScalarType (Sum ts) =
           Sum $ (fmap . fmap) substituteInType ts
-        substituteInScalarType (Arrow als v d1 t1 (RetType dims t2)) =
-          Arrow als v d1 (substituteInType t1) $ RetType dims $ substituteInType t2
+        substituteInScalarType (Arrow als v d1 t1 t2) =
+          Arrow als v d1 (substituteInType t1) $ substituteInRetType t2
 
         substituteInRetType :: RetTypeBase Size o -> RetTypeBase Size o
         substituteInRetType (RetType ext t) =
