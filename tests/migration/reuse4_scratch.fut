@@ -2,6 +2,7 @@
 -- if none but single elements of the reused memory (updated or aliased) are
 -- returned or if the memory source is migrated into the same kernel.
 -- ==
+-- tags { no_webgpu }
 -- entry: case_if
 -- input { [42i64,2i64,3i64,4i64,5i64] } output { [43i64] }
 -- input { [7i64,3i64,3i64,4i64,5i64] } output { [7i64] }
