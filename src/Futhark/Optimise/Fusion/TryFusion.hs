@@ -101,6 +101,11 @@ tryOptimizeSOAC ::
   TryFusion FusedSOAC
 tryOptimizeSOAC mode unfus_nms outVars soac ker = do
   (soac', ots) <- optimizeSOAC Nothing soac mempty
+  -- Output transforms are moved to the consumer for those consumer inputs that
+  -- come from the producer (outVars), but it might also be the case that some
+  -- producer outputs are returned directly (unfus_nms), in which case the
+  -- transforms are not undone. In that case we reject this optimisation.
+  guard $ SOAC.nullTransforms ots || unfus_nms == mempty
   let ker' = map (addInitialTransformIfRelevant ots) (inputs ker) `setInputs` ker
       outIdents = zipWith Ident outVars $ SOAC.typeOf soac'
       ker'' = fixInputTypes outIdents ker'
