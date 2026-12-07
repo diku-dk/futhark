@@ -976,7 +976,16 @@ instance (ASTRep rep) => ST.IndexOp (SegOp lvl rep) where
 
 instance (ASTConstraints lvl) => IsOp (SegOp lvl) where
   cheapOp _ = False
-  safeOp _ = True
+  safeOp op = safeStms (segBody op) && all safeStms (segOpLambdaBodies op)
+    where
+      safeStms = all (safeExp . stmExp) . bodyStms
+      segOpLambdaBodies (SegMap {}) = []
+      segOpLambdaBodies (SegRed _ _ _ _ ops) =
+        map (lambdaBody . segBinOpLambda) ops
+      segOpLambdaBodies (SegScan _ _ _ _ ops post_op) =
+        lambdaBody (segPostOpLambda post_op) : map (lambdaBody . segBinOpLambda) ops
+      segOpLambdaBodies (SegHist _ _ _ _ ops) =
+        map (lambdaBody . histOp) ops
   opDependencies op = replicate (length (segOpType op)) (freeIn op)
 
 --- Simplification
