@@ -1896,10 +1896,10 @@ flattenHist ops segments env inps res (_pat, aux) (w, hist_inputs, hist_ops0, bu
         liftSubExpRegular lvl segments inps env expectedShape (Var hist_inp)
       hist_ops' <- forM hist_ops $ \(Futhark.IR.SOACS.HistOp num_bins rf dests nes op) -> do
         nes' <- mapM (readNeutral segments env inps) nes
-        let rr (DistType _ _ t) = t
-        let ts = map (rr . distResType) res
-        let expectedShapes = map (\t -> segmentsShape segments <> arrayShape t) ts
-        dests' <- mapM (\(shape, var) -> liftSubExpRegular lvl segments inps env shape (Var var)) (zip expectedShapes dests)
+        dests' <- forM dests $ \dest -> do
+          t <- lookupInputType inps dest
+          let expectedShape = segmentsShape segments <> arrayShape t
+          liftSubExpRegular lvl segments inps env expectedShape (Var dest)
         pure $ Futhark.IR.SOACS.HistOp num_bins rf dests' nes' op
       let free = freeIn bucket_fun
       let isDest = flip elem $ concatMap Futhark.IR.SOACS.histDest hist_ops'
