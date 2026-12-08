@@ -110,6 +110,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Somewhat obscure bug in GPU code generation for histograms, in the
   single-histogram case where the result has a non-row-major layout.
 
+* Gamma function in the Python backend would throw an exception instead of
+  returning NaN.
+
+* Python backend did not round signed remainder correctly.
+
 ## [0.29.1]
 
 ### Added

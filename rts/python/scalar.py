@@ -91,18 +91,25 @@ def umodN(x, y):
         return signed(unsigned(x) % unsigned(y))
 
 
+def squot_sremN(x, y):
+    q, r = x // y, x % y
+    if r != 0 and (r < 0) != (x < 0):
+        q, r = q + intlit(type(x), 1), r - y
+    return q, r
+
+
 def squotN(x, y):
     if y == 0:
         return intlit(type(x), 0)
     else:
-        return np.floor_divide(np.abs(x), np.abs(y)) * np.sign(x) * np.sign(y)
+        return squot_sremN(x, y)[0]
 
 
 def sremN(x, y):
     if y == 0:
         return intlit(type(x), 0)
     else:
-        return np.remainder(np.abs(x), np.abs(y)) * np.sign(x)
+        return squot_sremN(x, y)[1]
 
 
 def sminN(x, y):
@@ -741,12 +748,28 @@ def futhark_hypot64(x, y):
     return np.hypot(x, y)
 
 
+def c_tgamma(x):
+    try:
+        return math.gamma(x)
+    except ValueError:
+        return math.copysign(math.inf, x) if x == 0 else math.nan
+    except OverflowError:
+        return math.copysign(math.inf, x)
+
+
+def c_lgamma(x):
+    try:
+        return math.lgamma(x)
+    except (ValueError, OverflowError):
+        return math.inf
+
+
 def futhark_gamma64(x):
-    return np.float64(math.gamma(x))
+    return np.float64(c_tgamma(x))
 
 
 def futhark_lgamma64(x):
-    return np.float64(math.lgamma(x))
+    return np.float64(c_lgamma(x))
 
 
 def futhark_erf64(x):
@@ -906,11 +929,11 @@ def futhark_hypot32(x, y):
 
 
 def futhark_gamma32(x):
-    return np.float32(math.gamma(x))
+    return np.float32(c_tgamma(x))
 
 
 def futhark_lgamma32(x):
-    return np.float32(math.lgamma(x))
+    return np.float32(c_lgamma(x))
 
 
 def futhark_erf32(x):
@@ -1070,11 +1093,11 @@ def futhark_hypot16(x, y):
 
 
 def futhark_gamma16(x):
-    return np.float16(math.gamma(x))
+    return np.float16(c_tgamma(x))
 
 
 def futhark_lgamma16(x):
-    return np.float16(math.lgamma(x))
+    return np.float16(c_lgamma(x))
 
 
 def futhark_erf16(x):
