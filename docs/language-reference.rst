@@ -598,8 +598,13 @@ in natural text.
   **Associativity**  **Operators**
   =================  =============
   left               ``,``
-  left               ``:``, ``:>``
+  right              ``:``, ``:>``
+  $right             ``...``, ``..<``, ``..>``, ``..``
   left               ```symbol```
+  right              ``->``
+  left               ``with``
+  left               ``|>``
+  right              ``<|``
   left               ``||``
   left               ``&&``
   left               ``<=`` ``>=`` ``>`` ``<`` ``==`` ``!=`` ``!`` ``=``
@@ -607,9 +612,6 @@ in natural text.
   left               ``<<`` ``>>``
   left               ``+`` ``-``
   left               ``*`` ``/`` ``%`` ``//`` ``%%``
-  left               ``|>``
-  right              ``<|``
-  right              ``->``
   left               ``**``
   left               juxtaposition
   =================  =============
