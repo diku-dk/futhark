@@ -117,6 +117,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Various fixes to the ISPC backend.
 
+* Various floating-point edge cases, of interest to people who care about the
+  sign of negative versus positive zero. Mostly serves to ensure that we
+  constant-fold the same way that C executes.
+
 ## [0.29.1]
 
 ### Added

@@ -711,11 +711,26 @@ doSSignum v = intValue (intValueType v) $ signum $ intToInt64 v
 doUSignum :: IntValue -> IntValue
 doUSignum v = intValue (intValueType v) $ signum $ intToWord64 v
 
--- | @fsignum(-2.0)@ = -1.0.
+-- | @fsignum(-2.0)@ = -1.0. Both zeroes give positive zero.
 doFSignum :: FloatValue -> FloatValue
-doFSignum (Float16Value v) = Float16Value $ signum v
-doFSignum (Float32Value v) = Float32Value $ signum v
-doFSignum (Float64Value v) = Float64Value $ signum v
+doFSignum (Float16Value v) = Float16Value $ fsignum v
+doFSignum (Float32Value v) = Float32Value $ fsignum v
+doFSignum (Float64Value v) = Float64Value $ fsignum v
+
+fsignum :: (RealFloat a) => a -> a
+fsignum x
+  | isNaN x = x
+  | x > 0 = 1
+  | x < 0 = -1
+  | otherwise = 0
+
+-- | Like 'atan2', but with C's result when both arguments are
+-- infinite, where 'atan2' gives NaN.
+atan2C :: (RealFloat a) => a -> a -> a
+atan2C y x
+  | isInfinite y && isInfinite x =
+      (if x > 0 then pi / 4 else 3 * pi / 4) * signum y
+  | otherwise = atan2 y x
 
 -- | Apply a 'BinOp' to an operand.  Returns 'Nothing' if the
 -- application is mistyped, or outside the domain (e.g. division by
@@ -744,6 +759,7 @@ doBinOp FMin {} = doFloatBinOp fmin fmin fmin
     fmin x y
       | isNaN x = y
       | isNaN y = x
+      | x == 0 && y == 0 = if isNegativeZero x then x else y
       | otherwise = min x y
 doBinOp SMax {} = doIntBinOp doSMax
 doBinOp UMax {} = doIntBinOp doUMax
@@ -752,6 +768,7 @@ doBinOp FMax {} = doFloatBinOp fmax fmax fmax
     fmax x y
       | isNaN x = y
       | isNaN y = x
+      | x == 0 && y == 0 = if isNegativeZero x then y else x
       | otherwise = max x y
 doBinOp Shl {} = doIntBinOp doShl
 doBinOp LShr {} = doIntBinOp doLShr
@@ -1471,7 +1488,7 @@ primFuns =
           FloatType Float16,
           \case
             [FloatValue (Float16Value x), FloatValue (Float16Value y)] ->
-              Just $ FloatValue $ Float16Value $ atan2 x y
+              Just $ FloatValue $ Float16Value $ atan2C x y
             _ -> Nothing
         )
       ),
@@ -1480,7 +1497,7 @@ primFuns =
           FloatType Float32,
           \case
             [FloatValue (Float32Value x), FloatValue (Float32Value y)] ->
-              Just $ FloatValue $ Float32Value $ atan2 x y
+              Just $ FloatValue $ Float32Value $ atan2C x y
             _ -> Nothing
         )
       ),
@@ -1489,7 +1506,7 @@ primFuns =
           FloatType Float64,
           \case
             [FloatValue (Float64Value x), FloatValue (Float64Value y)] ->
-              Just $ FloatValue $ Float64Value $ atan2 x y
+              Just $ FloatValue $ Float64Value $ atan2C x y
             _ -> Nothing
         )
       ),
@@ -1498,7 +1515,7 @@ primFuns =
           FloatType Float16,
           \case
             [FloatValue (Float16Value x), FloatValue (Float16Value y)] ->
-              Just $ FloatValue $ Float16Value $ atan2 x y / pi
+              Just $ FloatValue $ Float16Value $ atan2C x y / pi
             _ -> Nothing
         )
       ),
@@ -1507,7 +1524,7 @@ primFuns =
           FloatType Float32,
           \case
             [FloatValue (Float32Value x), FloatValue (Float32Value y)] ->
-              Just $ FloatValue $ Float32Value $ atan2 x y / pi
+              Just $ FloatValue $ Float32Value $ atan2C x y / pi
             _ -> Nothing
         )
       ),
@@ -1516,7 +1533,7 @@ primFuns =
           FloatType Float64,
           \case
             [FloatValue (Float64Value x), FloatValue (Float64Value y)] ->
-              Just $ FloatValue $ Float64Value $ atan2 x y / pi
+              Just $ FloatValue $ Float64Value $ atan2C x y / pi
             _ -> Nothing
         )
       ),

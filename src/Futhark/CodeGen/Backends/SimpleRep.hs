@@ -44,7 +44,7 @@ import Data.Text qualified as T
 import Data.Void (Void)
 import Futhark.CodeGen.ImpCode
 import Futhark.CodeGen.RTS.C (scalarF16H, scalarH)
-import Futhark.Util (hashText, showText, zEncodeText)
+import Futhark.Util (convFloat, hashText, showText, zEncodeText)
 import Language.C.Quote.C qualified as C
 import Language.C.Syntax qualified as C
 import Text.Megaparsec
@@ -263,7 +263,7 @@ instance C.ToExp FloatValue where
     | isNaN x =
         [C.cexp|(typename f16)NAN|]
     | otherwise =
-        [C.cexp|(typename f16)$float:(fromRational (toRational x))|]
+        [C.cexp|(typename f16)$float:(convFloat x)|]
   toExp (Float32Value x) _
     | isInfinite x =
         if x > 0 then [C.cexp|INFINITY|] else [C.cexp|-INFINITY|]

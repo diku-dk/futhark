@@ -93,8 +93,8 @@ SCALAR_FUN_ATTR f16 fpow16(f16 x, f16 y) { return pow(x, y); }
 #elif defined(ISPC)
 
 SCALAR_FUN_ATTR f16 fabs16(f16 x) { return abs(x); }
-SCALAR_FUN_ATTR f16 fmax16(f16 x, f16 y) { return futrts_isnan16(x) ? y : futrts_isnan16(y) ? x : max(x, y); }
-SCALAR_FUN_ATTR f16 fmin16(f16 x, f16 y) { return futrts_isnan16(x) ? y : futrts_isnan16(y) ? x : min(x, y); }
+SCALAR_FUN_ATTR f16 fmax16(f16 x, f16 y) { return (f16)fmax32((float)x, (float)y); }
+SCALAR_FUN_ATTR f16 fmin16(f16 x, f16 y) { return (f16)fmin32((float)x, (float)y); }
 SCALAR_FUN_ATTR f16 fpow16(f16 x, f16 y) { return pow(x, y); }
 
 #else // Assuming CUDA or HIP.

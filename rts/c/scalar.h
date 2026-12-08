@@ -1045,8 +1045,11 @@ SCALAR_FUN_ATTR float fpow32(float x, float y) { return pow(x, y); }
 #elif defined(ISPC)
 
 SCALAR_FUN_ATTR float fabs32(float x) { return abs(x); }
-SCALAR_FUN_ATTR float fmax32(float x, float y) { return isnan(x) ? y : isnan(y) ? x : max(x, y); }
-SCALAR_FUN_ATTR float fmin32(float x, float y) { return isnan(x) ? y : isnan(y) ? x : min(x, y); }
+// ISPC's max and min pick either zero depending on operand order. When the
+// operands are equal, the AND of their bits is the larger zero, and the OR the
+// smaller.
+SCALAR_FUN_ATTR float fmax32(float x, float y) { return isnan(x) ? y : isnan(y) ? x : x == y ? floatbits(intbits(x) & intbits(y)) : max(x, y); }
+SCALAR_FUN_ATTR float fmin32(float x, float y) { return isnan(x) ? y : isnan(y) ? x : x == y ? floatbits(intbits(x) | intbits(y)) : min(x, y); }
 // ISPC's float pow mishandles special cases such as a negative base
 // with an integral exponent, or 0**0, so go via double.
 SCALAR_FUN_ATTR float fpow32(float a, float b) {
@@ -1496,8 +1499,9 @@ SCALAR_FUN_ATTR double uitofp_i16_f64(uint16_t x) { return (double) x; }
 SCALAR_FUN_ATTR double uitofp_i32_f64(uint32_t x) { return (double) x; }
 SCALAR_FUN_ATTR double uitofp_i64_f64(uint64_t x) { return (double) x; }
 SCALAR_FUN_ATTR double fabs64(double x) { return abs(x); }
-SCALAR_FUN_ATTR double fmax64(double x, double y) { return isnan(x) ? y : isnan(y) ? x : max(x, y); }
-SCALAR_FUN_ATTR double fmin64(double x, double y) { return isnan(x) ? y : isnan(y) ? x : min(x, y); }
+// See fmax32.
+SCALAR_FUN_ATTR double fmax64(double x, double y) { return isnan(x) ? y : isnan(y) ? x : x == y ? doublebits(intbits(x) & intbits(y)) : max(x, y); }
+SCALAR_FUN_ATTR double fmin64(double x, double y) { return isnan(x) ? y : isnan(y) ? x : x == y ? doublebits(intbits(x) | intbits(y)) : min(x, y); }
 
 SCALAR_FUN_ATTR double fpow64(double a, double b) {
   double ret;
