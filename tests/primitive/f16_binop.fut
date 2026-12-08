@@ -57,9 +57,11 @@ entry sub_neg_zero = map (\(x: f16) -> 1 / (x - -0))
 entry zero_div = map (\(x: f16) -> 1 / (0 / x))
 entry zero_pow = map (\(x: f16) -> 0 ** x)
 
+-- WGSL implementations may ignore the sign of zero (WGSL spec,
+-- "Differences from IEEE-754").
 -- ==
 -- entry: add_zero sub_neg_zero
--- input { [-0f16, 2f16] }
+-- no_webgpu input { [-0f16, 2f16] }
 -- output { [f16.inf, 0.5f16] }
 
 -- ==
