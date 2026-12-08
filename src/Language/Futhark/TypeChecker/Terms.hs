@@ -1566,12 +1566,11 @@ bindExistentialInsts x = do
           existentialParamError loc $
             "Existential size would appear in function parameter:"
               </> indent 2 (pretty (toStruct t'))
-        -- Existential sizes at the top level of a type have nowhere to
-        -- be bound. Those that absorbed a rigid unknown size stand for
-        -- a size that is actually computed at the recorded location,
-        -- so they become rigid unknown sizes there, subjecting them to
-        -- the causality check. The rest (absorbed from declared
-        -- existentials, e.g. by a hole) are left alone.
+        -- Existential sizes at the top level of a type have nowhere to be
+        -- bound. Those that absorbed a rigid unknown size stand for a size that
+        -- is actually computed at the recorded location, so they become rigid
+        -- unknown sizes there, subjecting them to the causality check. The rest
+        -- only absorbed a declared existential, so they are ambiguous.
         if null ext
           then pure t'
           else do
@@ -1581,6 +1580,11 @@ bindExistentialInsts x = do
                     | Just (ExistentialSize _ mloc _) <- snd <$> M.lookup c constraints ->
                         mloc
                   _ -> Nothing
+                ambiguous v = pending v && isNothing (computedAt v)
+            forM_ (find ambiguous $ fst $ dimUses t) $ \v ->
+              typeError (maybe mempty (locOf . snd) $ M.lookup v constraints) mempty
+                . withIndexLink "ambiguous-size"
+                $ "Ambiguous size" <+> dquotes (prettyName v) <> "."
             repls <- fmap (M.fromList . catMaybes) . forM (S.toList $ fvVars $ freeInType t) $ \v ->
               case computedAt v of
                 Just dloc -> do
