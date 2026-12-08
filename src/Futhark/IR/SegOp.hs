@@ -1081,7 +1081,7 @@ simplifyLambda ::
   Engine.SimpleM rep (Lambda (Wise rep), Stms (Wise rep))
 simplifyLambda bound = Engine.blockMigrated . Engine.simplifyLambda bound
 
-segSpaceSymbolTable :: (ASTRep rep) => SegSpace -> ST.SymbolTable rep -> ST.SymbolTable rep
+segSpaceSymbolTable :: SegSpace -> ST.SymbolTable rep -> ST.SymbolTable rep
 segSpaceSymbolTable (SegSpace flat gtids_and_dims) st =
   foldl' f (ST.insertFreeVar flat (IndexName Int64) st) gtids_and_dims
   where

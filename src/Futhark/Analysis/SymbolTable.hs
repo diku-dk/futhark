@@ -13,6 +13,7 @@ module Futhark.Analysis.SymbolTable
     entryDepth,
     entryLetBoundDec,
     entryIsSize,
+    noteEntrySizes,
     entryStm,
     entryFParam,
     entryLParam,
@@ -85,7 +86,7 @@ empty = SymbolTable 0 IM.empty mempty False
 
 -- | Construct a symbol table from a scope. All names in the scope are
 -- considered as free variables. Equivalent to 'insertScope' on 'empty'.
-fromScope :: (ASTRep rep) => Scope rep -> SymbolTable rep
+fromScope :: Scope rep -> SymbolTable rep
 fromScope scope = insertScope scope empty
 
 -- | Construct a Scope from a symbol table.
@@ -127,8 +128,8 @@ data Entry rep = Entry
     -- | True if consumed.
     entryConsumed :: Bool,
     entryDepth :: Int,
-    -- | True if this name has been used as an array size,
-    -- implying that it is non-negative.
+    -- | True if this name is a size of an entry point array, implying
+    -- that it is non-negative. See 'noteEntrySizes'.
     entryIsSize :: Bool,
     -- | For names that are tokens of an accumulator, this is the
     -- corresponding combining function and neutral element.
@@ -409,7 +410,6 @@ adjustSeveral :: (v -> v) -> [VName] -> IM.IntMap v -> IM.IntMap v
 adjustSeveral f = flip $ foldl' $ \m -> flip (IM.adjust f) m . baseTag
 
 insertEntry ::
-  (ASTRep rep) =>
   VName ->
   EntryType rep ->
   SymbolTable rep ->
@@ -424,17 +424,17 @@ insertEntry name entry vtable =
             entryAccInput = Nothing,
             entryType = entry
           }
-      dims = mapMaybe subExpVar $ arrayDims $ typeOf entry'
-      isSize e = e {entryIsSize = True}
-   in vtable
-        { bindings =
-            adjustSeveral isSize dims $
-              IM.insert (baseTag name) entry' $
-                bindings vtable
-        }
+   in vtable {bindings = IM.insert (baseTag name) entry' $ bindings vtable}
+
+-- | Record that these variables are sizes of arrays passed to an entry point,
+-- and so known to be non-negative.
+noteEntrySizes :: [VName] -> SymbolTable rep -> SymbolTable rep
+noteEntrySizes names vtable =
+  vtable {bindings = adjustSeveral isSize names $ bindings vtable}
+  where
+    isSize e = e {entryIsSize = True}
 
 insertEntries ::
-  (ASTRep rep) =>
   [(VName, EntryType rep)] ->
   SymbolTable rep ->
   SymbolTable rep
@@ -497,7 +497,6 @@ expandAliases names vtable = names <> aliasesOfAliases
       mconcat . map (`lookupAliases` vtable) . namesToList $ names
 
 insertFParam ::
-  (ASTRep rep) =>
   AST.FParam rep ->
   SymbolTable rep ->
   SymbolTable rep
@@ -513,13 +512,12 @@ insertFParam fparam = insertEntry name entry
           }
 
 insertFParams ::
-  (ASTRep rep) =>
   [AST.FParam rep] ->
   SymbolTable rep ->
   SymbolTable rep
 insertFParams fparams symtable = foldl' (flip insertFParam) symtable fparams
 
-insertLParam :: (ASTRep rep) => LParam rep -> SymbolTable rep -> SymbolTable rep
+insertLParam :: LParam rep -> SymbolTable rep -> SymbolTable rep
 insertLParam param = insertEntry name bind
   where
     bind =
@@ -539,7 +537,6 @@ insertLParam param = insertEntry name bind
 -- used to help some loop optimisations detect invariant loop
 -- parameters.
 insertLoopMerge ::
-  (ASTRep rep) =>
   [(AST.FParam rep, SubExp, SubExpRes)] ->
   SymbolTable rep ->
   SymbolTable rep
@@ -554,7 +551,7 @@ insertLoopMerge = flip $ foldl' $ flip bind
               fparamMerge = Just (initial, res)
             }
 
-insertLoopVar :: (ASTRep rep) => VName -> IntType -> SubExp -> SymbolTable rep -> SymbolTable rep
+insertLoopVar :: VName -> IntType -> SubExp -> SymbolTable rep -> SymbolTable rep
 insertLoopVar name it bound = insertEntry name bind
   where
     bind =
@@ -564,7 +561,7 @@ insertLoopVar name it bound = insertEntry name bind
             loopVarBound = bound
           }
 
-insertFreeVar :: (ASTRep rep) => VName -> NameInfo rep -> SymbolTable rep -> SymbolTable rep
+insertFreeVar :: VName -> NameInfo rep -> SymbolTable rep -> SymbolTable rep
 insertFreeVar name dec = insertEntry name entry
   where
     entry =
@@ -576,7 +573,7 @@ insertFreeVar name dec = insertEntry name entry
           }
 
 -- | Insert types from a scope as free variables.
-insertScope :: (ASTRep rep) => Scope rep -> SymbolTable rep -> SymbolTable rep
+insertScope :: Scope rep -> SymbolTable rep -> SymbolTable rep
 insertScope scope st = M.foldlWithKey' insertFreeVar' st scope
   where
     insertFreeVar' m k dec = insertFreeVar k dec m

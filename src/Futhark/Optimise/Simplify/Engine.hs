@@ -250,22 +250,21 @@ usedCerts cs = modify $ \(a, b, c) -> (a, b, cs <> c)
 enterLoop :: SimpleM rep a -> SimpleM rep a
 enterLoop = localVtable ST.deepen
 
-bindFParams :: (SimplifiableRep rep) => [FParam (Wise rep)] -> SimpleM rep a -> SimpleM rep a
+bindFParams :: [FParam (Wise rep)] -> SimpleM rep a -> SimpleM rep a
 bindFParams params =
   localVtable $ ST.insertFParams params
 
-bindLParams :: (SimplifiableRep rep) => [LParam (Wise rep)] -> SimpleM rep a -> SimpleM rep a
+bindLParams :: [LParam (Wise rep)] -> SimpleM rep a -> SimpleM rep a
 bindLParams params =
   localVtable $ \vtable -> foldr ST.insertLParam vtable params
 
 bindMerge ::
-  (SimplifiableRep rep) =>
   [(FParam (Wise rep), SubExp, SubExpRes)] ->
   SimpleM rep a ->
   SimpleM rep a
 bindMerge = localVtable . ST.insertLoopMerge
 
-bindLoopVar :: (SimplifiableRep rep) => VName -> IntType -> SubExp -> SimpleM rep a -> SimpleM rep a
+bindLoopVar :: VName -> IntType -> SubExp -> SimpleM rep a -> SimpleM rep a
 bindLoopVar var it bound =
   localVtable $ ST.insertLoopVar var it bound
 
@@ -1226,9 +1225,14 @@ simplifyFun (FunDef entry attrs fname rettype params body) = do
   rettype' <- mapM (bitraverse simplify pure) rettype
   params' <- mapM (traverse simplify) params
   let usages = map usageFromRet rettype'
-  body' <- bindFParams params $ simplifyBodyNoHoisting mempty usages body
+  body' <-
+    bindFParams params . localVtable (ST.noteEntrySizes entry_sizes) $
+      simplifyBodyNoHoisting mempty usages body
   pure $ FunDef entry attrs fname rettype' params' body'
   where
+    entry_sizes
+      | isJust entry = foldMap (mapMaybe subExpVar . arrayDims . paramType) params
+      | otherwise = []
     aliasable Array {} = True
     aliasable _ = False
     aliasable_params =
