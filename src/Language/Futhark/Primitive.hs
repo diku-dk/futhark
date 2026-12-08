@@ -275,30 +275,20 @@ instance Eq FloatValue where
   Float64Value x == Float64Value y = isNaN x && isNaN y || x == y
   _ == _ = False
 
--- The derived Ord instance does not handle NaNs correctly.
+-- | A lawful instance that handles NaNs explicitly. For IEEE comparison (used
+-- for constant folding), see 'doFCmpLt' and 'doFCmpLe'.
 instance Ord FloatValue where
-  Float16Value x <= Float16Value y = x <= y
-  Float32Value x <= Float32Value y = x <= y
-  Float64Value x <= Float64Value y = x <= y
-  Float16Value _ <= Float32Value _ = True
-  Float16Value _ <= Float64Value _ = True
-  Float32Value _ <= Float16Value _ = False
-  Float32Value _ <= Float64Value _ = True
-  Float64Value _ <= Float16Value _ = False
-  Float64Value _ <= Float32Value _ = False
+  compare (Float16Value x) (Float16Value y) = compareFloat x y
+  compare (Float32Value x) (Float32Value y) = compareFloat x y
+  compare (Float64Value x) (Float64Value y) = compareFloat x y
+  compare x y = compare (floatValueType x) (floatValueType y)
 
-  Float16Value x < Float16Value y = x < y
-  Float32Value x < Float32Value y = x < y
-  Float64Value x < Float64Value y = x < y
-  Float16Value _ < Float32Value _ = True
-  Float16Value _ < Float64Value _ = True
-  Float32Value _ < Float16Value _ = False
-  Float32Value _ < Float64Value _ = True
-  Float64Value _ < Float16Value _ = False
-  Float64Value _ < Float32Value _ = False
-
-  (>) = flip (<)
-  (>=) = flip (<=)
+compareFloat :: (RealFloat a) => a -> a -> Ordering
+compareFloat x y
+  | isNaN x, isNaN y = EQ
+  | isNaN x = GT
+  | isNaN y = LT
+  | otherwise = compare x y
 
 instance Pretty FloatValue where
   pretty (Float16Value v)
@@ -1123,11 +1113,17 @@ doCmpSle = (<=)
 
 -- | Floating-point less than.
 doFCmpLt :: FloatValue -> FloatValue -> Bool
-doFCmpLt = (<)
+doFCmpLt (Float16Value x) (Float16Value y) = x < y
+doFCmpLt (Float32Value x) (Float32Value y) = x < y
+doFCmpLt (Float64Value x) (Float64Value y) = x < y
+doFCmpLt x y = x < y
 
 -- | Floating-point less than or equal.
 doFCmpLe :: FloatValue -> FloatValue -> Bool
-doFCmpLe = (<=)
+doFCmpLe (Float16Value x) (Float16Value y) = x <= y
+doFCmpLe (Float32Value x) (Float32Value y) = x <= y
+doFCmpLe (Float64Value x) (Float64Value y) = x <= y
+doFCmpLe x y = x <= y
 
 -- | Translate an t'IntValue' to 'Word64'.  This is guaranteed to fit.
 intToWord64 :: IntValue -> Word64
