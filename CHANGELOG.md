@@ -121,6 +121,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   sign of negative versus positive zero. Mostly serves to ensure that we
   constant-fold the same way that C executes.
 
+* Array literals of `f16` values were miscompiled in some cases.
+
 ## [0.29.1]
 
 ### Added

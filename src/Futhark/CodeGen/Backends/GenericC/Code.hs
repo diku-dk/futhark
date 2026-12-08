@@ -386,7 +386,7 @@ compileCode (DeclareScalar name vol t) = do
   decl [C.cdecl|$tyquals:(volQuals vol) $ty:ct $id:name;|]
 compileCode (DeclareArray name t vs) = do
   name_realtype <- newVName $ baseName name <> "_realtype"
-  let ct = primTypeToCType t
+  let ct = primStorageType t
   case vs of
     ArrayValues vs' -> do
       -- To handle very large literal arrays (which are inefficient
@@ -399,7 +399,7 @@ compileCode (DeclareArray name t vs) = do
               <> "["
               <> prettyText (length vs')
               <> "] = { "
-              <> T.intercalate "," (map (expText . flip C.toExp mempty) vs')
+              <> T.intercalate "," (map (expText . flip C.toExp mempty . storageValue) vs')
               <> "};"
       earlyDecl [C.cedecl|$esc:(T.unpack array_decl)|]
     ArrayZeros n ->
@@ -411,6 +411,11 @@ compileCode (DeclareArray name t vs) = do
                                  (unsigned char*)$id:name_realtype,
                                  0,
                                  $string:(prettyString name)};|]
+  where
+    -- A static initialiser cannot call 'toStorage', so convert here.
+    storageValue v@(FloatValue Float16Value {}) =
+      fromMaybe v $ doConvOp (FPToBits Float16) v
+    storageValue v = v
 -- For assignments of the form 'x = x OP e', we generate C assignment
 -- operators to make the resulting code slightly nicer.  This has no
 -- effect on performance.
