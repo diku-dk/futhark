@@ -771,8 +771,8 @@ SCALAR_FUN_ATTR int64_t btoi_bool_i64(bool x) { return x; }
 #define zext_i64_i32(x) ((int32_t) (uint64_t) (x))
 #define zext_i64_i64(x) ((int64_t) (uint64_t) (x))
 
-SCALAR_FUN_ATTR int8_t   abs8(int8_t x)  { return (int8_t)abs(x); }
-SCALAR_FUN_ATTR int16_t abs16(int16_t x) { return (int16_t)abs(x); }
+SCALAR_FUN_ATTR int8_t   abs8(int8_t x)  { return x < 0 ? (int8_t)sub8(0, x) : x; }
+SCALAR_FUN_ATTR int16_t abs16(int16_t x) { return x < 0 ? (int16_t)sub16(0, x) : x; }
 #if defined(__OPENCL_VERSION__)
 SCALAR_FUN_ATTR int32_t abs32(int32_t x) { return abs(x); }
 SCALAR_FUN_ATTR int64_t abs64(int64_t x) { return abs(x); }

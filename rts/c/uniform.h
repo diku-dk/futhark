@@ -711,19 +711,19 @@ static inline uniform int64_t btoi_bool_i64(uniform bool x) {
 
 
 static uniform int8_t abs8(uniform int8_t x) {
-  return (uniform int8_t)abs(x);
+  return x < 0 ? (uniform int8_t)sub8(0, x) : x;
 }
 
 static uniform int16_t abs16(uniform int16_t x) {
-  return (uniform int16_t)abs(x);
+  return x < 0 ? (uniform int16_t)sub16(0, x) : x;
 }
 
 static uniform int32_t abs32(uniform int32_t x) {
-  return abs(x);
+  return x < 0 ? (uniform int32_t)sub32(0, x) : x;
 }
 
 static uniform int64_t abs64(uniform int64_t x) {
-  return abs(x);
+  return x < 0 ? (uniform int64_t)sub64(0, x) : x;
 }
 
 static uniform int32_t futrts_popc8(uniform uint8_t x) {
