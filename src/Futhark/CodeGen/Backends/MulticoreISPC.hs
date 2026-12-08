@@ -710,6 +710,9 @@ compileCode (Assert e msg (loc, locs)) = do
 compileCode OnFailure {} =
   -- ISPC does not allow the goto.
   error "compileCode: OnFailure in ISPC kernel."
+compileCode (SetScalar dest e) = do
+  e' <- compileExp e
+  GC.stm [C.cstm|$id:dest = $exp:e';|]
 compileCode code =
   GC.compileCode code
 
