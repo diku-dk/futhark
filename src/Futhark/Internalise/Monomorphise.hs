@@ -100,6 +100,7 @@ canCalculate scope mapping = do
 
 -- Replace some expressions by a parameter.
 expReplace :: ExpReplacements -> Exp -> Exp
+expReplace [] e = e
 expReplace mapping e
   | Just vn <- lookup (ReplacedExp e) mapping =
       Var (qualName vn) (Info $ typeOf e) (srclocOf e)
