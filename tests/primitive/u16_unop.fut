@@ -12,8 +12,8 @@
 
 -- ==
 -- entry: sgnu16
--- input { [0u16, 1u16, 65535u16, 8u16, 65528u16] }
--- output { [0u16, 1u16, 1u16, 1u16, 1u16] }
+-- input { [0u16, 1u16, 65535u16, 8u16, 65528u16, 32768u16] }
+-- output { [0u16, 1u16, 1u16, 1u16, 1u16, 1u16] }
 
 entry negateu16 = map (\x : u16 -> -x)
 entry absu16 = map (u16.abs)

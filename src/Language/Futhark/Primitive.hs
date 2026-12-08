@@ -1399,7 +1399,7 @@ primFuns =
       f32 "floor32" floorFloat,
       f64 "floor64" floorDouble,
       --
-      f16_2 "nextafter16" (\x y -> convFloat $ nextafterf (convFloat x) (convFloat y)),
+      f16_2 "nextafter16" nextafter16,
       f32_2 "nextafter32" nextafterf,
       f64_2 "nextafter64" nextafter,
       --
@@ -1408,7 +1408,7 @@ primFuns =
           FloatType Float16,
           \case
             [FloatValue (Float16Value x), IntValue (Int32Value y)] ->
-              Just $ FloatValue $ Float16Value $ x * (2 ** fromIntegral y)
+              Just $ FloatValue $ Float16Value $ convFloat $ ldexpf (convFloat x) $ fromIntegral y
             _ -> Nothing
         )
       ),
@@ -1617,9 +1617,11 @@ primFuns =
       f16_3 "mad16" (\a b c -> a * b + c),
       f32_3 "mad32" (\a b c -> a * b + c),
       f64_3 "mad64" (\a b c -> a * b + c),
-      f16_3 "fma16" fma16,
+      -- Rounding the f64 fma to f16 is OK, as whenever the exact result doesn't
+      -- fit in f64, it is too close to c to be near an f16 rounding boundary.
+      f16_3 "fma16" (\a b c -> convFloat $ fma64 (convFloat a) (convFloat b) (convFloat c)),
       f32_3 "fma32" (\(F# a) (F# b) (F# c) -> F# (fmaddFloat# a b c)),
-      f64_3 "fma64" (\(D# a) (D# b) (D# c) -> D# (fmaddDouble# a b c))
+      f64_3 "fma64" fma64
     ]
       <> [ ( condFun t,
              ( [Bool, t, t],
@@ -1633,10 +1635,14 @@ primFuns =
          | t <- allPrimTypes
          ]
   where
-    fma16 a b c
-      | isNaN a || isInfinite a || isNaN b || isInfinite b = a * b + c
-      | isNaN c || isInfinite c = c
-      | otherwise = fromRational (toRational a * toRational b + toRational c)
+    fma64 (D# a) (D# b) (D# c) = D# (fmaddDouble# a b c)
+    nextafter16 :: Half -> Half -> Half
+    nextafter16 x y
+      | isNaN x || isNaN y = x + y
+      | x == y = y
+      | x == 0 = wordToHalf $ if y < 0 then 0x8001 else 1
+      | (y > x) == (x > 0) = wordToHalf $ halfToWord x + 1
+      | otherwise = wordToHalf $ halfToWord x - 1
     i8 s f = (s, ([IntType Int8], IntType Int32, i8PrimFun f))
     i16 s f = (s, ([IntType Int16], IntType Int32, i16PrimFun f))
     i32 s f = (s, ([IntType Int32], IntType Int32, i32PrimFun f))
