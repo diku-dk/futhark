@@ -67,8 +67,7 @@ pFloatValue =
   where
     pNum = try $ do
       x <- L.signed (pure ()) L.float
-      t <- pFloatType
-      pure $ floatValue t (x :: Double)
+      doFPConv (Float64Value x) <$> pFloatType
 
 -- | Parse a boolean value.
 pBoolValue :: Parsec Void T.Text Bool
