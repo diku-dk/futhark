@@ -1152,7 +1152,7 @@ checkExp (Coerce e te NoInfo loc) = do
   pure $ Coerce e' te' (Info (toStruct st)) loc
 
 doDefault ::
-  [VName] ->
+  S.Set VName ->
   VName ->
   Either [PrimType] (TypeBase () NoMode) ->
   TermM (TypeBase () NoMode)
@@ -1160,33 +1160,48 @@ doDefault tyvars_at_toplevel v (Left pts)
   | [pt] <- pts =
       pure $ Scalar $ Prim pt
   | Signed Int32 `elem` pts = do
-      when (v `elem` tyvars_at_toplevel) $
+      usage <- overloadUsage
+      when (v `S.member` tyvars_at_toplevel) $
         warn usage "Defaulting ambiguous type to i32."
       pure $ Scalar $ Prim $ Signed Int32
   | FloatType Float64 `elem` pts = do
-      when (v `elem` tyvars_at_toplevel) $
+      usage <- overloadUsage
+      when (v `S.member` tyvars_at_toplevel) $
         warn usage "Defaulting ambiguous type to f64."
       pure $ Scalar $ Prim $ FloatType Float64
-  | otherwise =
+  | otherwise = do
+      usage <- overloadUsage
       typeError usage mempty . withIndexLink "ambiguous-type" $
         "Type is ambiguous (could be one of"
           <+> commasep (map pretty pts)
           <> ")."
             </> "Add a type annotation to disambiguate the type."
   where
-    usage = mkUsage NoLoc "overload"
+    overloadUsage = do
+      loc <- gets $ maybe NoLoc (locOf . snd) . M.lookup v . termTyVars
+      pure $ mkUsage loc "overload"
 doDefault _ _ (Right t) = pure t
 
 -- | Apply defaults on otherwise ambiguous types. This may result in
 -- some type variables becoming known, so we have to perform
 -- substitutions on the RHS of the substitutions afterwards.
 doDefaults ::
-  [VName] ->
+  S.Set VName ->
   M.Map TyVar (Either [PrimType] (TypeBase () NoMode)) ->
   TermM (M.Map TyVar (TypeBase () NoMode))
 doDefaults tyvars_at_toplevel substs = do
   substs' <- M.traverseWithKey (doDefault tyvars_at_toplevel) substs
   pure $ M.map (substTyVars (`M.lookup` substs')) substs'
+
+-- | The type variables of a type, looking through those that the solution
+-- maps to types.
+visibleTyVars :: Solution -> TypeBase () NoMode -> S.Set VName
+visibleTyVars solution = foldMap expand . typeVars
+  where
+    expand v =
+      case M.lookup v solution of
+        Just (Right t) -> foldMap expand $ typeVars t
+        _ -> S.singleton v
 
 generalise ::
   TypeBase () NoMode ->
@@ -1196,16 +1211,11 @@ generalise ::
 generalise fun_t unconstrained solution =
   -- Candidates for let-generalisation are those type variables that
   -- are used in fun_t.
-  let visible = foldMap expandTyVars $ typeVars fun_t
+  let visible = visibleTyVars solution fun_t
       onTyVar (v, l)
         | v `S.member` visible = Left $ TypeParamType l v mempty
         | otherwise = Right v
    in partitionEithers $ map onTyVar unconstrained
-  where
-    expandTyVars v =
-      case M.lookup v solution of
-        Just (Right t) -> foldMap expandTyVars $ typeVars t
-        _ -> S.singleton v
 
 generaliseAndDefaults ::
   [UnconTyVar] ->
@@ -1218,7 +1228,7 @@ generaliseAndDefaults unconstrained solution t = do
       -- See #1552 for why we resolve unconstrained and un-generalised type
       -- variables to ().
       units = M.fromList (map (,Right (Scalar (Record mempty))) unconstrained')
-  solution' <- doDefaults (S.toList $ typeVars t) (units <> solution)
+  solution' <- doDefaults (visibleTyVars solution t) (units <> solution)
   pure
     ( generalised,
       solution'
