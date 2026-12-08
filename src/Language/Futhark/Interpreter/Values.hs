@@ -14,6 +14,7 @@ module Language.Futhark.Interpreter.Values
     arrayValueShape,
     prettyValue,
     valueText,
+    valueAsText,
     valueAccum,
     valueAccumLM,
     fromTuple,
@@ -33,6 +34,8 @@ where
 
 import Control.Monad.Identity
 import Data.Array
+import Data.Char (chr)
+import Data.Foldable (toList)
 import Data.ByteString qualified as BS
 import Data.List (genericLength)
 import Data.Map qualified as M
@@ -204,6 +207,12 @@ prettyValue = prettyValueWith pprPrim
 -- | The value in the textual format.
 valueText :: Value m -> T.Text
 valueText = docText . prettyValueWith pretty
+
+valueAsChar :: Value m -> Char
+valueAsChar (ValuePrim (UnsignedValue (Int8Value x))) = chr (fromIntegral x)
+
+valueAsText :: Value m -> T.Text
+valueAsText (ValueArray _ a) = T.pack (toList (fmap valueAsChar a))
 
 -- | The shape of a value.
 valueShape :: Value m -> ValueShape

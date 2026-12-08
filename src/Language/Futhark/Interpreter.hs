@@ -28,6 +28,7 @@ module Language.Futhark.Interpreter
     prettyEmptyArray,
     prettyValue,
     valueText,
+    valueAsText,
 
     -- * IO
     IOOp,

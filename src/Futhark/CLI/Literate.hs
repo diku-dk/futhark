@@ -123,6 +123,7 @@ data Directive
   = DirectiveRes UncheckedExp
   | DirectiveBrief Directive
   | DirectiveCovert Directive
+  | DirectiveText UncheckedExp
   | DirectiveImg UncheckedExp ImgParams
   | DirectivePlot UncheckedExp (Maybe (Int, Int))
   | DirectiveGnuplot UncheckedExp T.Text
@@ -133,6 +134,8 @@ data Directive
 pprDirective :: Bool -> Directive -> PP.Doc a
 pprDirective _ (DirectiveRes e) =
   "> " <> PP.align (PP.pretty e)
+pprDirective _ (DirectiveText e) =
+  "> :text " <> PP.align (PP.pretty e)
 pprDirective _ (DirectiveBrief f) =
   pprDirective False f
 pprDirective _ (DirectiveCovert f) =
@@ -391,6 +394,10 @@ parseBlock =
           directiveName "brief"
             $> DirectiveBrief
             <*> parseDirective,
+          directiveName "text"
+            $> DirectiveText
+            <*> parseDirectiveExp
+            <* choice [void eol, eof],
           directiveName "img"
             $> DirectiveImg
             <*> parseDirectiveExp
@@ -815,6 +822,12 @@ processDirective env (DirectiveRes e) = do
     newFileContents env (Nothing, "eval.txt") $ \resultf -> do
       v <- snd <$> evalExpForced env e
       liftIO $ T.writeFile resultf $ PP.docText $ I.prettyValue v
+  pure $ T.unlines ["```", result, "```"]
+processDirective env (DirectiveText e) = do
+  result <-
+    newFileContents env (Nothing, "eval.txt") $ \resultf -> do
+      v <- snd <$> evalExpForced env e
+      liftIO $ T.writeFile resultf $ I.valueAsText v
   pure $ T.unlines ["```", result, "```"]
 --
 processDirective env (DirectiveImg e params) = do
