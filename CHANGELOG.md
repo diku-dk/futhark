@@ -115,6 +115,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Python backend did not round signed remainder correctly.
 
+* Various fixes to the ISPC backend.
+
 ## [0.29.1]
 
 ### Added

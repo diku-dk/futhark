@@ -796,17 +796,19 @@ compileGetStructVals struct a b = concat <$> zipWithM field a b
                      $id:name.size = 0;
                      $id:name.references = NULL;|]
 
--- | Does this code contain an 'OnFailure', not counting those in the tasks of
--- nested 'SegOp's?
-hasOnFailure :: MCCode -> Bool
-hasOnFailure OnFailure {} = True
-hasOnFailure (x :>>: y) = hasOnFailure x || hasOnFailure y
-hasOnFailure (If _ x y) = hasOnFailure x || hasOnFailure y
-hasOnFailure (For _ _ x) = hasOnFailure x
-hasOnFailure (While _ x) = hasOnFailure x
-hasOnFailure (Op (ForEach _ _ _ body)) = hasOnFailure body
-hasOnFailure (Op (ForEachActive _ body)) = hasOnFailure body
-hasOnFailure _ = False
+-- | Is this kernel code better compiled as C than as ISPC? This is the case
+-- when we have complicated failure handling or nested parallelism, as ISPC
+-- cannot effectively handle that.
+unsuitableForISPC :: MCCode -> Bool
+unsuitableForISPC OnFailure {} = True
+unsuitableForISPC (Op SegOp {}) = True
+unsuitableForISPC (x :>>: y) = unsuitableForISPC x || unsuitableForISPC y
+unsuitableForISPC (If _ x y) = unsuitableForISPC x || unsuitableForISPC y
+unsuitableForISPC (For _ _ x) = unsuitableForISPC x
+unsuitableForISPC (While _ x) = unsuitableForISPC x
+unsuitableForISPC (Op (ForEach _ _ _ body)) = unsuitableForISPC body
+unsuitableForISPC (Op (ForEachActive _ body)) = unsuitableForISPC body
+unsuitableForISPC _ = False
 
 -- | Can the given code produce an error? If so, we can't use foreach
 -- loops, since they don't allow for early-outs in error handling.
@@ -817,7 +819,6 @@ mayProduceError (For _ _ x) = mayProduceError x
 mayProduceError (While _ x) = mayProduceError x
 mayProduceError (Op (ForEachActive _ body)) = mayProduceError body
 mayProduceError (Op (ForEach _ _ _ body)) = mayProduceError body
-mayProduceError (Op SegOp {}) = True
 mayProduceError (OnFailure x y) = mayProduceError x || mayProduceError y
 mayProduceError Allocate {} = True
 mayProduceError Assert {} = True
@@ -826,99 +827,12 @@ mayProduceError Free {} = True
 mayProduceError Call {} = True
 mayProduceError _ = False
 
--- Generate a segop function for top_level and potentially nested SegOp code
 compileOp :: GC.OpCompiler Multicore ISPCState
-compileOp (SegOp name params seq_task par_task retvals (SchedulerInfo e sched)) = do
-  let (ParallelTask seq_code) = seq_task
-  free_ctypes <- mapM MC.paramToCType params
-  retval_ctypes <- mapM MC.paramToCType retvals
-  let free_args = map paramName params
-      retval_args = map paramName retvals
-      free = zip free_args free_ctypes
-      retval = zip retval_args retval_ctypes
-
-  e' <- compileExp e
-
-  let lexical = lexicalMemoryUsageMC OpaqueKernels $ Function Nothing [] params mempty seq_code
-
-  (fstruct, read_retvals) <-
-    MC.prepareTaskStruct sharedDef "task" free_args free_ctypes retval_args retval_ctypes
-
-  fpar_task <- MC.generateParLoopFn lexical (name <> "_task") seq_code fstruct free retval
-  MC.addTimingFields fpar_task
-
-  let ftask_name = fstruct <> "_task"
-
-  to_c <- GC.collect $ do
-    GC.decl [C.cdecl|struct scheduler_segop $id:ftask_name;|]
-    GC.stm [C.cstm|$id:ftask_name.args = args;|]
-    GC.stm [C.cstm|$id:ftask_name.top_level_fn = $id:fpar_task;|]
-    GC.stm [C.cstm|$id:ftask_name.name = $string:(nameToString fpar_task);|]
-    GC.stm [C.cstm|$id:ftask_name.iterations = iterations;|]
-    -- Create the timing fields for the task
-    GC.stm [C.cstm|$id:ftask_name.task_time = &ctx->program->$id:(MC.functionTiming fpar_task);|]
-    GC.stm [C.cstm|$id:ftask_name.task_iter = &ctx->program->$id:(MC.functionIterations fpar_task);|]
-
-    case sched of
-      Dynamic -> GC.stm [C.cstm|$id:ftask_name.sched = DYNAMIC;|]
-      Static -> GC.stm [C.cstm|$id:ftask_name.sched = STATIC;|]
-
-    -- Generate the nested segop function if available
-    case par_task of
-      Just (ParallelTask nested_code) -> do
-        let lexical_nested = lexicalMemoryUsageMC OpaqueKernels $ Function Nothing [] params mempty nested_code
-        fnpar_task <-
-          MC.generateParLoopFn
-            lexical_nested
-            (name <> "_nested_task")
-            nested_code
-            fstruct
-            free
-            retval
-        GC.stm [C.cstm|$id:ftask_name.nested_fn = $id:fnpar_task;|]
-      Nothing ->
-        GC.stm [C.cstm|$id:ftask_name.nested_fn=NULL;|]
-
-    GC.stm [C.cstm|return scheduler_prepare_task(&ctx->scheduler, &$id:ftask_name);|]
-
-  schedn <- MC.multicoreDef "schedule_shim" $ \s ->
-    pure
-      [C.cedecl|int $id:s(struct futhark_context* ctx, void* args, typename int64_t iterations) {
-        $items:to_c
-    }|]
-
-  ispcDecl
-    [C.cedecl|extern "C" $tyqual:unmasked $tyqual:uniform int $id:schedn
-                        (struct futhark_context $tyqual:uniform * $tyqual:uniform ctx,
-                        struct $id:fstruct $tyqual:uniform * $tyqual:uniform args,
-                        $tyqual:uniform int iterations);|]
-
-  failure <- GC.failureJump
-  aos_name <- newVName "aos"
-  GC.items
-    [C.citems|
-    $escstm:("#if defined(ISPC)")
-    $tyqual:uniform struct $id:fstruct $id:aos_name[programCount];
-    $id:aos_name[programIndex] = $id:(fstruct <> "_");
-    $escstm:("foreach_active (i)")
-    {
-      if (err == 0) {
-        err = $id:schedn(ctx, &$id:aos_name[i], extract($exp:e', i));
-      }
-    }
-    if (err != 0) {
-      $escstm:("unmasked { return err; }")
-    }
-    $escstm:("#else")
-    err = $id:schedn(ctx, &$id:(fstruct <> "_"), $exp:e');
-    if (err != 0) {
-      $stm:failure
-    }
-    $escstm:("#endif")|]
-  GC.stms read_retvals
+compileOp (SegOp name params seq_task par_task retvals sched) =
+  -- Kernels containing a SegOp are compiled as C, so this is in C code.
+  MC.compileSegOp OpaqueKernels name params seq_task par_task retvals sched
 compileOp (ISPCKernel body free)
-  | -- ISPC is too weak for our failure handling machinery.
-    hasOnFailure body =
+  | unsuitableForISPC body =
       local (\env -> env {GC.envOperations = MC.operations}) $
         MC.compileOp $
           ISPCKernel body free
@@ -1036,7 +950,14 @@ compileOp (ExtractLane dest (ValueExp v) _) =
 compileOp (ExtractLane dest tar lane) = do
   tar' <- compileExp tar
   lane' <- compileExp lane
-  GC.stm [C.cstm|$id:dest = extract($exp:tar', $exp:lane');|]
+  GC.stm $ case primExpType tar of
+    -- ISPC does not support extract on f16.
+    FloatType Float16 ->
+      [C.cstm|$id:dest = ($ty:f16)extract((float)$exp:tar', $exp:lane');|]
+    _ ->
+      [C.cstm|$id:dest = extract($exp:tar', $exp:lane');|]
+  where
+    f16 = GC.primTypeToCType $ FloatType Float16
 compileOp (Atomic space aop) =
   MC.atomicOps space aop $ \ty arr -> do
     cached <- isJust <$> GC.cacheMem arr
@@ -1155,28 +1076,31 @@ depsFixedPoint deps =
     deps' = M.map grow deps
 
 -- | Find roots of variance. These are memory blocks declared in
--- the current scope, loop indices of foreach loops, and the results of
--- nested SegOps. A SegOp in a kernel is run once per program instance,
--- each of which receives its result through a pointer to its own lane
--- of the variable (see 'MC.compileSetRetvalStructValues').
-findVarying :: MCCode -> [VName]
-findVarying (x :>>: y) = findVarying x ++ findVarying y
-findVarying (If _ x y) = findVarying x ++ findVarying y
-findVarying (For _ _ x) = findVarying x
-findVarying (While _ x) = findVarying x
-findVarying (Op (ForEachActive _ body)) = findVarying body
-findVarying (OnFailure body handler) = findVarying body ++ findVarying handler
-findVarying (Op (ForEach idx _ _ body)) = idx : findVarying body
-findVarying (DeclareMem mem _) = [mem]
-findVarying (Op (SegOp _ _ _ _ retvals _)) = map paramName retvals
-findVarying _ = []
+-- the current scope and loop indices of foreach loops. Scalars that
+-- are declared but have no dependencies recorded (because they are never
+-- assigned, or assigned in a way 'findDeps' does not track) are declared
+-- varying, so they are roots too. So is anything a lane is extracted
+-- from, even if it is assigned only uniform values: an accumulator updated
+-- in a foreach loop holds a different value in each program instance.
+findVarying :: Dependencies -> MCCode -> [VName]
+findVarying deps (x :>>: y) = findVarying deps x ++ findVarying deps y
+findVarying deps (If _ x y) = findVarying deps x ++ findVarying deps y
+findVarying deps (For _ _ x) = findVarying deps x
+findVarying deps (While _ x) = findVarying deps x
+findVarying deps (Op (ForEachActive _ body)) = findVarying deps body
+findVarying deps (OnFailure body handler) = findVarying deps body ++ findVarying deps handler
+findVarying deps (Op (ForEach idx _ _ body)) = idx : findVarying deps body
+findVarying _ (DeclareMem mem _) = [mem]
+findVarying _ (Op (ExtractLane _ tar _)) = namesToList $ freeIn tar
+findVarying deps (DeclareScalar name _ _) = [name | name `M.notMember` deps]
+findVarying _ _ = []
 
 -- | Analyze variability in a body of code and run an action with
 -- info about that variability in the compiler state.
 analyzeVariability :: MCCode -> ISPCCompilerM a -> ISPCCompilerM a
 analyzeVariability code m = do
-  let roots = findVarying code
   let deps = depsFixedPoint $ execVariabilityM $ findDeps code
+      roots = findVarying deps code
   let safelist = M.filterWithKey (\v b -> v `notElem` roots && all (`notNameIn` b) roots) deps
   let safe = namesFromList $ M.keys safelist
   pre_state <- GC.getUserState
