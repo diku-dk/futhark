@@ -32,6 +32,7 @@ module Language.Futhark.TypeChecker.Terms.Monad
     -- * Primitive checking
     unifies,
     checkTypeExpNonrigid,
+    checkTypeExpQuantified,
     lookupVar,
     lookupMod,
     typeSchemes,
@@ -83,7 +84,7 @@ unusedSize p =
 
 data Checking
   = CheckingApply (Maybe (QualName VName)) Exp StructType StructType
-  | CheckingReturn ResType StructType
+  | CheckingReturn ResRetType StructType
   | CheckingAscription StructType StructType
   | CheckingLetGeneralise Name
   | CheckingParams (Maybe Name)
@@ -710,18 +711,30 @@ checkExpForSize e = do
   unify (mkUsage (locOf e') "Size expression") t (Scalar (Prim (Signed Int64)))
   updateTypes e'
 
+-- | Check a type expression whose anonymous sizes and existentially
+-- quantified sizes are all flexible size variables, which are returned.
 checkTypeExpNonrigid :: TypeExp Exp VName -> TermTypeM (TypeExp Exp VName, ResType, [VName])
 checkTypeExpNonrigid te = do
-  (te', svars, rettype, _l) <- checkTypeExp checkExpForSize te
-
-  -- No guarantee that the locally bound sizes in rettype are globally
-  -- unique, but we want to turn them into size variables, so let's
-  -- give them some unique names.
-  RetType dims st <- renameRetType rettype
-
-  forM_ (svars ++ dims) $ \v ->
+  (te', RetType dims st, svars) <- checkTypeExpQuantified te
+  forM_ dims $ \v ->
     constrain v $ Size Nothing $ mkUsage (srclocOf te) "anonymous size in type expression"
   pure (te', st, svars ++ dims)
+
+-- | Check a type expression whose anonymous sizes are flexible size variables,
+-- which are returned. The sizes it explicitly quantifies existentially are
+-- given unique names, but left unconstrained.
+checkTypeExpQuantified :: TypeExp Exp VName -> TermTypeM (TypeExp Exp VName, ResRetType, [VName])
+checkTypeExpQuantified te = do
+  (te', svars, anon, rettype, _l) <- checkTypeExp checkExpForSize te
+
+  -- No guarantee that the locally bound sizes in rettype are globally unique,
+  -- but we want to turn them into size variables, so let's give them some
+  -- unique names.
+  rettype' <- renameRetType rettype
+
+  forM_ (svars ++ anon) $ \v ->
+    constrain v $ Size Nothing $ mkUsage (srclocOf te) "anonymous size in type expression"
+  pure (te', rettype', svars ++ anon)
 
 --- Sizes
 

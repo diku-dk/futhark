@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * When refining an abstract type of a module type, the refinement must not be
   more lifted than the abstract type.
 
+* When a return explicitly ascripted return type on a function makes a size
+  existential, that is now respected even when a non-existential size can be
+  inferred from the function body.
+
 ### Fixed
 
 * Incorrect hoisting of unsafe expressions out of SOACs. (#2612)

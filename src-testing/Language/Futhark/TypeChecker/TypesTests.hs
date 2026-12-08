@@ -32,7 +32,7 @@ evalTest te expected =
       (Right actual_t, Left _) ->
         assertFailure $ "Expected error, got: " <> show actual_t
   where
-    extract (_, svars, t, _) = (svars, t)
+    extract (_, svars, anon, RetType dims t, _) = (svars, RetType (anon ++ dims) t)
     run = snd . runTypeM env mempty (mkInitialImport "") (newNameSource 10000)
     -- We hack up an environment with some predefined type
     -- abbreviations for testing.  This is all pretty sensitive to the

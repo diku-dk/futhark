@@ -84,16 +84,29 @@ renameRetType (RetType dims st)
   | otherwise =
       pure $ RetType dims st
 
+-- | Apart from checking, also creates names for anonymous sizes and for the
+-- existential sizes of type abbreviations. Returns two lists of sizes, and
+-- existentials in the ResRetType:
+--
+-- 1. Sizes occurring in parameter types of function types, whether anonymous or
+--    explicitly quantified. This is the the "existentials bubble out to the
+--    enclosing arrow" logic.
+--
+-- 2. Anonymous sizes elsewhere, except in return types of function types,
+--    which are quantified by the function type itself.
+--
+-- 3. Sizes quantified explicitly outside of function types, directly or by a
+--    type abbreviation, which are the existential sizes of the ResRetType.
 evalTypeExp ::
   (MonadTypeChecker m, Pretty df) =>
   (df -> m Exp) ->
   TypeExp df VName ->
-  m (TypeExp Exp VName, [VName], ResRetType, Liftedness)
+  m (TypeExp Exp VName, [VName], [VName], ResRetType, Liftedness)
 evalTypeExp _ (TEVar name loc) = do
   (ps, t, l) <- lookupType name
   t' <- renameRetType $ toResRet Nonfresh t
   case ps of
-    [] -> pure (TEVar name loc, [], t', l)
+    [] -> pure (TEVar name loc, [], [], t', l)
     _ ->
       typeError loc mempty $
         "Type constructor"
@@ -101,14 +114,15 @@ evalTypeExp _ (TEVar name loc) = do
           <+> "used without any arguments."
 --
 evalTypeExp df (TEParens te loc) = do
-  (te', svars, ts, ls) <- evalTypeExp df te
-  pure (TEParens te' loc, svars, ts, ls)
+  (te', svars, anon, ts, ls) <- evalTypeExp df te
+  pure (TEParens te' loc, svars, anon, ts, ls)
 --
 evalTypeExp df (TETuple ts loc) = do
-  (ts', svars, ts_s, ls) <- L.unzip4 <$> mapM (evalTypeExp df) ts
+  (ts', svars, anon, ts_s, ls) <- L.unzip5 <$> mapM (evalTypeExp df) ts
   pure
     ( TETuple ts' loc,
       mconcat svars,
+      mconcat anon,
       RetType (foldMap retDims ts_s) $ Scalar $ tupleRecord $ map retType ts_s,
       L.foldl' max Unlifted ls
     )
@@ -121,13 +135,15 @@ evalTypeExp df t@(TERecord fs loc) = do
       "Duplicate record fields in" <+> pretty t <> "."
 
   checked <- traverse (evalTypeExp df) $ M.fromList fs
-  let fs' = fmap (\(x, _, _, _) -> x) checked
-      fs_svars = foldMap (\(_, y, _, _) -> y) checked
-      ts_s = fmap (\(_, _, z, _) -> z) checked
-      ls = fmap (\(_, _, _, v) -> v) checked
+  let fs' = fmap (\(x, _, _, _, _) -> x) checked
+      fs_svars = foldMap (\(_, y, _, _, _) -> y) checked
+      fs_anon = foldMap (\(_, _, a, _, _) -> a) checked
+      ts_s = fmap (\(_, _, _, z, _) -> z) checked
+      ls = fmap (\(_, _, _, _, v) -> v) checked
   pure
     ( TERecord (M.toList fs') loc,
       fs_svars,
+      fs_anon,
       RetType (foldMap retDims ts_s) . Scalar . Record $
         M.mapKeys unLoc $
           M.map retType ts_s,
@@ -135,14 +151,15 @@ evalTypeExp df t@(TERecord fs loc) = do
     )
 --
 evalTypeExp df (TEArray d t loc) = do
-  (d_svars, d', d'') <- checkSizeExp d
-  (t', svars, RetType dims st, l) <- evalTypeExp df t
+  (d_anon, d', d'') <- checkSizeExp d
+  (t', svars, anon, RetType dims st, l) <- evalTypeExp df t
   case (l, arrayOfWithAliases Nonfresh (Shape [d'']) st) of
     (Unlifted, st') ->
       pure
         ( TEArray d' t' loc,
           svars,
-          RetType (d_svars ++ dims) st',
+          d_anon ++ anon,
+          RetType dims st',
           Unlifted
         )
     (SizeLifted, _) ->
@@ -164,11 +181,11 @@ evalTypeExp df (TEArray d t loc) = do
       pure ([], SizeExp e' dloc, e')
 --
 evalTypeExp df (TEStar t loc) = do
-  (t', svars, RetType dims st, l) <- evalTypeExp df t
+  (t', svars, anon, RetType dims st, l) <- evalTypeExp df t
   unless (mayContainArray st) $
     warn loc $
       "The star in" <+> dquotes (pretty st) <+> "has no effect."
-  pure (TEStar t' loc, svars, RetType dims $ st `setMode` Fresh, l)
+  pure (TEStar t' loc, svars, anon, RetType dims $ st `setMode` Fresh, l)
   where
     mayContainArray (Scalar Prim {}) = False
     mayContainArray Array {} = True
@@ -178,31 +195,33 @@ evalTypeExp df (TEStar t loc) = do
     mayContainArray (Scalar (Sum cs)) = (any . any) mayContainArray cs
 --
 evalTypeExp df (TEArrow (Just v) t1 t2 loc) = do
-  (t1', svars1, RetType dims1 st1, _) <- evalTypeExp df t1
+  (t1', svars1, anon1, RetType dims1 st1, _) <- evalTypeExp df t1
   bindVal v (BoundV [] $ toStruct st1) $ do
-    (t2', svars2, RetType dims2 st2, _) <- evalTypeExp df t2
+    (t2', svars2, anon2, RetType dims2 st2, _) <- evalTypeExp df t2
     pure
       ( TEArrow (Just v) t1' t2' loc,
-        svars1 ++ dims1 ++ svars2,
-        RetType [] $ Scalar $ Arrow Nonfresh (Named v) (diet $ resToParam st1) (toStruct st1) (RetType dims2 st2),
+        svars1 ++ anon1 ++ dims1 ++ svars2,
+        [],
+        RetType [] $ Scalar $ Arrow Nonfresh (Named v) (diet $ resToParam st1) (toStruct st1) (RetType (dims2 ++ anon2) st2),
         Lifted
       )
 --
 evalTypeExp df (TEArrow Nothing t1 t2 loc) = do
-  (t1', svars1, RetType dims1 st1, _) <- evalTypeExp df t1
-  (t2', svars2, RetType dims2 st2, _) <- evalTypeExp df t2
+  (t1', svars1, anon1, RetType dims1 st1, _) <- evalTypeExp df t1
+  (t2', svars2, anon2, RetType dims2 st2, _) <- evalTypeExp df t2
   pure
     ( TEArrow Nothing t1' t2' loc,
-      svars1 ++ dims1 ++ svars2,
+      svars1 ++ anon1 ++ dims1 ++ svars2,
+      [],
       RetType [] . Scalar $
         Arrow Nonfresh Unnamed (diet $ resToParam st1) (toStruct st1) $
-          RetType dims2 st2,
+          RetType (dims2 ++ anon2) st2,
       Lifted
     )
 --
 evalTypeExp df (TEDim dims t loc) = do
   bindDims dims $ do
-    (t', svars, RetType t_dims st, l) <- evalTypeExp df t
+    (t', svars, anon, RetType t_dims st, l) <- evalTypeExp df t
     let (witnessed, _) = determineSizeWitnesses $ toStruct st
     case L.find (`S.notMember` witnessed) dims of
       Just d ->
@@ -214,6 +233,7 @@ evalTypeExp df (TEDim dims t loc) = do
         pure
           ( TEDim dims t' loc,
             svars,
+            anon,
             RetType (dims ++ t_dims) st,
             max l SizeLifted
           )
@@ -232,13 +252,15 @@ evalTypeExp df t@(TESum cs loc) = do
     typeError loc mempty "Sum types must have less than 256 constructors."
 
   checked <- (traverse . traverse) (evalTypeExp df) $ M.fromList cs
-  let cs' = (fmap . fmap) (\(x, _, _, _) -> x) checked
-      cs_svars = (foldMap . foldMap) (\(_, y, _, _) -> y) checked
-      ts_s = (fmap . fmap) (\(_, _, z, _) -> z) checked
-      ls = (concatMap . fmap) (\(_, _, _, v) -> v) checked
+  let cs' = (fmap . fmap) (\(x, _, _, _, _) -> x) checked
+      cs_svars = (foldMap . foldMap) (\(_, y, _, _, _) -> y) checked
+      cs_anon = (foldMap . foldMap) (\(_, _, a, _, _) -> a) checked
+      ts_s = (fmap . fmap) (\(_, _, _, z, _) -> z) checked
+      ls = (concatMap . fmap) (\(_, _, _, _, v) -> v) checked
   pure
     ( TESum (M.toList cs') loc,
       cs_svars,
+      cs_anon,
       RetType (foldMap (foldMap retDims) ts_s) $
         Scalar $
           Sum $
@@ -260,11 +282,12 @@ evalTypeExp df ote@TEApply {} = do
           <+> pretty (length targs)
           <> "."
     else do
-      (targs', dims, substs, targs_ls) <-
-        L.unzip4 <$> zipWithM checkArgApply ps targs
+      (targs', anon, dims, substs, targs_ls) <-
+        L.unzip5 <$> zipWithM checkArgApply ps targs
       pure
         ( foldl (\x y -> TEApply x y tloc) (TEVar tname tname_loc) targs',
           [],
+          mconcat anon,
           RetType (t_dims ++ mconcat dims) $
             applySubst (`M.lookup` mconcat substs) t,
           -- XXX: this is an overapproximation of the liftedness in case one of
@@ -298,13 +321,14 @@ evalTypeExp df ote@TEApply {} = do
         )
 
     checkArgApply (TypeParamDim pv _) (TypeArgExpSize d) = do
-      (d', svars, subst) <- checkSizeExp d
-      pure (d', svars, M.singleton pv subst, Unlifted)
+      (d', anon, subst) <- checkSizeExp d
+      pure (d', anon, [], M.singleton pv subst, Unlifted)
     checkArgApply (TypeParamType _ pv _) (TypeArgExpType te) = do
-      (te', svars, RetType dims st, te_l) <- evalTypeExp df te
+      (te', svars, anon, RetType dims st, te_l) <- evalTypeExp df te
       pure
         ( TypeArgExpType te',
-          svars ++ dims,
+          svars ++ anon,
+          dims,
           M.singleton pv $ Subst [] $ RetType [] $ toStruct st,
           te_l
         )
@@ -316,17 +340,14 @@ evalTypeExp df ote@TEApply {} = do
           <+> pretty p
           <> "."
 
--- | Check a type expression, producing:
---
--- * The checked expression.
--- * Size variables for any anonymous sizes in the expression.
--- * The elaborated type.
--- * The liftedness of the type.
+-- | Check a type expression, producing the checked expression, the sizes and
+-- elaborated type described for 'evalTypeExp', and the liftedness of the
+-- type.
 checkTypeExp ::
   (MonadTypeChecker m, Pretty df) =>
   (df -> m Exp) ->
   TypeExp df VName ->
-  m (TypeExp Exp VName, [VName], ResRetType, Liftedness)
+  m (TypeExp Exp VName, [VName], [VName], ResRetType, Liftedness)
 checkTypeExp = evalTypeExp
 
 -- | Construct a type argument corresponding to a type parameter.

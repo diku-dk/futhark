@@ -503,7 +503,7 @@ checkPat' (RecordPat fs loc) NoneInferred =
     <$> traverse (`checkPat'` NoneInferred) (M.fromList fs)
     <*> pure loc
 checkPat' (PatAscription p t loc) maybe_outer_t = do
-  (t', _, RetType _ st, _) <- checkTypeExp checkSizeExp' t
+  (t', _, _, RetType _ st, _) <- checkTypeExp checkSizeExp' t
 
   let st' = resToParam st
 
@@ -705,7 +705,7 @@ checkRetDecl ::
   TermM (Type, Maybe (TypeExp Exp VName))
 checkRetDecl body Nothing = (,Nothing) <$> expType body
 checkRetDecl body (Just te) = do
-  (te', _, RetType _ st, _) <- checkTypeExp checkSizeExp' te
+  (te', _, _, RetType _ st, _) <- checkTypeExp checkSizeExp' te
   body_t <- expType body
   st' <- toStruct <$> asType st
   ctEq (ReasonRetType (locOf body) st' body_t) st' body_t
@@ -1138,14 +1138,14 @@ checkExp (AppExp (Loop _ pat arg form body loc) _) = do
 --
 checkExp (Ascript e te loc) = do
   e' <- checkExp e
-  (te', _, RetType _ st, _) <- checkTypeExp checkSizeExp' te
+  (te', _, _, RetType _ st, _) <- checkTypeExp checkSizeExp' te
   e_t <- expType e'
   st' <- asType st
   ctEq (ReasonAscription (locOf e') (toStruct st') (toStruct e_t)) e_t st'
   pure $ Ascript e' te' loc
 checkExp (Coerce e te NoInfo loc) = do
   e' <- checkExp e
-  (te', _, RetType _ st, _) <- checkTypeExp checkSizeExp' te
+  (te', _, _, RetType _ st, _) <- checkTypeExp checkSizeExp' te
   e_t <- expType e'
   st' <- asType st
   ctEq (Reason (locOf e')) e_t st'
