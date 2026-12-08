@@ -270,13 +270,10 @@ data FloatValue
   deriving (Show)
 
 instance Eq FloatValue where
-  Float16Value x == Float16Value y = isNaN x && isNaN y || x == y
-  Float32Value x == Float32Value y = isNaN x && isNaN y || x == y
-  Float64Value x == Float64Value y = isNaN x && isNaN y || x == y
-  _ == _ = False
+  x == y = compare x y == EQ
 
--- | A lawful instance that handles NaNs explicitly. For IEEE comparison (used
--- for constant folding), see 'doFCmpLt' and 'doFCmpLe'.
+-- | A lawful instance that handles NaNs and the sign of zero explicitly. For
+-- IEEE comparison (used for constant folding), see 'doFCmpLt' and 'doFCmpLe'.
 instance Ord FloatValue where
   compare (Float16Value x) (Float16Value y) = compareFloat x y
   compare (Float32Value x) (Float32Value y) = compareFloat x y
@@ -288,6 +285,7 @@ compareFloat x y
   | isNaN x, isNaN y = EQ
   | isNaN x = GT
   | isNaN y = LT
+  | x == 0, y == 0 = compare (isNegativeZero y) (isNegativeZero x)
   | otherwise = compare x y
 
 instance Pretty FloatValue where
