@@ -968,6 +968,20 @@ dimUses = flip execState mempty . traverseDims f
       where
         fv = freeInExp e `freeWithout` bound
 
+-- | Whether any of these sizes occurs free in a parameter type of a
+-- function type, but not in the immediate type. Such a size cannot be
+-- bound by any part of the type.
+onlyInParams :: Names -> TypeBase Size o -> Bool
+onlyInParams vs t = any (`S.member` vs) (params `S.difference` produced)
+  where
+    (produced, params) = dimUses t
+
+existentialParamError :: (Located loc) => loc -> Doc () -> TermTypeM a
+existentialParamError loc problem =
+  typeError loc mempty . withIndexLink "existential-param-ret" $
+    problem
+      </> textwrap "This is usually because a higher-order function is used with functional arguments that return existential sizes or locally named sizes, which are then used as parameters of other function arguments."
+
 checkApply ::
   SrcLoc ->
   ApplyOp ->
@@ -1004,14 +1018,10 @@ checkApply loc (fname, _) (Scalar (Arrow _ pname _ tp1 tp2)) argexp = do
     let ext' = ext <> inst_ext
 
     -- Check whether this would produce an impossible return type.
-    let (tp2_produced_dims, tp2_paramdims) = dimUses tp2'
-        problematic = S.fromList ext' <> boundInsideType argtype'
-        problem = any (`S.member` problematic) (tp2_paramdims `S.difference` tp2_produced_dims)
-    when (not (S.null problematic) && problem) $ do
-      typeError loc mempty . withIndexLink "existential-param-ret" $
+    when (onlyInParams (S.fromList ext' <> boundInsideType argtype') tp2') $
+      existentialParamError loc $
         "Existential size would appear in function parameter of return type:"
           </> indent 2 (pretty (RetType ext' tp2'))
-          </> textwrap "This is usually because a higher-order function is used with functional arguments that return existential sizes or locally named sizes, which are then used as parameters of other function arguments."
 
     (argext, tp2'') <-
       case pname of
@@ -1546,6 +1556,16 @@ bindExistentialInsts x = do
         TermTypeM (TypeBase Size o)
       onStruct t = do
         (t', ext) <- onType t
+        -- An existential size occurring only in parameter types has nowhere to
+        -- be bound. 'checkApply' catches this unless the parameter was checked
+        -- before the size became existential (e.g. an earlier argument).
+        when (onlyInParams (S.fromList ext) t') $ do
+          let loc = maybe mempty locOf $ do
+                v <- find pending $ fvVars $ freeInType t
+                snd <$> M.lookup v constraints
+          existentialParamError loc $
+            "Existential size would appear in function parameter:"
+              </> indent 2 (pretty (toStruct t'))
         -- Existential sizes at the top level of a type have nowhere to
         -- be bound. Those that absorbed a rigid unknown size stand for
         -- a size that is actually computed at the recorded location,
