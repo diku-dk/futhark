@@ -36,6 +36,15 @@
 -- output {
 --   [1f16, f16.nan, 3f16, 4f16, 17f16]
 -- }
+--
+-- input  {
+--   [0f16, 0f16, 0f16, 0f16]
+--   [0i16, 1i16, 1i16, 0i16]
+--   [1f16, -2f16, 4f16, -5f16]
+-- }
+-- output {
+--   [-4f16, 2f16, 0f16, 0f16]
+-- }
 
 def main [m] [n] (hist: *[n]f16) (is: [m]i16) (image: [m]f16) : [n]f16 =
   reduce_by_index hist (+) 0f16 (map i64.i16 is) image

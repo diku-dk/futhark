@@ -27,6 +27,15 @@
 -- output {
 --   [true]
 -- }
+--
+-- input  {
+--   4i64
+--   [0, 1, 2, 3, 0, 1, 2, 3, 0, 1]
+--   [false, false, true, false, false, true, false, false, false, false]
+-- }
+-- output {
+--   [false, true, true, false]
+-- }
 
 entry main [m] (n: i64) (is: [m]i32) (image: [m]bool) : [n]bool =
   hist (||) false n (map i64.i32 is) image
