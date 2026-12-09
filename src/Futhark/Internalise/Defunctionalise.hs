@@ -13,6 +13,7 @@ import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as M
 import Data.Maybe
 import Data.Set qualified as S
+import Futhark.Error (compilerLimitationS)
 import Futhark.IR.Pretty ()
 import Futhark.MonadFreshNames
 import Futhark.Util (mapAccumLM, nubOrd)
@@ -42,7 +43,6 @@ data StaticVal
     -- holes.)
     DynamicFun (Exp, StaticVal) StaticVal
   | IntrinsicSV
-  | HoleSV StructType SrcLoc
   deriving (Show, Eq, Ord)
 
 data Binding = Binding
@@ -111,8 +111,6 @@ replaceStaticValSizes globals orig_substs sv =
         replaceStaticValSizes globals orig_substs sv2
     IntrinsicSV ->
       IntrinsicSV
-    HoleSV t loc ->
-      HoleSV t loc
   where
     tv substs =
       ASTMapper
@@ -178,7 +176,6 @@ restrictEnvTo fv = asks restrict
     restrict' (DynamicFun (e, sv1) sv2) =
       DynamicFun (e, restrict' sv1) $ restrict' sv2
     restrict' IntrinsicSV = IntrinsicSV
-    restrict' (HoleSV t loc) = HoleSV t loc
     restrict'' (Binding t sv) = Binding t $ restrict' sv
 
 -- | Maps a function specialisation - a function's 'LambdaSV' together with the
@@ -336,8 +333,6 @@ sizesToRename (DynamicFun (_, sv1) _sv2) =
   -- See #2234.
   sizesToRename sv1
 sizesToRename IntrinsicSV =
-  mempty
-sizesToRename HoleSV {} =
   mempty
 sizesToRename Dynamic {} =
   mempty
@@ -559,12 +554,11 @@ defuncExp e@(Var qn (Info t) loc) = do
     IntrinsicSV -> do
       (pats, body, tp) <- etaExpand (RetType [] $ toRes Nonfresh t) e
       defuncExp $ Lambda pats body Nothing (Info tp) mempty
-    HoleSV _ hole_loc ->
-      pure (Hole (Info t) hole_loc, sv)
     _ ->
       pure (Var qn (Info (structTypeFromSV sv)) loc, sv)
-defuncExp (Hole (Info t) loc) =
-  pure (Hole (Info t) loc, HoleSV t loc)
+defuncExp (Hole (Info t) loc)
+  | orderZero t = pure (Hole (Info t) loc, Dynamic $ toRes Nonfresh t)
+  | otherwise = defuncExp =<< expandHole t loc
 defuncExp (Ascript e0 tydecl loc)
   | orderZero (typeOf e0) = do
       (e0', sv) <- defuncExp e0
@@ -641,7 +635,6 @@ defuncExp (Project vn e0 tp@(Info tp') loc) = do
       Just sv -> pure (Project vn e0' (Info $ structTypeFromSV sv) loc, sv)
       Nothing -> error "Invalid record projection."
     Dynamic _ -> pure (Project vn e0' tp loc, Dynamic $ toRes Nonfresh tp')
-    HoleSV _ hloc -> pure (Project vn e0' tp loc, HoleSV tp' hloc)
     _ -> error $ "Projection of an expression with static value " ++ show sv0
 defuncExp (AppExp LetWith {} _) =
   error "defuncExp: unexpected LetWith"
@@ -1061,11 +1054,7 @@ defuncApply f args appres loc = do
     IntrinsicSV -> do
       args' <- fmap (first Info) <$> traverse (traverse defuncSoacExp) args
       let e' = AppExp (Apply f' args' loc) (Info appres)
-      intrinsicOrHole e'
-    HoleSV {} -> do
-      args' <- fmap (first Info) <$> traverse (traverse $ fmap fst . defuncExp) args
-      let e' = AppExp (Apply f' args' loc) (Info appres)
-      intrinsicOrHole e'
+      intrinsic e'
     _ -> do
       let fname = liftedName 0 f
           (argtypes, _) = unfoldFunType $ typeOf f
@@ -1074,7 +1063,7 @@ defuncApply f args appres loc = do
           NE.zip args . NE.tails . map snd $
             argtypes
   where
-    intrinsicOrHole e' = do
+    intrinsic e' = do
       -- If the intrinsic is fully applied, then we are done.
       -- Otherwise we need to eta-expand it and recursively
       -- defunctionalise. XXX: might it be better to simply eta-expand
@@ -1085,6 +1074,27 @@ defuncApply f args appres loc = do
         else do
           (pats, body, tp) <- etaExpand (RetType [] $ toRes Nonfresh $ typeOf e') e'
           defuncExp $ Lambda pats body Nothing (Info tp) mempty
+
+-- | Replace a hole of higher-order type with an expression in which only holes
+-- of first-order type remain.
+expandHole :: StructType -> SrcLoc -> DefM Exp
+expandHole t@(Scalar Arrow {}) loc = do
+  -- A function becomes a lambda whose body is a hole, with any existential
+  -- sizes of its result replaced by zero.
+  (pats, _, ret) <- etaExpand (RetType [] $ toRes Nonfresh t) $ Hole (Info t) loc
+  let zero = ExpSubst $ sizeFromInteger 0 mempty
+      body_t = applySubst (`lookup` map (,zero) (retDims ret)) $ toStruct $ retType ret
+  pure $ Lambda pats (Hole (Info body_t) loc) Nothing (Info ret) loc
+expandHole (Scalar (Record fs)) loc =
+  pure $ RecordLit (map field $ M.toList fs) loc
+  where
+    field (k, t) = RecordFieldExplicit (L noLoc k) (Hole (Info t) loc) loc
+expandHole t loc =
+  compilerLimitationS $
+    "Hole at "
+      <> locStr loc
+      <> " has a type with a function inside a sum type:\n"
+      <> prettyString t
 
 -- | Check if a 'StaticVal' and a given application depth corresponds
 -- to a fully applied dynamic function.
@@ -1156,8 +1166,6 @@ resTypeFromSV (DynamicFun (_, sv) _) =
 resTypeFromSV (SumSV name svs fields) =
   let svs' = map resTypeFromSV svs
    in Scalar $ Sum $ M.insert name svs' $ M.fromList fields
-resTypeFromSV (HoleSV t _) =
-  toRes Nonfresh t
 resTypeFromSV IntrinsicSV =
   error "Tried to get the type from the static value of an intrinsic."
 
@@ -1227,7 +1235,6 @@ matchPatSV env (PatConstr c1 _ ps _) (Dynamic (Scalar (Sum fs)))
   | otherwise =
       error $ "matchPatSV: missing constructor in type: " ++ prettyString c1
 matchPatSV env pat (Dynamic t) = matchPatSV env pat $ svFromType t
-matchPatSV env pat (HoleSV t _) = matchPatSV env pat $ svFromType $ toRes Nonfresh t
 matchPatSV _ pat sv =
   error $
     "Tried to match pattern\n"
@@ -1280,7 +1287,6 @@ updatePat pat@(PatConstr c1 (Info t) ps loc) sv@(SumSV _ svs _)
 updatePat (PatConstr c1 _ ps loc) (Dynamic t) =
   PatConstr c1 (Info $ toParam Observe t) ps loc
 updatePat pat (Dynamic t) = updatePat pat (svFromType t)
-updatePat pat (HoleSV t _) = updatePat pat (svFromType $ toRes Nonfresh t)
 updatePat pat sv =
   error $
     "Tried to update pattern\n"

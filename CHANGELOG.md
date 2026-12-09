@@ -128,6 +128,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Derivatives of the various `copysign` functions were wrong.
 
+* Holes of higher-order type could crash the compiler.
+
 ## [0.29.1]
 
 ### Added
