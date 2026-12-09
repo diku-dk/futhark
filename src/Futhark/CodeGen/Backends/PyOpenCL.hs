@@ -295,7 +295,9 @@ writeOpenCLScalar mem i bt "device" val = do
   let nparr =
         Call
           (Var "np.array")
-          [Arg val, ArgKeyword "dtype" $ Var $ compilePrimType bt]
+          [ Arg (toStorage bt val),
+            ArgKeyword "dtype" $ Var $ compilePrimType bt
+          ]
   stm $
     Exp $
       Call
