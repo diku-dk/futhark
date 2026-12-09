@@ -126,6 +126,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * The compiler no longer crashes hard when a lexer error is encountered on
   invalid string or character literals. (#2640)
 
+* Derivatives of the various `copysign` functions were wrong.
+
 ## [0.29.1]
 
 ### Added

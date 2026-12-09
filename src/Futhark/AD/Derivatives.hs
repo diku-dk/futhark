@@ -427,12 +427,27 @@ pdBuiltin "erfc32" [z] =
   Just [untyped $ negate $ (2 / sqrt pi) * exp (negate (isF32 z * isF32 z))]
 pdBuiltin "erfc64" [z] =
   Just [untyped $ negate $ (2 / sqrt pi) * exp (negate (isF64 z * isF64 z))]
-pdBuiltin "copysign16" [_x, y] =
-  Just [untyped $ 1 * isF16 (UnOpExp (FSignum Float16) y), fConst Float16 0]
-pdBuiltin "copysign32" [_x, y] =
-  Just [untyped $ 1 * isF32 (UnOpExp (FSignum Float32) y), fConst Float32 0]
-pdBuiltin "copysign64" [_x, y] =
-  Just [untyped $ 1 * isF64 (UnOpExp (FSignum Float64) y), fConst Float64 0]
+pdBuiltin "copysign16" [x, y] =
+  Just
+    [ untyped $
+        isF16 (UnOpExp (FSignum Float16) x)
+          * isF16 (FunExp "copysign16" [fConst Float16 1, y] $ FloatType Float16),
+      fConst Float16 0
+    ]
+pdBuiltin "copysign32" [x, y] =
+  Just
+    [ untyped $
+        isF32 (UnOpExp (FSignum Float32) x)
+          * isF32 (FunExp "copysign32" [fConst Float32 1, y] $ FloatType Float32),
+      fConst Float32 0
+    ]
+pdBuiltin "copysign64" [x, y] =
+  Just
+    [ untyped $
+        isF64 (UnOpExp (FSignum Float64) x)
+          * isF64 (FunExp "copysign64" [fConst Float64 1, y] $ FloatType Float64),
+      fConst Float64 0
+    ]
 pdBuiltin h [x, _y, _z]
   | Just t <- isCondFun $ nameToText h =
       Just
