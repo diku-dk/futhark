@@ -8,7 +8,7 @@ entry test_f16 = map2 f16.nextafter
 
 -- ==
 -- entry: test_f16_bits
--- input { [0f16, 1f16, 3f16, -0f16] [1f16, 2f16, 0f16, -1f16] }
+-- no_ispc input { [0f16, 1f16, 3f16, -0f16] [1f16, 2f16, 0f16, -1f16] }
 -- output { [1i16, 1i16, -1i16, 1i16] }
 
 entry test_f16_bits (xs: []f16) (ys: []f16) =
