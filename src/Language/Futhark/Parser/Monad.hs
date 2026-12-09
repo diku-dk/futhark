@@ -24,7 +24,6 @@ module Language.Futhark.Parser.Monad
     addAttr,
     twoDotsRange,
     SyntaxError (..),
-    emptyArrayError,
     parseError,
     parseErrorAt,
     backOneCol,
@@ -212,11 +211,6 @@ parseError (L loc tok, expected) = do
 parseErrorAt :: (Located loc) => loc -> Maybe T.Text -> ParserMonad a
 parseErrorAt loc Nothing = throwError $ SyntaxError (locOf loc) "Syntax error."
 parseErrorAt loc (Just s) = throwError $ SyntaxError (locOf loc) s
-
-emptyArrayError :: Loc -> ParserMonad a
-emptyArrayError loc =
-  parseErrorAt loc $
-    Just "write empty arrays as 'empty(t)', for element type 't'.\n"
 
 twoDotsRange :: Loc -> ParserMonad a
 twoDotsRange loc = parseErrorAt loc $ Just "use '...' for ranges, not '..'.\n"
