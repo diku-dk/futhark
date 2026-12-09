@@ -271,6 +271,7 @@
           # 'test' shell because Emscripten is large.
           test-webgpu = pkgs.mkShell {
             nativeBuildInputs = with pkgs; [
+              chromium
               emscripten
               nodejs
               (callPackage ./nix/node-webgpu.nix { })
@@ -325,7 +326,6 @@
                   emscripten
                   python3Packages.aiohttp
                   python3Packages.selenium
-                  chromium
                   chromedriver
                   nodejs
                 ]
