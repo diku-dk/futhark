@@ -197,13 +197,15 @@ parseError (L loc DOC {}, _) =
 parseError (L loc (ERROR "\""), _) =
   parseErrorAt (locOf loc) $
     Just "Unclosed string literal."
-parseError (L loc _, expected) = do
+parseError (L loc tok, expected) = do
   input <- lift $ gets parserInput
   offset <- lift $ gets parserOffset
   let ~(Loc (Pos _ _ _ beg) (Pos _ _ _ end)) = locOf loc
       tok_src = T.take (end - beg) $ T.drop (beg - offset) input
   parseErrorAt loc . Just . T.unlines $
-    [ "Unexpected token: '" <> tok_src <> "'",
+    [ case tok of
+        ERROR e -> e
+        _ -> "Unexpected token: '" <> tok_src <> "'",
       "Expected one of the following: " <> T.unwords (map T.pack expected)
     ]
 

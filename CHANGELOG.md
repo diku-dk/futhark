@@ -123,6 +123,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Array literals of `f16` values were miscompiled in some cases.
 
+* The compiler no longer crashes hard when a lexer error is encountered on
+  invalid string or character literals. (#2640)
+
 ## [0.29.1]
 
 ### Added
