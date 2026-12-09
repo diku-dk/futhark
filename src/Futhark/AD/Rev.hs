@@ -55,6 +55,9 @@ diffBasicOp pat aux e m =
     CmpOp {} ->
       void $ commonBasicOp pat aux e m
     --
+    ConvOp op _
+      | piecewiseConstant op ->
+          void $ commonBasicOp pat aux e m
     ConvOp op x -> do
       (_pat_v, pat_adj) <- commonBasicOp pat aux e m
       returnSweepCode $ do

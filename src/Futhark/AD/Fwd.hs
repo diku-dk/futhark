@@ -325,6 +325,11 @@ basicFwd pat aux op = do
     CmpOp {} -> do
       tan_shape <- askShape
       addStm $ Let pat_tan aux $ zeroExp $ Prim Bool `arrayOfShape` tan_shape
+    ConvOp cop _
+      | piecewiseConstant cop -> do
+          tan_shape <- askShape
+          let t = Prim $ snd $ convOpType cop
+          addStm $ Let pat_tan aux $ zeroExp $ t `arrayOfShape` tan_shape
     ConvOp cop x ->
       bindTan pat_tan aux x $ \x_tan ->
         pure $ BasicOp $ ConvOp cop x_tan

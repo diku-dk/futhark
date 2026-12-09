@@ -28,7 +28,7 @@ import Data.Functor ((<&>))
 import Data.Map qualified as M
 import Data.Maybe (fromJust, fromMaybe)
 import Data.Text qualified as T
-import Futhark.AD.Derivatives (pdBinOp, pdBuiltin, pdUnOp)
+import Futhark.AD.Derivatives (pdBinOp, pdBuiltin, pdUnOp, piecewiseConstant)
 import Futhark.Analysis.PrimExp (PrimExp (..))
 import Language.Futhark.Core (VName (..), nameFromString, nameFromText)
 import Language.Futhark.Primitive
@@ -395,6 +395,9 @@ deriveTape' tp@(TapeOp _ p uid _) s =
 
               -- Calculate the new sensitivities
               s''' <- case op' of
+                OpConv op''
+                  | piecewiseConstant op'' ->
+                      pure [Constant $ blankPrimValue $ fst $ convOpType op'']
                 OpConv op'' ->
                   -- In case of type conversion, simply convert the sensitivity
                   sequence [doOp' (OpConv $ flipConvOp op'') [s'']]
@@ -431,6 +434,9 @@ data JVPValue = JVPValue ADValue ADValue
 jvpHandleOp :: Op -> [Either ADValue JVPValue] -> ADMonad ADValue
 jvpHandleOp op p = do
   case op of
+    OpConv cop
+      | piecewiseConstant cop ->
+          pure $ Constant $ blankPrimValue op_t
     OpConv _ ->
       -- In case of type conversion, simply convert
       -- the old tangent

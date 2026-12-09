@@ -3,6 +3,7 @@ module Futhark.AD.Derivatives
   ( pdBuiltin,
     pdBinOp,
     pdUnOp,
+    piecewiseConstant,
   )
 where
 
@@ -20,6 +21,13 @@ fConst ft x = ValueExp $ FloatValue $ floatValue ft x
 
 untyped2 :: (TPrimExp t v, TPrimExp t v) -> (PrimExp v, PrimExp v)
 untyped2 = bimap untyped untyped
+
+-- | Conversions from floats to integers are piecewise constant, so their
+-- derivative is zero.
+piecewiseConstant :: ConvOp -> Bool
+piecewiseConstant FPToSI {} = True
+piecewiseConstant FPToUI {} = True
+piecewiseConstant _ = False
 
 -- | @pdUnOp op x@ computes the partial derivatives of @op@
 -- with respect to @x@.
