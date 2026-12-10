@@ -1208,7 +1208,7 @@ internaliseDimIndex
   ( E.DimSlice
       Nothing
       Nothing
-      (Just (E.Negate (E.IntLit 1 _ _) _))
+      (Just (E.Negate (E.Literal (E.SignedValue (Int64Value 1)) _) _))
     ) = do
     w_minus_1 <-
       letSubExp "w_minus_1" $

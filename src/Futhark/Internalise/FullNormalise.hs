@@ -16,6 +16,8 @@
 --
 -- * Turns implicit record fields into explicit record fields.
 --
+-- * Rewrites overloaded literals to typed literals.
+--
 -- This is currently not done for expressions inside sizes, this processing
 -- still needed in monomorphisation for now.
 module Futhark.Internalise.FullNormalise (transformProg) where
@@ -29,6 +31,7 @@ import Futhark.MonadFreshNames
 import Futhark.Util (showText)
 import Futhark.Util.Loc (srcspan)
 import Language.Futhark
+import Language.Futhark.Primitive (floatValue, intValue)
 import Language.Futhark.Traversals
 import Language.Futhark.TypeChecker.Types
 
@@ -150,8 +153,17 @@ getOrdering final (Attr attr e loc) = do
   rmModifier
   pure $ Attr attr e' loc
 getOrdering _ e@Literal {} = pure e
-getOrdering _ e@IntLit {} = pure e
-getOrdering _ e@FloatLit {} = pure e
+getOrdering _ (IntLit v (Info (Scalar (Prim t))) loc) =
+  pure $ Literal (numValue t) loc
+  where
+    numValue (Signed it) = SignedValue $ intValue it v
+    numValue (Unsigned it) = UnsignedValue $ intValue it v
+    numValue (FloatType ft) = FloatValue $ floatValue ft v
+    numValue Bool = error "getOrdering: integer literal of type bool."
+getOrdering _ (FloatLit v (Info (Scalar (Prim (FloatType ft)))) loc) =
+  pure $ Literal (FloatValue $ floatValue ft v) loc
+getOrdering _ e@IntLit {} = error $ "getOrdering: integer literal of type " <> prettyString (typeOf e)
+getOrdering _ e@FloatLit {} = error $ "getOrdering: float literal of type " <> prettyString (typeOf e)
 getOrdering _ e@StringLit {} = pure e
 getOrdering _ e@Hole {} = pure e -- can we still have some ?
 getOrdering _ e@Var {} = pure e
