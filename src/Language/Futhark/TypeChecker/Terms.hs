@@ -1734,10 +1734,14 @@ checkBinding (fname, maybe_retdecl, tparams, params, body, loc) =
 
     verifyFunctionParams (Just fname) params''
 
+    -- The function is not in scope in its own signature, so sizes that use its
+    -- name become existential.
+    (rettype_unscoped, self_ext) <- unscopeType loc [fname] rettype
+
     (tparams', params''', rettype') <-
       letGeneralise (baseName fname) loc tparams params''
-        . RetType ext
-        =<< unscopeUnknown rettype
+        . RetType (ext <> self_ext)
+        =<< unscopeUnknown rettype_unscoped
 
     when
       ( null params

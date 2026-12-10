@@ -497,21 +497,18 @@ resolveValBind (ValBind entry fname fname_loc ret NoInfo tparams params body doc
   attrs' <- mapM resolveAttrInfo attrs
   checkForDuplicateNames tparams params
   checkDoNotShadow loc fname
-  resolveTypeParams tparams $ \tparams' -> do
-    -- Allow self-reference (recursion) only for syntactic functions, i.e.
-    -- those with parameters. See Note [Checking recursive functions].
-    (fname', params', ret', body') <-
-      case params of
-        [] -> resolveParams params $ \params' -> do
-          ret' <- traverse resolveTypeExp ret
-          body' <- resolveExp body
-          bindSpaced1 Term fname loc $ \fname' -> do
-            usedName fname'
-            pure (fname', params', ret', body')
-        _ -> bindSpaced1 Term fname loc $ \fname' -> do
-          resolveParams params $ \params' -> do
-            ret' <- traverse resolveTypeExp ret
-            body' <- resolveExp body
-            usedName fname'
-            pure (fname', params', ret', body')
+  resolveTypeParams tparams $ \tparams' -> resolveParams params $ \params' -> do
+    ret' <- traverse resolveTypeExp ret
+    -- The function is not in scope in its own signature. It is in scope in its
+    -- body, unless shadowed by a parameter, but only if it is a syntactic
+    -- function, i.e. one with parameters. See Note [Checking recursive
+    -- functions].
+    let shadowed = fname `elem` map typeParamName tparams <> map identName (foldMap patIdents params)
+        bindFun m = bindSpaced1 Term fname loc $ \fname' -> do
+          usedName fname'
+          (fname',) <$> m
+    (fname', body') <-
+      if null params || shadowed
+        then bindFun . pure =<< resolveExp body
+        else bindFun $ resolveExp body
     pure $ ValBind entry fname' fname_loc ret' NoInfo tparams' params' body' doc attrs' loc

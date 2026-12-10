@@ -135,6 +135,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Complex size expressions used inside a branch could be moved outside of the
   branch, which could cause compiler crashes.
 
+* A function was in scope in its own (type) signature, which is not meaningful.
+
 ## [0.29.1]
 
 ### Added
