@@ -137,6 +137,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * A function was in scope in its own (type) signature, which is not meaningful.
 
+* A mistake in bounds checking of backwards slices.
+
 ## [0.29.1]
 
 ### Added

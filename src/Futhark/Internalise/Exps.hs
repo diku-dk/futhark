@@ -1257,10 +1257,11 @@ internaliseDimIndex w (E.DimSlice i j s) = do
   zero_stride <- letSubExp "zero_stride" $ I.BasicOp $ I.CmpOp (CmpEq int64) s_sign zero
   nonzero_stride <- letSubExp "nonzero_stride" $ I.BasicOp $ I.UnOp (I.Neg I.Bool) zero_stride
 
-  -- Bounds checks depend on whether we are slicing forwards or
-  -- backwards.  If forwards, we must check '0 <= i && i <= j'.  If
-  -- backwards, '-1 <= j && j <= i'.  In both cases, we check '0 <=
-  -- i+n*s && i+(n-1)*s < w'.  We only check if the slice is nonempty.
+  -- Bounds checks depend on whether we are slicing forwards or backwards. The
+  -- slice touches the indices from i to i+(n-1)*s. If forwards, i is the
+  -- smallest, and we must check '0 <= i && i <= j && i+(n-1)*s < w'. If
+  -- backwards, i is the largest, and we must check '-1 <= j && j <= i && 0 <=
+  -- i+(n-1)*s && i < w'. We only check if the slice is nonempty.
   empty_slice <- letSubExp "empty_slice" $ I.BasicOp $ I.CmpOp (CmpEq int64) n zero
 
   m <- letSubExp "m" $ I.BasicOp $ I.BinOp (Sub Int64 I.OverflowWrap) n one
@@ -1270,10 +1271,6 @@ internaliseDimIndex w (E.DimSlice i j s) = do
     letSubExp "zero_leq_i_p_m_t_s" $
       I.BasicOp $
         I.CmpOp (I.CmpSle Int64) zero i_p_m_t_s
-  i_p_m_t_s_leq_w <-
-    letSubExp "i_p_m_t_s_leq_w" $
-      I.BasicOp $
-        I.CmpOp (I.CmpSle Int64) i_p_m_t_s w
   i_p_m_t_s_lth_w <-
     letSubExp "i_p_m_t_s_leq_w" $
       I.BasicOp $
@@ -1287,10 +1284,11 @@ internaliseDimIndex w (E.DimSlice i j s) = do
 
   negone_lte_j <- letSubExp "negone_lte_j" $ I.BasicOp $ I.CmpOp (I.CmpSle Int64) negone j'
   j_lte_i <- letSubExp "j_lte_i" $ I.BasicOp $ I.CmpOp (I.CmpSle Int64) j' i'
+  i_lth_w <- letSubExp "i_lth_w" $ I.BasicOp $ I.CmpOp (I.CmpSlt Int64) i' w
   backwards_ok <-
     letSubExp "backwards_ok"
       =<< eAll
-        [negone_lte_j, j_lte_i, zero_leq_i_p_m_t_s, i_p_m_t_s_leq_w]
+        [negone_lte_j, j_lte_i, zero_leq_i_p_m_t_s, i_lth_w]
 
   slice_ok <-
     letSubExp "slice_ok"
