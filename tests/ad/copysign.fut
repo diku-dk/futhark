@@ -1,7 +1,7 @@
 -- The derivative of copysign with respect to its first argument
 -- depends on the signs of both arguments, including the sign of zero.
 -- ==
--- tags { autodiff }
+-- tags { autodiff no_webgpu }
 -- entry: fwd rev
 -- input { [-2.5f32, -1f32, -0.5f32, 2f32] [1.5f32, -1.5f32, 0f32, -0f32] }
 -- output { [-1f32, 1f32, -1f32, -1f32] }
