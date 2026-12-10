@@ -76,8 +76,9 @@ funInst :: Fun -> [SizeSubst] -> M.Map VName SizeSubst
 funInst fun = M.fromList . zip (funSizes fun)
 
 -- | A top-level binding: its type scheme, and its static value, which is
--- polymorphic in the size parameters of the type scheme.
-data Global = Global [VName] StructType StaticVal
+-- polymorphic in the size parameters of the type scheme. The static value may
+-- not be known yet; see Note [Lifting and recursion].
+data Global = Global [VName] StructType (Maybe StaticVal)
   deriving (Show)
 
 -- | Environment mapping local variable names to their static values.
@@ -91,10 +92,11 @@ dynamic = Dynamic . toRes Nonfresh
 firstOrder :: Exp -> (Exp, StaticVal)
 firstOrder e = (e, dynamic $ typeOf e)
 
--- | Bind the name of a top-level binding to its static value.
-topBinding :: ValBind -> StaticVal -> M.Map VName Global
+-- | Bind the name of a top-level binding to its static value, if known.
+topBinding :: ValBind -> Maybe StaticVal -> M.Map VName Global
 topBinding valbind =
-  M.singleton (valBindName valbind) . uncurry Global (first (map typeParamName) $ valBindTypeScheme valbind)
+  M.singleton (valBindName valbind)
+    . uncurry Global (first (map typeParamName) $ valBindTypeScheme valbind)
 
 localEnv :: (Env -> Env) -> DefM a -> DefM a
 localEnv f = local $ second f
@@ -384,7 +386,9 @@ lookupVar t x = do
   (globals, env) <- ask
   pure $ case (M.lookup x env, M.lookup x globals) of
     (Just sv, _) -> sv
-    (_, Just (Global dims sv_t sv)) -> instStaticVal dims t sv_t sv
+    (_, Just (Global dims sv_t (Just sv))) -> instStaticVal dims t sv_t sv
+    (_, Just (Global _ _ Nothing)) ->
+      error $ "lookupVar: static value of " <> prettyString x <> " not yet known"
     _
       | isIntrinsic x -> IntrinsicSV
       | otherwise -> error $ "lookupVar: unbound " <> prettyString x
@@ -482,7 +486,8 @@ defuncFun fid known pats e0 ret = do
           <> S.fromList (mapMaybe imageVar $ S.toList $ arraySizes $ patternStructType $ NE.head pats)
       closure = M.filter ((`S.notMember` sizes_of_arrays) . fst) captured
       (fields, env) = second M.fromList . unzip $ map closureField $ M.toList closure
-      -- The other free variables are globals, intrinsics, and sizes.
+      -- The other free variables are globals (as all top-level names are; see
+      -- Note [Lifting and recursion]), intrinsics, and sizes.
       sizes =
         filter (not . isIntrinsic) . S.toList $
           free `S.difference` (M.keysSet closure <> M.keysSet globals)
@@ -1058,8 +1063,8 @@ svFromType (Scalar (Record fs)) = RecordSV $ M.map svFromType fs
 svFromType t = Dynamic t
 
 -- | The static value of a (top-level) binding within the scope of its own
--- definition, used to handle recursion: a 'TopFun' for each parameter, ending
--- in a 'Dynamic' for the result.
+-- definition, used to handle recursion. This is a 'TopFun' for each parameter,
+-- ending in a 'Dynamic' for the result.
 --
 -- This is possible only when the parameters and the result are order-zero, as
 -- the static value would otherwise depend on the body. See Note [Lifting and
@@ -1071,15 +1076,14 @@ selfSV params rettype
       Just $ foldr (const TopFun) (Dynamic rettype) params
   | otherwise = Nothing
 
--- | The self static value binding for a top-level binding, if it is first-order
--- (see 'selfSV'). We register these for all bindings before defunctionalising
--- any of them, so that mutually recursive references resolve. The real static
--- value of each binding, added as it is processed, takes precedence over the
--- bindings produced here. This is what lets a lambda-lifted function refer to
--- the binding it was lifted out of; see Note [Lifting and recursion].
+-- | Bind the name of a top-level binding before it is processed, with its self
+-- static value if it is first-order (see 'selfSV'). We register these for all
+-- bindings before defunctionalising any of them. The real static value of each
+-- binding, added as it is processed, takes precedence over the bindings
+-- produced here. See Note [Lifting and recursion].
 selfBinding :: ValBind -> M.Map VName Global
 selfBinding valbind =
-  maybe mempty (topBinding valbind) $ selfSV (valBindParams valbind) rettype
+  topBinding valbind $ selfSV (valBindParams valbind) rettype
   where
     Info (RetType _ rettype) = valBindRetType valbind
 
@@ -1126,7 +1130,7 @@ defuncValBind valbind@(ValBind _ name _ _ (Info (RetType ret_dims rettype)) tpar
           valBindParams = params'',
           valBindBody = body'
         },
-      topBinding valbind $ foldr (const TopFun) (imposeType sv rettype) params'
+      topBinding valbind . Just $ foldr (const TopFun) (imposeType sv rettype) params'
     )
   where
     -- The first-order parts of the result have the declared type.
@@ -1202,11 +1206,14 @@ transformProg decs = modifyNameSource $ \namesrc ->
 -- step (the body is innermost), so they are in the memo by the time the body's
 -- recursive occurrence looks for them.
 --
--- Another problem is scoping. Recursion is resolved by name, and 'defuncVals'
--- processes bindings in order, so a body being defunctionalised can normally
--- see the static value of everything it refers to. Lambda lifting is the only
--- thing that breaks this as it can introduce mutual recursion (this is not
--- allowed in the source language).
+-- Another problem is scoping. Recursion is resolved by name. All top-level
+-- names are bound before any binding is defunctionalised, as 'defuncFun'
+-- assumes that free names of a closure that are neither local nor global are
+-- sizes. Their static values are not necessarily correct immediately, as
+-- 'defuncVals' processes bindings in order, so a body being defunctionalised
+-- can only see the final static value of everything it refers to. Lambda
+-- lifting is the only thing that breaks this as it can introduce mutual
+-- recursion (this is not allowed in the source language).
 --
 -- Whether this is a problem depends on the lifted function:
 --
@@ -1217,8 +1224,8 @@ transformProg decs = modifyNameSource $ \namesrc ->
 --
 -- - A first-order function is defunctionalised eagerly, and so does need the
 --   static value of a binding that has not been processed yet. 'selfBinding'
---   provides it for all bindings up front, which 'selfSV' can derive from the
---   signature alone when the parameters and the result are order-zero.
+--   provides it up front, which 'selfSV' can derive from the signature alone
+--   when the parameters and the result are order-zero.
 --
 -- The type rules ensure the result of a recursive binding is always order-zero,
 -- which is crucial for making this work.
