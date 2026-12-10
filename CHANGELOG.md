@@ -130,6 +130,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Holes of higher-order type could crash the compiler.
 
+* Fixes to handling of recursive higher-order functions in defunctionalisation.
+
 ## [0.29.1]
 
 ### Added

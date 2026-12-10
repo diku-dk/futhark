@@ -605,6 +605,7 @@ library futhark-testing
       Futhark.Pkg.SolveTests
       Futhark.ProfileTests
       Language.Futhark.CoreTests
+      Language.Futhark.FreeVarsTests
       Language.Futhark.PrettyTests
       Language.Futhark.ParserBenchmarks
       Language.Futhark.PrimitiveTests

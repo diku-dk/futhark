@@ -14,6 +14,7 @@ import Futhark.Optimise.ArrayLayoutTests qualified
 import Futhark.Optimise.FusionTests qualified
 import Futhark.Optimise.MemoryBlockMerging.GreedyColoringTests qualified
 import Futhark.Pkg.SolveTests qualified
+import Language.Futhark.FreeVarsTests qualified
 import Language.Futhark.PrettyTests qualified
 import Language.Futhark.PrimitiveTests qualified
 import Language.Futhark.SemanticTests qualified
@@ -27,6 +28,7 @@ allTests =
     ""
     [ Language.Futhark.SyntaxTests.tests,
       Language.Futhark.PrettyTests.tests,
+      Language.Futhark.FreeVarsTests.tests,
       Futhark.AD.DerivativesTests.tests,
       Futhark.BenchTests.tests,
       Futhark.IR.PropTests.tests,

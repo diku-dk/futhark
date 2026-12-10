@@ -2,6 +2,7 @@
 -- constructs.
 module Language.Futhark.FreeVars
   ( freeInExp,
+    freeInExpAndTypes,
     freeInPat,
     freeInType,
     freeWithout,
@@ -41,89 +42,105 @@ ident = FV . S.singleton . identName
 
 -- | Compute the set of free variables of an expression.
 freeInExp :: ExpBase Info VName -> FV
-freeInExp expr = case expr of
-  Literal {} -> mempty
-  IntLit {} -> mempty
-  FloatLit {} -> mempty
-  StringLit {} -> mempty
-  Hole {} -> mempty
-  Parens e _ -> freeInExp e
-  QualParens _ e _ -> freeInExp e
-  TupLit es _ -> foldMap freeInExp es
-  RecordLit fs _ -> foldMap freeInExpField fs
-    where
-      freeInExpField (RecordFieldExplicit _ e _) = freeInExp e
-      freeInExpField (RecordFieldImplicit (L _ vn) t _) = ident $ Ident vn t mempty
-  ArrayVal {} -> mempty
-  ArrayLit es t _ ->
-    foldMap freeInExp es <> freeInType (unInfo t)
-  AppExp (Range e me incl _) _ ->
-    freeInExp e <> foldMap freeInExp me <> foldMap freeInExp incl
-  Var qn _ _ -> FV $ S.singleton $ qualLeaf qn
-  Ascript e _ _ -> freeInExp e
-  Coerce e _ (Info t) _ ->
-    freeInExp e <> freeInType t
-  AppExp (LetPat let_sizes pat e1 e2 _) _ ->
-    freeInExp e1
-      <> ( (freeInPat pat <> freeInExp e2)
-             `freeWithoutL` (patNames pat <> map sizeName let_sizes)
-         )
-  AppExp (LetFun (vn, _) (tparams, pats, _, _, e1) e2 _) _ ->
-    ( (freeInExp e1 <> foldMap freeInPat pats)
-        `freeWithoutL` (foldMap patNames pats <> map typeParamName tparams)
-    )
-      <> (freeInExp e2 `freeWithout` S.singleton vn)
-  AppExp (If e1 e2 e3 _) _ -> freeInExp e1 <> freeInExp e2 <> freeInExp e3
-  AppExp (Apply f args _) _ -> freeInExp f <> foldMap (freeInExp . snd) args
-  Negate e _ -> freeInExp e
-  Not e _ -> freeInExp e
-  Lambda pats e0 _ (Info (RetType dims t)) _ ->
-    (foldMap freeInPat pats <> freeInExp e0 <> freeInType t)
-      `freeWithoutL` (foldMap patNames pats <> dims)
-  OpSection qn _ _ -> FV $ S.singleton $ qualLeaf qn
-  OpSectionLeft qn _ e _ _ _ -> FV (S.singleton (qualLeaf qn)) <> freeInExp e
-  OpSectionRight qn _ e _ _ _ -> FV (S.singleton (qualLeaf qn)) <> freeInExp e
-  UpdateSection steps _ _ -> foldMap freeInUpdateStep steps
-  AppExp (Loop sparams pat e1 form e3 _) _ ->
-    let (e2fv, e2ident) = formVars form
-     in freeInExp (loopInitExp e1)
-          <> ( (e2fv <> freeInExp e3)
-                 `freeWithoutL` (sparams <> patNames pat <> e2ident)
-             )
-    where
-      formVars (For v e2) = (freeInExp e2, [identName v])
-      formVars (ForIn p e2) = (freeInExp e2, patNames p)
-      formVars (While e2) = (freeInExp e2, mempty)
-  AppExp (BinOp (qn, _) _ (e1, _) (e2, _) _) _ ->
-    FV (S.singleton (qualLeaf qn))
-      <> freeInExp e1
-      <> freeInExp e2
-  Project _ e _ _ -> freeInExp e
-  AppExp (LetWith id1 id2 steps e1 e2 _) _ ->
-    ident id2
-      <> foldMap freeInUpdateStep steps
-      <> freeInExp e1
-      <> (freeInExp e2 `freeWithout` S.singleton (identName id1))
-  AppExp (Index e idxs _) _ -> freeInExp e <> foldMap freeInDimIndex idxs
-  Update e1 steps e2 _ _ ->
-    freeInExp e1 <> foldMap freeInUpdateStep steps <> freeInExp e2
-  Assert e1 e2 _ _ -> freeInExp e1 <> freeInExp e2
-  Constr _ es _ _ -> foldMap freeInExp es
-  Attr _ e _ -> freeInExp e
-  AppExp (Match e cs _) _ -> freeInExp e <> foldMap caseFV cs
-    where
-      caseFV (CasePat p eCase _) =
-        (freeInPat p <> freeInExp eCase)
-          `freeWithoutL` patNames p
+freeInExp = freeInExpWith $ const mempty
 
-freeInUpdateStep :: UpdateStep Info VName -> FV
-freeInUpdateStep (UpdateStepSlice idxs) = foldMap freeInDimIndex idxs
-freeInUpdateStep (UpdateStepField _) = mempty
+-- | Compute the set of free variables of an expression, including the sizes in
+-- the types of all its subexpressions.
+freeInExpAndTypes :: ExpBase Info VName -> FV
+freeInExpAndTypes = freeInExpWith onExp
+  where
+    -- The type of a let-expression is that of its body, which is visited in the
+    -- scope of the binders.
+    onExp (AppExp LetPat {} _) = mempty
+    onExp (AppExp _ (Info (AppRes t ext))) = freeInType t `freeWithoutL` ext
+    onExp e = freeInType $ typeOf e
 
-freeInDimIndex :: DimIndexBase Info VName -> FV
-freeInDimIndex (DimFix e) = freeInExp e
-freeInDimIndex (DimSlice me1 me2 me3) =
-  foldMap (foldMap freeInExp) [me1, me2, me3]
+-- | The free variables of an expression, where each subexpression also
+-- contributes what the given function finds in it.
+freeInExpWith :: (ExpBase Info VName -> FV) -> ExpBase Info VName -> FV
+freeInExpWith onExp = go
+  where
+    go expr =
+      onExp expr <> case expr of
+        Literal {} -> mempty
+        IntLit {} -> mempty
+        FloatLit {} -> mempty
+        StringLit {} -> mempty
+        Hole {} -> mempty
+        Parens e _ -> go e
+        QualParens _ e _ -> go e
+        TupLit es _ -> foldMap go es
+        RecordLit fs _ -> foldMap goField fs
+          where
+            goField (RecordFieldExplicit _ e _) = go e
+            goField (RecordFieldImplicit (L _ vn) t _) = ident $ Ident vn t mempty
+        ArrayVal {} -> mempty
+        ArrayLit es t _ ->
+          foldMap go es <> freeInType (unInfo t)
+        AppExp (Range e me incl _) _ ->
+          go e <> foldMap go me <> foldMap go incl
+        Var qn _ _ -> FV $ S.singleton $ qualLeaf qn
+        Ascript e _ _ -> go e
+        Coerce e _ (Info t) _ ->
+          go e <> freeInType t
+        AppExp (LetPat let_sizes pat e1 e2 _) _ ->
+          go e1
+            <> ( (freeInPat pat <> go e2)
+                   `freeWithoutL` (patNames pat <> map sizeName let_sizes)
+               )
+        AppExp (LetFun (vn, _) (tparams, pats, _, _, e1) e2 _) _ ->
+          ( (go e1 <> foldMap freeInPat pats)
+              `freeWithoutL` (foldMap patNames pats <> map typeParamName tparams)
+          )
+            <> (go e2 `freeWithout` S.singleton vn)
+        AppExp (If e1 e2 e3 _) _ -> go e1 <> go e2 <> go e3
+        AppExp (Apply f args _) _ -> go f <> foldMap (go . snd) args
+        Negate e _ -> go e
+        Not e _ -> go e
+        Lambda pats e0 _ (Info (RetType dims t)) _ ->
+          (foldMap freeInPat pats <> go e0 <> freeInType t)
+            `freeWithoutL` (foldMap patNames pats <> dims)
+        OpSection qn _ _ -> FV $ S.singleton $ qualLeaf qn
+        OpSectionLeft qn _ e _ _ _ -> FV (S.singleton (qualLeaf qn)) <> go e
+        OpSectionRight qn _ e _ _ _ -> FV (S.singleton (qualLeaf qn)) <> go e
+        UpdateSection steps _ _ -> foldMap updateStep steps
+        AppExp (Loop sparams pat e1 form e3 _) _ ->
+          let (e2fv, e2ident) = formVars form
+           in go (loopInitExp e1)
+                <> ( (e2fv <> go e3)
+                       `freeWithoutL` (sparams <> patNames pat <> e2ident)
+                   )
+          where
+            formVars (For v e2) = (go e2, [identName v])
+            formVars (ForIn p e2) = (go e2, patNames p)
+            formVars (While e2) = (go e2, mempty)
+        AppExp (BinOp (qn, _) _ (e1, _) (e2, _) _) _ ->
+          FV (S.singleton (qualLeaf qn))
+            <> go e1
+            <> go e2
+        Project _ e _ _ -> go e
+        AppExp (LetWith id1 id2 steps e1 e2 _) _ ->
+          ident id2
+            <> foldMap updateStep steps
+            <> go e1
+            <> (go e2 `freeWithout` S.singleton (identName id1))
+        AppExp (Index e idxs _) _ -> go e <> foldMap dimIndex idxs
+        Update e1 steps e2 _ _ ->
+          go e1 <> foldMap updateStep steps <> go e2
+        Assert e1 e2 _ _ -> go e1 <> go e2
+        Constr _ es _ _ -> foldMap go es
+        Attr _ e _ -> go e
+        AppExp (Match e cs _) _ -> go e <> foldMap caseFV cs
+          where
+            caseFV (CasePat p eCase _) =
+              (freeInPat p <> go eCase)
+                `freeWithoutL` patNames p
+
+    updateStep (UpdateStepSlice idxs) = foldMap dimIndex idxs
+    updateStep (UpdateStepField _) = mempty
+
+    dimIndex (DimFix e) = go e
+    dimIndex (DimSlice me1 me2 me3) = foldMap (foldMap go) [me1, me2, me3]
 
 -- | Free variables in pattern (including types of the bound identifiers).
 freeInPat :: Pat (TypeBase Size o) -> FV
