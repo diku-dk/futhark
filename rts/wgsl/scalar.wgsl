@@ -145,6 +145,18 @@ fn unpack_f32(w: i32, offset: i32) -> f32 {
     return bitcast<f32>(w);
 }
 
+// WGSL min and max may return either operand when they compare equal, but we
+// want -0 ordered below 0.
+fn fmin32(x: f32, y: f32) -> f32 {
+    if x == y { return bitcast<f32>(bitcast<u32>(x) | bitcast<u32>(y)); }
+    return min(x, y);
+}
+
+fn fmax32(x: f32, y: f32) -> f32 {
+    if x == y { return bitcast<f32>(bitcast<u32>(x) & bitcast<u32>(y)); }
+    return max(x, y);
+}
+
 fn futrts_isnan32(x: f32) -> bool {
     let exponent = (bitcast<u32>(x) >> 23) & 0xFF;
     let mantissa = bitcast<u32>(x) & 0x7fffff;

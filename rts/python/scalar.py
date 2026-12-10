@@ -128,11 +128,16 @@ def umaxN(x, y):
     return signed(max(unsigned(x), unsigned(y)))
 
 
+# np.fmin and np.fmax do not order -0 below 0 for all types.
 def fminN(x, y):
+    if x == 0 and y == 0:
+        return x if np.signbit(x) else y
     return np.fmin(x, y)
 
 
 def fmaxN(x, y):
+    if x == 0 and y == 0:
+        return y if np.signbit(x) else x
     return np.fmax(x, y)
 
 

@@ -70,6 +70,9 @@ fn unpack_f16(w: i32, offset: i32) -> f16 {
     return f16_from_bits(bitcast<u32>(w) >> bitcast<u32>(offset * 16));
 }
 
+fn fmin16(x: f16, y: f16) -> f16 { return f16(fmin32(f32(x), f32(y))); }
+fn fmax16(x: f16, y: f16) -> f16 { return f16(fmax32(f32(x), f32(y))); }
+
 //// Classification ////
 
 fn futrts_isnan16(x: f16) -> bool {

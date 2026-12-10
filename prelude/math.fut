@@ -294,6 +294,9 @@ module type real = {
 --
 -- Conversion of floats to integers is by truncation.  If an infinity
 -- or NaN is converted to an integer, the result is zero.
+--
+-- Negative zero compares as less than positive zero, including for the
+-- `min`/`max` operations. This is the behaviour specified by IEEE 754-2019.
 module type float = {
   include real
 
