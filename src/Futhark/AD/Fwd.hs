@@ -16,6 +16,7 @@ import Futhark.AD.Derivatives
 import Futhark.AD.Shared
 import Futhark.Analysis.PrimExp.Convert
 import Futhark.Builder
+import Futhark.Error (compilerLimitation)
 import Futhark.IR.SOACS
 import Futhark.Tools
 import Futhark.Util (chunks, interleave, splitAt3, unterleave)
@@ -637,6 +638,8 @@ fwdStm stm@(Let pat aux (Apply f args _ _))
           bindTanPat pat_tan aux <=< withAnyTans (map fst args) $
             \arg_tans' ->
               foldl1 (~+~) $ zipWith (~*~) (map (convertTo ret) arg_tans') derivs
+  | otherwise =
+      compilerLimitation "Cannot differentiate non-inlined functions."
 fwdStm (Let pat aux (Match ses cases defbody (MatchDec ret ifsort))) = do
   cases' <- slocal' $ mapM (traverse fwdBody) cases
   defbody' <- slocal' $ fwdBody defbody
@@ -686,8 +689,6 @@ fwdStm (Let pat aux (WithAcc inputs lam)) = do
   lam' <- fwdWithAccLambda inputs lam
   addStm $ Let pat' aux $ WithAcc (interleave inputs inputs_tan) lam'
 fwdStm (Let pat aux (Op soac)) = fwdSOAC pat aux soac
-fwdStm stm =
-  error $ "unhandled forward mode AD for Stm: " ++ prettyString stm ++ "\n" ++ show stm
 
 fwdBody :: Body SOACS -> ADM (Body SOACS)
 fwdBody (Body _ stms res) = buildBody_ $ do
