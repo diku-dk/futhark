@@ -420,8 +420,27 @@ SCALAR_FUN_ATTR f16 fpconv_f32_f16(float x) { return (f16) x; }
 
 #ifdef FUTHARK_F64_ENABLED
 SCALAR_FUN_ATTR double fpconv_f16_f64(f16 x) { return (double) x; }
+#if defined(ISPC) || defined(EMULATE_F16)
+// Where there is no direct conversion from double to half precision, we
+// convert via single precision.  Rounding twice can round the wrong way at a
+// half-precision midpoint, so the first rounding is to odd (towards zero, then
+// setting the lowest bit if inexact).  As single precision has more than two
+// bits more than half precision, rounding the result again is then correct.
+SCALAR_FUN_ATTR float fpconv_f64_f32_odd(double x) {
+  float y = (float) x;
+  if ((double) y == x || x != x) {
+    return y;
+  }
+  bool away = x > 0 ? (double) y > x : (double) y < x;
+  return bitstofp_i32_f32((fptobits_f32_i32(y) - (away ? 1 : 0)) | 1);
+}
+#endif
 #if defined(ISPC)
-SCALAR_FUN_ATTR f16 fpconv_f64_f16(double x) { return (f16) ((float)x); }
+SCALAR_FUN_ATTR f16 fpconv_f64_f16(double x) { return (f16) fpconv_f64_f32_odd(x); }
+#elif defined(EMULATE_F16)
+SCALAR_FUN_ATTR f16 fpconv_f64_f16(double x) {
+  return bitstofp_i16_f16(fptobits_f16_i16(fpconv_f64_f32_odd(x)));
+}
 #else
 SCALAR_FUN_ATTR f16 fpconv_f64_f16(double x) { return (f16) x; }
 #endif

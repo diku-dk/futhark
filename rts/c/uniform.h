@@ -1536,8 +1536,18 @@ static inline uniform double fpconv_f16_f64(uniform f16 x) {
   return (uniform double) x;
 }
 
+// See fpconv_f64_f32_odd in scalar_f16.h.
+static inline uniform float fpconv_f64_f32_odd(uniform double x) {
+  uniform float y = (uniform float) x;
+  if ((uniform double) y == x || x != x) {
+    return y;
+  }
+  uniform bool away = x > 0 ? (uniform double) y > x : (uniform double) y < x;
+  return bitstofp_i32_f32((fptobits_f32_i32(y) - (away ? 1 : 0)) | 1);
+}
+
 static inline uniform f16 fpconv_f64_f16(uniform double x) {
-  return (uniform f16) ((uniform float)x);
+  return (uniform f16) fpconv_f64_f32_odd(x);
 }
 
 #endif

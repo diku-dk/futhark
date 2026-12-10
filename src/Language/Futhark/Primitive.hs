@@ -140,6 +140,7 @@ import Futhark.Util (convFloat)
 import Futhark.Util.CMath
 import Futhark.Util.Pretty
 import GHC.Exts (Double (D#), Float (F#), fmaddDouble#, fmaddFloat#)
+import GHC.Float (castFloatToWord32, castWord32ToFloat)
 import Numeric (log1p)
 import Numeric.Half
 import Prelude hiding (id, (.))
@@ -307,7 +308,7 @@ instance Pretty FloatValue where
 
 -- | Create a t'FloatValue' from a type and a 'Rational'.
 floatValue :: (Real num) => FloatType -> num -> FloatValue
-floatValue Float16 = Float16Value . fromRational . toRational
+floatValue Float16 = Float16Value . rationalToHalf . toRational
 floatValue Float32 = Float32Value . fromRational . toRational
 floatValue Float64 = Float64Value . fromRational . toRational
 
@@ -1167,7 +1168,19 @@ floatToFloat (Float64Value v) = convFloat v
 floatToHalf :: FloatValue -> Half
 floatToHalf (Float16Value v) = v
 floatToHalf (Float32Value v) = convFloat v
-floatToHalf (Float64Value v) = convFloat v
+floatToHalf (Float64Value v)
+  | isNaN v || isInfinite v || v == 0 = convFloat v
+  | otherwise = rationalToHalf $ toRational v
+
+-- This can be replaced with fromRational once upstream is fixed:
+-- <https://github.com/ekmett/half/pull/47>
+rationalToHalf :: Rational -> Half
+rationalToHalf r
+  | isInfinite y || toRational y == r = toHalf y
+  | otherwise = toHalf $ castWord32ToFloat $ (.|. 1) $ castFloatToWord32 y - away
+  where
+    y = fromRational r :: Float
+    away = if abs (toRational y) > abs r then 1 else 0
 
 -- | The result type of a binary operator.
 binOpType :: BinOp -> PrimType

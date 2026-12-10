@@ -143,6 +143,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Various errors in the checking of range expressions.
 
+* `f16.f64` could be off by one bit.
+
 ## [0.29.1]
 
 ### Added
