@@ -152,6 +152,14 @@ simplifyBinOp _ _ (BinOp SCeilDiv {} e1 e2)
   | isCt0 e1 = resIsSubExp e1
   | isCt1 e2 = resIsSubExp e1
   | isCt0 e2 = Nothing
+simplifyBinOp _ _ (BinOp UDiv {} e1 e2)
+  | isCt0 e1 = resIsSubExp e1
+  | isCt1 e2 = resIsSubExp e1
+  | isCt0 e2 = Nothing
+simplifyBinOp _ _ (BinOp UCeilDiv {} e1 e2)
+  | isCt0 e1 = resIsSubExp e1
+  | isCt1 e2 = resIsSubExp e1
+  | isCt0 e2 = Nothing
 simplifyBinOp _ _ (BinOp FDiv {} e1 e2)
   | isCt1 e2 = resIsSubExp e1
 simplifyBinOp _ _ (BinOp (SRem t _) e1 e2)
