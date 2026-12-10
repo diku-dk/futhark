@@ -259,115 +259,60 @@ internaliseAppExp desc _ (E.Range start maybe_second end _) = do
       E.Scalar (E.Prim (E.Unsigned it)) -> pure (it, CmpUlt it)
       start_t -> error $ "Start value in range has type " ++ prettyString start_t
 
-  let one = intConst it 1
-      negone = intConst it (-1)
-      default_step = case end of
-        DownToExclusive {} -> negone
-        ToInclusive {} -> one
-        UpToExclusive {} -> one
+  let (default_step, default_down) = case end of
+        DownToExclusive {} -> (intConst it (-1), True)
+        _ -> (intConst it 1, False)
+      cmp desc' op x y = letSubExp desc' $ I.BasicOp $ I.CmpOp op x y
+      sub x y = I.BasicOp $ I.BinOp (Sub it I.OverflowWrap) x y
 
-  (step, step_zero) <- case maybe_second' of
-    Just second' -> do
-      subtracted_step <-
-        letSubExp "subtracted_step" $
-          I.BasicOp $
-            I.BinOp (I.Sub it I.OverflowWrap) second' start'
-      step_zero <- letSubExp "step_zero" $ I.BasicOp $ I.CmpOp (I.CmpEq $ IntType it) start' second'
-      pure (subtracted_step, step_zero)
-    Nothing ->
-      pure (default_step, constant False)
+  (step, step_zero, step_down) <- case maybe_second' of
+    Just second' ->
+      (,,)
+        <$> letSubExp "step" (sub second' start')
+        <*> cmp "step_zero" (CmpEq $ IntType it) start' second'
+        <*> cmp "step_down" lt_op second' start'
+    Nothing -> pure (default_step, constant False, constant default_down)
 
-  step_sign <- letSubExp "s_sign" $ BasicOp $ I.UnOp (I.SSignum it) step
-  step_sign_i64 <- asIntS Int64 step_sign
+  (downwards, step_wrong_dir) <- case end of
+    DownToExclusive {} ->
+      (constant True,) <$> letSubExp "step_up" (I.BasicOp $ I.UnOp (I.Neg I.Bool) step_down)
+    UpToExclusive {} -> pure (constant False, step_down)
+    ToInclusive {} -> pure (step_down, constant False)
 
-  bounds_invalid_downwards <-
-    letSubExp "bounds_invalid_downwards" $
-      I.BasicOp $
-        I.CmpOp lt_op start' end'
-  bounds_invalid_upwards <-
-    letSubExp "bounds_invalid_upwards" $
-      I.BasicOp $
-        I.CmpOp lt_op end' start'
+  bounds_invalid_downwards <- cmp "bounds_invalid_downwards" lt_op start' end'
+  bounds_invalid_upwards <- cmp "bounds_invalid_upwards" lt_op end' start'
+  bounds_invalid <-
+    letSubExp "bounds_invalid"
+      =<< eIf
+        (eSubExp downwards)
+        (resultBodyM [bounds_invalid_downwards])
+        (resultBodyM [bounds_invalid_upwards])
 
-  (distance, step_wrong_dir, bounds_invalid) <- case end of
-    DownToExclusive {} -> do
-      step_wrong_dir <-
-        letSubExp "step_wrong_dir" $
-          I.BasicOp $
-            I.CmpOp (I.CmpEq $ IntType it) step_sign one
-      distance <-
-        letSubExp "distance" $
-          I.BasicOp $
-            I.BinOp (Sub it I.OverflowWrap) start' end'
-      distance_i64 <- asIntS Int64 distance
-      pure (distance_i64, step_wrong_dir, bounds_invalid_downwards)
-    UpToExclusive {} -> do
-      step_wrong_dir <-
-        letSubExp "step_wrong_dir" $
-          I.BasicOp $
-            I.CmpOp (I.CmpEq $ IntType it) step_sign negone
-      distance <- letSubExp "distance" $ I.BasicOp $ I.BinOp (Sub it I.OverflowWrap) end' start'
-      distance_i64 <- asIntS Int64 distance
-      pure (distance_i64, step_wrong_dir, bounds_invalid_upwards)
-    ToInclusive {} -> do
-      downwards <-
-        letSubExp "downwards" $
-          I.BasicOp $
-            I.CmpOp (I.CmpEq $ IntType it) step_sign negone
-      distance_downwards_exclusive <-
-        letSubExp "distance_downwards_exclusive" $
-          I.BasicOp $
-            I.BinOp (Sub it I.OverflowWrap) start' end'
-      distance_upwards_exclusive <-
-        letSubExp "distance_upwards_exclusive" $
-          I.BasicOp $
-            I.BinOp (Sub it I.OverflowWrap) end' start'
-
-      bounds_invalid <-
-        letSubExp "bounds_invalid"
-          =<< eIf
-            (eSubExp downwards)
-            (resultBodyM [bounds_invalid_downwards])
-            (resultBodyM [bounds_invalid_upwards])
-      distance_exclusive <-
-        letSubExp "distance_exclusive"
-          =<< eIf
-            (eSubExp downwards)
-            (resultBodyM [distance_downwards_exclusive])
-            (resultBodyM [distance_upwards_exclusive])
-      distance_exclusive_i64 <- asIntS Int64 distance_exclusive
-      distance <-
-        letSubExp "distance" $
-          I.BasicOp $
-            I.BinOp
-              (Add Int64 I.OverflowWrap)
-              distance_exclusive_i64
-              (intConst Int64 1)
-      pure (distance, constant False, bounds_invalid)
-
-  step_invalid <-
-    letSubExp "step_invalid" $
-      I.BasicOp $
-        I.BinOp I.LogOr step_wrong_dir step_zero
+  -- The distance to the end and the size of the step, computed in the element
+  -- type, are exact when read as unsigned integers.
+  distance <-
+    asIntZ Int64
+      =<< letSubExp "distance"
+      =<< eIf (eSubExp downwards) (eBody [pure $ sub start' end']) (eBody [pure $ sub end' start'])
+  step_size <-
+    asIntZ Int64
+      =<< letSubExp "step_size"
+      =<< eIf (eSubExp downwards) (eBody [pure $ sub (intConst it 0) step]) (resultBodyM [step])
 
   invalid <-
-    letSubExp "range_invalid" $
-      I.BasicOp $
-        I.BinOp I.LogOr step_invalid bounds_invalid
+    letSubExp "range_invalid"
+      =<< eAny [step_wrong_dir, step_zero, bounds_invalid]
   valid <- letSubExp "valid" $ I.BasicOp $ I.UnOp (I.Neg I.Bool) invalid
   cs <- assert "range_valid_c" valid errmsg
 
-  step_i64 <- asIntS Int64 step
-  pos_step <-
-    letSubExp "pos_step" $
-      I.BasicOp $
-        I.BinOp (Mul Int64 I.OverflowWrap) step_i64 step_sign_i64
-
   num_elems <-
-    certifying cs $
-      letSubExp "num_elems" $
-        I.BasicOp $
-          I.BinOp (SCeilDiv Int64 I.Unsafe) distance pos_step
+    certifying cs . letSubExp "num_elems" =<< case end of
+      ToInclusive {} ->
+        eBinOp
+          (Add Int64 I.OverflowWrap)
+          (eBinOp (UDiv Int64 I.Unsafe) (eSubExp distance) (eSubExp step_size))
+          (eSubExp $ intConst Int64 1)
+      _ -> pure $ I.BasicOp $ I.BinOp (UCeilDiv Int64 I.Unsafe) distance step_size
 
   se <- letSubExp desc (I.BasicOp $ I.Iota num_elems start' step it)
   pure [se]

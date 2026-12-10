@@ -139,6 +139,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * A mistake in bounds checking of backwards slices.
 
+* Various errors in the checking of range expressions.
+
 ## [0.29.1]
 
 ### Added

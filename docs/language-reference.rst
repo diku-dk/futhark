@@ -760,50 +760,55 @@ code.
 ``x..y...z``
 ............
 
-Construct a signed integer array whose first element is ``x`` and
-which proceeds with a stride of ``y-x`` until reaching ``z``
-(inclusive). The ``..y`` part can be elided in which case a stride of
-``1`` is used. All components must be of the same unsigned integer
-type.
+Construct an integer array whose first element is ``x`` and which proceeds with
+a stride of ``y-x`` until reaching ``z`` (inclusive). The ``..y`` part can be
+elided in which case a stride of ``1`` is used. All components must be of the
+same integer type.
 
-A run-time error occurs if ``z`` is less than ``x`` or ``y``, or if
-``x`` and ``y`` are the same value.
+A run-time error occurs in the following cases:
 
-In the general case, the size of the array produced by a range is
-unknown (see `Size types`_).  In a few cases, the size is known
-statically:
+  * if ``y > x`` and ``z < x``.
 
-  * ``0..<n`` has size ``n``.
+  * if ``y < x`` and ``z > x``.
 
-  * ``0..1..<n`` has size ``n``.
+  * if ``y == x``.
 
-  * ``1..2...n`` has size ``n``
+In the general case, the size of the array produced by a range is unknown (see
+`Size types`_). In some cases, the size is known statically when the elements
+are of type ``i64``:
+
+  * ``1..2...n`` has size ``n``.
+
+  * ``x...z`` has size ``z-x+1``.
 
 .. _range_upto:
 
 ``x..y..<z``
 ............
 
-Construct a signed integer array whose first elements is ``x``, and
-which proceeds upwards with a stride of ``y-x`` until reaching ``z``
-(exclusive).  The ``..y`` part can be elided in which case a stride of
-1 is used.  A run-time error occurs if ``z`` is less than ``x`` or
-``y``, or if ``x`` and ``y`` are the same value.
+Construct an integer array whose first element is ``x``, and which proceeds
+upwards with a stride of ``y-x`` until reaching ``z`` (exclusive). The ``..y``
+part can be elided in which case a stride of 1 is used.
 
-  * ``0..1..<n`` has size ``n``
+A run-time error occurs if ``z < x`` or if ``y <= x``.
 
-  * ``0..<n`` has size ``n``
+In some cases, the size is known statically when the elements are of type
+``i64``:
 
-This holds only if ``n`` is a variable or constant.
+  * ``0..1..<n`` has size ``n``.
+
+  * ``0..<n`` has size ``n``.
+
+  * ``x..<z`` has size ``z-x``.
 
 ``x..y..>z``
 ...............
 
-Construct a signed integer array whose first elements is ``x``, and
-which proceeds downwards with a stride of ``y-x`` until reaching ``z``
-(exclusive).  The ``..y`` part can be elided in which case a stride of
--1 is used.  A run-time error occurs if ``z`` is greater than ``x`` or
-``y``, or if ``x`` and ``y`` are the same value.
+Construct an integer array whose first element is ``x``, and which proceeds
+downwards with a stride of ``y-x`` until reaching ``z`` (exclusive). The ``..y``
+part can be elided in which case a stride of ``-1`` is used.
+
+A run-time error occurs if ``z > x`` or if ``y >= x``.
 
 ``e.f``
 ........
