@@ -132,6 +132,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Fixes to handling of recursive higher-order functions in defunctionalisation.
 
+* Complex size expressions used inside a branch could be moved outside of the
+  branch, which could cause compiler crashes.
+
 ## [0.29.1]
 
 ### Added
