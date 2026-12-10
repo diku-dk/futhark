@@ -3,8 +3,8 @@
 -- ==
 -- tags { autodiff }
 -- entry: fwd rev
--- input { [-2.5f64, -1f64, -0.5f64, 2f64] [1.5f64, -1.5f64, 0f64, -0f64] }
--- output { [-1f64, 1f64, -1f64, -1f64] }
+-- input { [-2.5f32, -1f32, -0.5f32, 2f32] [1.5f32, -1.5f32, 0f32, -0f32] }
+-- output { [-1f32, 1f32, -1f32, -1f32] }
 
-entry fwd = map2 (\x y -> jvp (\x -> f64.copysign x y) x 1)
-entry rev = map2 (\x y -> vjp (\x -> f64.copysign x y) x 1)
+entry fwd = map2 (\x y -> jvp (\x -> f32.copysign x y) x 1)
+entry rev = map2 (\x y -> vjp (\x -> f32.copysign x y) x 1)
