@@ -32,6 +32,7 @@ fn futrts_atanh32(a: f32) -> f32 { return atanh(a); }
 fn futrts_round_32(a: f32) -> f32 { return round(a); }
 fn futrts_ceil32(a: f32) -> f32 { return ceil(a); }
 fn futrts_floor32(a: f32) -> f32 { return floor(a); }
+fn futrts_trunc32(a: f32) -> f32 { return trunc(a); }
 fn futrts_ldexp32(a: f32, b: i32) -> f32 { return ldexp(a, b); }
 fn futrts_atan2_32(a: f32, b: f32) -> f32 { if (a == 0 && b == 0) { return 0; } return atan2(a, b); }
 fn futrts_atan2pi_32(a: f32, b: f32) -> f32 { return futrts_atan2_32(a, b) / 3.14159265358979323846; }

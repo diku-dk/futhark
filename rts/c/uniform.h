@@ -1156,6 +1156,10 @@ static inline uniform float futrts_floor32(uniform float x) {
   return floor(x);
 }
 
+static inline uniform float futrts_trunc32(uniform float x) {
+  return trunc(x);
+}
+
 static inline uniform float futrts_ceil32(uniform float x) {
   return ceil(x);
 }
@@ -1393,6 +1397,10 @@ static inline uniform double futrts_ceil64(uniform double x) {
 
 static inline uniform double futrts_floor64(uniform double x) {
   return floor(x);
+}
+
+static inline uniform double futrts_trunc64(uniform double x) {
+  return trunc(x);
 }
 
 static inline uniform bool futrts_isnan64(uniform double x) {
@@ -1803,6 +1811,10 @@ static inline uniform f16 futrts_round16(uniform f16 x) {
 
 static inline uniform f16 futrts_floor16(uniform f16 x) {
   return (uniform f16)floor((uniform float)x);
+}
+
+static inline uniform f16 futrts_trunc16(uniform f16 x) {
+  return (uniform f16)trunc((uniform float)x);
 }
 
 static inline uniform f16 futrts_ceil16(uniform f16 x) {

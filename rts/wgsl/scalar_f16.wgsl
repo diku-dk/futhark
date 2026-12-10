@@ -34,6 +34,7 @@ fn futrts_atanh16(a: f16) -> f16 { return atanh(a); }
 fn futrts_round_16(a: f16) -> f16 { return round(a); }
 fn futrts_ceil16(a: f16) -> f16 { return ceil(a); }
 fn futrts_floor16(a: f16) -> f16 { return floor(a); }
+fn futrts_trunc16(a: f16) -> f16 { return trunc(a); }
 fn futrts_ldexp16(a: f16, b: i32) -> f16 { return ldexp(a, b); }
 fn futrts_atan2_16(a: f16, b: f16) -> f16 { if (a == 0 && b == 0) { return 0; } return atan2(a, b); }
 fn futrts_atan2pi_16(a: f16, b: f16) -> f16 { return futrts_atan2_16(a, b) / 3.14159265358979323846; }

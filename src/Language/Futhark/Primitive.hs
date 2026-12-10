@@ -1399,6 +1399,10 @@ primFuns =
       f32 "floor32" floorFloat,
       f64 "floor64" floorDouble,
       --
+      f16 "trunc16" $ convFloat . truncFloat . convFloat,
+      f32 "trunc32" truncFloat,
+      f64 "trunc64" truncDouble,
+      --
       f16_2 "nextafter16" nextafter16,
       f32_2 "nextafter32" nextafterf,
       f64_2 "nextafter64" nextafter,

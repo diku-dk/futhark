@@ -1188,6 +1188,7 @@ SCALAR_FUN_ATTR float futrts_erfc32(float x) { return erfc(x); }
 SCALAR_FUN_ATTR float frem32(float x, float y) { return fmod(x, y); }
 SCALAR_FUN_ATTR float futrts_round32(float x) { return rint(x); }
 SCALAR_FUN_ATTR float futrts_floor32(float x) { return floor(x); }
+SCALAR_FUN_ATTR float futrts_trunc32(float x) { return trunc(x); }
 SCALAR_FUN_ATTR float futrts_ceil32(float x) { return ceil(x); }
 SCALAR_FUN_ATTR float futrts_nextafter32(float x, float y) { return nextafter(x, y); }
 SCALAR_FUN_ATTR float futrts_lerp32(float v0, float v1, float t) { return mix(v0, v1, t); }
@@ -1339,6 +1340,7 @@ SCALAR_FUN_ATTR float frem32(float x, float y) {
 }
 SCALAR_FUN_ATTR float futrts_round32(float x) { return round(x); }
 SCALAR_FUN_ATTR float futrts_floor32(float x) { return floor(x); }
+SCALAR_FUN_ATTR float futrts_trunc32(float x) { return trunc(x); }
 SCALAR_FUN_ATTR float futrts_ceil32(float x) { return ceil(x); }
 
 extern "C" unmasked uniform float nextafterf(uniform float x, uniform float y);
@@ -1426,6 +1428,7 @@ SCALAR_FUN_ATTR float futrts_erfc32(float x) { return erfcf(x); }
 SCALAR_FUN_ATTR float frem32(float x, float y) { return fmodf(x, y); }
 SCALAR_FUN_ATTR float futrts_round32(float x) { return rintf(x); }
 SCALAR_FUN_ATTR float futrts_floor32(float x) { return floorf(x); }
+SCALAR_FUN_ATTR float futrts_trunc32(float x) { return truncf(x); }
 SCALAR_FUN_ATTR float futrts_ceil32(float x) { return ceilf(x); }
 SCALAR_FUN_ATTR float futrts_nextafter32(float x, float y) { return nextafterf(x, y); }
 SCALAR_FUN_ATTR float futrts_lerp32(float v0, float v1, float t) { return v0 + (v1 - v0) * t; }
@@ -1634,6 +1637,7 @@ SCALAR_FUN_ATTR double futrts_nextafter64(double x, double y) {
 }
 
 SCALAR_FUN_ATTR double futrts_floor64(double x) { return floor(x); }
+SCALAR_FUN_ATTR double futrts_trunc64(double x) { return trunc(x); }
 SCALAR_FUN_ATTR bool futrts_isnan64(double x) { return isnan(x); }
 
 SCALAR_FUN_ATTR int8_t fptosi_f64_i8(double x) {
@@ -1876,6 +1880,7 @@ SCALAR_FUN_ATTR double futrts_round64(double x) { return rint(x); }
 SCALAR_FUN_ATTR double futrts_ceil64(double x) { return ceil(x); }
 SCALAR_FUN_ATTR double futrts_nextafter64(double x, double y) { return nextafter(x, y); }
 SCALAR_FUN_ATTR double futrts_floor64(double x) { return floor(x); }
+SCALAR_FUN_ATTR double futrts_trunc64(double x) { return trunc(x); }
 SCALAR_FUN_ATTR bool futrts_isnan64(double x) { return isnan(x); }
 SCALAR_FUN_ATTR bool futrts_isinf64(double x) { return isinf(x); }
 

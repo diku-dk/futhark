@@ -5,9 +5,11 @@ module Futhark.Util.CMath
   ( roundFloat,
     ceilFloat,
     floorFloat,
+    truncFloat,
     roundDouble,
     ceilDouble,
     floorDouble,
+    truncDouble,
     nextafterf,
     nextafter,
     lgamma,
@@ -43,6 +45,10 @@ foreign import ccall "floor" c_floor :: Double -> Double
 
 foreign import ccall "floorf" c_floorf :: Float -> Float
 
+foreign import ccall "trunc" c_trunc :: Double -> Double
+
+foreign import ccall "truncf" c_truncf :: Float -> Float
+
 -- | Round a single-precision floating point number correctly.
 roundFloat :: Float -> Float
 roundFloat = c_nearbyintf
@@ -55,6 +61,10 @@ ceilFloat = c_ceilf
 floorFloat :: Float -> Float
 floorFloat = c_floorf
 
+-- | Round a single-precision floating point number towards zero correctly.
+truncFloat :: Float -> Float
+truncFloat = c_truncf
+
 -- | Round a double-precision floating point number correctly.
 roundDouble :: Double -> Double
 roundDouble = c_nearbyint
@@ -66,6 +76,10 @@ ceilDouble = c_ceil
 -- | Round a double-precision floating point number downwards correctly.
 floorDouble :: Double -> Double
 floorDouble = c_floor
+
+-- | Round a double-precision floating point number towards zero correctly.
+truncDouble :: Double -> Double
+truncDouble = c_trunc
 
 foreign import ccall "nextafter" c_nextafter :: Double -> Double -> Double
 

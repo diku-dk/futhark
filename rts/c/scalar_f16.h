@@ -150,6 +150,7 @@ SCALAR_FUN_ATTR f16 futrts_erfc16(f16 x) { return erfc(x); }
 SCALAR_FUN_ATTR f16 frem16(f16 x, f16 y) { return fmod(x, y); }
 SCALAR_FUN_ATTR f16 futrts_round16(f16 x) { return rint(x); }
 SCALAR_FUN_ATTR f16 futrts_floor16(f16 x) { return floor(x); }
+SCALAR_FUN_ATTR f16 futrts_trunc16(f16 x) { return trunc(x); }
 SCALAR_FUN_ATTR f16 futrts_ceil16(f16 x) { return ceil(x); }
 SCALAR_FUN_ATTR f16 futrts_nextafter16(f16 x, f16 y) { return nextafter(x, y); }
 SCALAR_FUN_ATTR f16 futrts_lerp16(f16 v0, f16 v1, f16 t) { return mix(v0, v1, t); }
@@ -233,6 +234,7 @@ SCALAR_FUN_ATTR f16 frem16(f16 x, f16 y) {
 }
 SCALAR_FUN_ATTR f16 futrts_round16(f16 x) { return (float16)round((float)x); }
 SCALAR_FUN_ATTR f16 futrts_floor16(f16 x) { return (float16)floor((float)x); }
+SCALAR_FUN_ATTR f16 futrts_trunc16(f16 x) { return (float16)trunc((float)x); }
 SCALAR_FUN_ATTR f16 futrts_ceil16(f16 x) { return (float16)ceil((float)x); }
 SCALAR_FUN_ATTR f16 futrts_nextafter16(f16 x, f16 y) { return (float16)futrts_nextafter32((float)x, (float) y); }
 SCALAR_FUN_ATTR f16 futrts_lerp16(f16 v0, f16 v1, f16 t) { return v0 + (v1 - v0) * t; }
@@ -279,6 +281,7 @@ SCALAR_FUN_ATTR f16 futrts_erfc16(f16 x) { return erfcf(x); }
 SCALAR_FUN_ATTR f16 frem16(f16 x, f16 y) { return fmodf(x, y); }
 SCALAR_FUN_ATTR f16 futrts_round16(f16 x) { return rintf(x); }
 SCALAR_FUN_ATTR f16 futrts_floor16(f16 x) { return hfloor(x); }
+SCALAR_FUN_ATTR f16 futrts_trunc16(f16 x) { return htrunc(x); }
 SCALAR_FUN_ATTR f16 futrts_ceil16(f16 x) { return hceil(x); }
 SCALAR_FUN_ATTR f16 futrts_nextafter16(f16 x, f16 y) { return __ushort_as_half(halfbitsnextafter(__half_as_ushort(x), __half_as_ushort(y))); }
 SCALAR_FUN_ATTR f16 futrts_lerp16(f16 v0, f16 v1, f16 t) { return v0 + (v1 - v0) * t; }
@@ -371,6 +374,7 @@ SCALAR_FUN_ATTR f16 futrts_erfc16(f16 x) { return futrts_erfc32(x); }
 SCALAR_FUN_ATTR f16 fmod16(f16 x, f16 y) { return fmod32(x, y); }
 SCALAR_FUN_ATTR f16 futrts_round16(f16 x) { return futrts_round32(x); }
 SCALAR_FUN_ATTR f16 futrts_floor16(f16 x) { return futrts_floor32(x); }
+SCALAR_FUN_ATTR f16 futrts_trunc16(f16 x) { return futrts_trunc32(x); }
 SCALAR_FUN_ATTR f16 futrts_ceil16(f16 x) { return futrts_ceil32(x); }
 SCALAR_FUN_ATTR f16 futrts_nextafter16(f16 x, f16 y) { return halfbits2float(halfbitsnextafter(float2halfbits(x), float2halfbits(y))); }
 SCALAR_FUN_ATTR f16 futrts_lerp16(f16 v0, f16 v1, f16 t) { return futrts_lerp32(v0, v1, t); }

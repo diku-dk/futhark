@@ -1053,7 +1053,7 @@ module f64 : (float with t = f64 with int_t = u64) = {
 
   def ceil = intrinsics.ceil64
   def floor = intrinsics.floor64
-  def trunc (x: f64) : f64 = i64 (i64m.f64 x)
+  def trunc = intrinsics.trunc64
 
   def round = intrinsics.round64
 
@@ -1178,7 +1178,7 @@ module f32 : (float with t = f32 with int_t = u32) = {
 
   def ceil = intrinsics.ceil32
   def floor = intrinsics.floor32
-  def trunc (x: f32) : f32 = i32 (i32m.f32 x)
+  def trunc = intrinsics.trunc32
 
   def round = intrinsics.round32
 
@@ -1307,7 +1307,7 @@ module f16 : (float with t = f16 with int_t = u16) = {
 
   def ceil = intrinsics.ceil16
   def floor = intrinsics.floor16
-  def trunc (x: f16) : f16 = i16 (i16m.f16 x)
+  def trunc = intrinsics.trunc16
 
   def round = intrinsics.round16
 
