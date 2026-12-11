@@ -16,4 +16,14 @@ for file in *.fut; do
     fi
 done
 
+if futhark fmt --check < if.fut > /dev/null 2>&1; then
+    echo "--check accepted unformatted standard input"
+    diff_error=1
+fi
+
+if [ "$(futhark fmt --check if.fut lambda.fut 2>&1 | grep -c 'not formatted')" != 2 ]; then
+    echo "--check did not report every unformatted file"
+    diff_error=1
+fi
+
 exit $diff_error

@@ -114,6 +114,11 @@ The following directives are supported:
 
   Shows the result of executing the Futhark expression ``e``.
 
+* ``> :string e``
+
+   Evaluate Futhark expression ``e``, which must have type ``[]u8``, and show result as string.
+   It is assumed that the byte array contains valid UTF-8 bytes.
+
 * ``> :video e[; parameters...]``
 
   Creates a video from ``e``.  The optional parameters are lines of

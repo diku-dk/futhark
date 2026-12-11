@@ -36,10 +36,9 @@ ruleMatch _ pat _ (cond, cases, defbody, ifdec)
   | (impossible, cases') <- partition (caseNeverMatches cond) cases,
     not $ null impossible =
       Simplify $ letBind pat $ Match cond cases' defbody ifdec
--- Find new default case.
+-- Find new default case. Cases after it can never be reached.
 ruleMatch _ pat _ (cond, cases, _, ifdec)
-  | (always_matches, cases') <- partition (caseAlwaysMatches cond) cases,
-    new_default : _ <- reverse always_matches =
+  | (cases', new_default : _) <- break (caseAlwaysMatches cond) cases =
       Simplify $ letBind pat $ Match cond cases' (caseBody new_default) ifdec
 -- Remove caseless match.
 ruleMatch _ pat aux (_, [], defbody, _) = Simplify $ do

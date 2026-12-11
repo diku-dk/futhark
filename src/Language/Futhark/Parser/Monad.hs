@@ -24,7 +24,6 @@ module Language.Futhark.Parser.Monad
     addAttr,
     twoDotsRange,
     SyntaxError (..),
-    emptyArrayError,
     parseError,
     parseErrorAt,
     backOneCol,
@@ -197,24 +196,21 @@ parseError (L loc DOC {}, _) =
 parseError (L loc (ERROR "\""), _) =
   parseErrorAt (locOf loc) $
     Just "Unclosed string literal."
-parseError (L loc _, expected) = do
+parseError (L loc tok, expected) = do
   input <- lift $ gets parserInput
   offset <- lift $ gets parserOffset
   let ~(Loc (Pos _ _ _ beg) (Pos _ _ _ end)) = locOf loc
       tok_src = T.take (end - beg) $ T.drop (beg - offset) input
   parseErrorAt loc . Just . T.unlines $
-    [ "Unexpected token: '" <> tok_src <> "'",
+    [ case tok of
+        ERROR e -> e
+        _ -> "Unexpected token: '" <> tok_src <> "'",
       "Expected one of the following: " <> T.unwords (map T.pack expected)
     ]
 
 parseErrorAt :: (Located loc) => loc -> Maybe T.Text -> ParserMonad a
 parseErrorAt loc Nothing = throwError $ SyntaxError (locOf loc) "Syntax error."
 parseErrorAt loc (Just s) = throwError $ SyntaxError (locOf loc) s
-
-emptyArrayError :: Loc -> ParserMonad a
-emptyArrayError loc =
-  parseErrorAt loc $
-    Just "write empty arrays as 'empty(t)', for element type 't'.\n"
 
 twoDotsRange :: Loc -> ParserMonad a
 twoDotsRange loc = parseErrorAt loc $ Just "use '...' for ranges, not '..'.\n"

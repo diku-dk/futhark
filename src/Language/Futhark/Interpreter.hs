@@ -595,20 +595,9 @@ indexesFor start end stride n
     inBounds i = i >= 0 && i < n
 
     slice =
-      case (start, end, stride) of
-        (Just start', _, _) ->
-          let end' = fromMaybe n end
-           in (start', end', fromMaybe 1 stride)
-        (Nothing, Just end', _) ->
-          let start' = 0
-           in (start', end', fromMaybe 1 stride)
-        (Nothing, Nothing, Just stride') ->
-          ( if stride' > 0 then 0 else n - 1,
-            if stride' > 0 then n else -1,
-            stride'
-          )
-        (Nothing, Nothing, Nothing) ->
-          (0, n, 1)
+      let stride' = fromMaybe 1 stride
+          (start_def, end_def) = if stride' > 0 then (0, n) else (n - 1, -1)
+       in (fromMaybe start_def start, fromMaybe end_def end, stride')
 
 -- | 'signum', but with 0 as 1.
 signum' :: (Eq p, Num p) => p -> p

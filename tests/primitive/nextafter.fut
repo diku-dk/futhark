@@ -2,9 +2,17 @@
 -- tags { no_webgpu no_metal }
 -- entry: test_f16
 -- input { [0f16, 0f16, -0f16, f16.nan] [1f16, -1f16, 0f16, f16.inf] }
--- output { [0.0f16, -0.0f16, 0.0f16, f16.nan] }
+-- output { [5.96e-8f16, -5.96e-8f16, 0.0f16, f16.nan] }
 
 entry test_f16 = map2 f16.nextafter
+
+-- ==
+-- entry: test_f16_bits
+-- no_ispc input { [0f16, 1f16, 3f16, -0f16] [1f16, 2f16, 0f16, -1f16] }
+-- output { [1i16, 1i16, -1i16, 1i16] }
+
+entry test_f16_bits (xs: []f16) (ys: []f16) =
+  map2 (\x y -> i16.u16 (f16.to_bits (f16.nextafter x y) - f16.to_bits x)) xs ys
 
 -- ==
 -- entry: test_f32

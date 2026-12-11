@@ -58,7 +58,9 @@ class opaque(object):
             t = layout[i]
             if t in self.opaques:
                 return opaque(
-                    layout[i], self.opaques, *self.data[sum(ks[0:i]) : ks[i]]
+                    layout[i],
+                    self.opaques,
+                    *self.data[sum(ks[0:i]) : sum(ks[0 : i + 1])]
                 )
             else:
                 return self.data[sum(ks[0:i])]

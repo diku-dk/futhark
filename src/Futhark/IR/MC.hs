@@ -57,6 +57,9 @@ instance BuilderOps (Engine.Wise MC)
 
 instance PrettyRep MC
 
+instance TraverseOpBodies MC where
+  traverseOpBodies = traverseMCOpBodies traverseSOACBodies
+
 instance TraverseOpBodies (Engine.Wise MC) where
   traverseOpBodies = traverseMCOpBodies traverseSOACBodies
 

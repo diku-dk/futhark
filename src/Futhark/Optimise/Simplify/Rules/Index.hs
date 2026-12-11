@@ -140,16 +140,11 @@ simplifyIndexing vtable seType idd (Slice inds) consuming consumed =
             i_stride' <- asIntS to_it i_stride
             let mul = BinOpExp $ Mul to_it OverflowWrap
                 add = BinOpExp $ Add to_it OverflowWrap
+                int = primExpFromSubExp (IntType to_it)
             i_offset'' <-
-              toSubExp "iota_offset" $
-                ( primExpFromSubExp (IntType to_it) x
-                    `mul` primExpFromSubExp (IntType to_it) s
-                )
-                  `add` primExpFromSubExp (IntType to_it) i_offset'
+              toSubExp "iota_offset" $ int x `add` (int i_offset' `mul` int s)
             i_stride'' <-
-              letSubExp "iota_offset" $
-                BasicOp $
-                  BinOp (Mul Int64 OverflowWrap) s i_stride'
+              toSubExp "iota_stride" $ int s `mul` int i_stride'
             fmap (SubExpResult cs) $
               letSubExp "slice_iota" $
                 BasicOp $

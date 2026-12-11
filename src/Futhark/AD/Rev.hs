@@ -20,6 +20,7 @@ import Futhark.AD.Rev.SOAC
 import Futhark.AD.Shared
 import Futhark.Analysis.PrimExp.Convert
 import Futhark.Builder
+import Futhark.Error (compilerLimitation)
 import Futhark.IR.SOACS
 import Futhark.Tools
 import Futhark.Transform.Rename
@@ -55,6 +56,9 @@ diffBasicOp pat aux e m =
     CmpOp {} ->
       void $ commonBasicOp pat aux e m
     --
+    ConvOp op _
+      | piecewiseConstant op ->
+          void $ commonBasicOp pat aux e m
     ConvOp op x -> do
       (_pat_v, pat_adj) <- commonBasicOp pat aux e m
       returnSweepCode $ do
@@ -273,6 +277,8 @@ diffStm stm@(Let pat _ (Apply f args _ _)) m
                   toExp $ convert ret argt $ primExpFromSubExp ret pat_adj' ~*~ deriv
 
       zipWithM_ updateSubExpAdj (map fst args) contribs
+  | otherwise =
+      compilerLimitation "Cannot differentiate non-inlined functions."
 diffStm stm@(Let pat _ (Match ses cases defbody _)) m = do
   addStm stm
   m
@@ -309,7 +315,6 @@ diffStm (Let pat aux loop@Loop {}) m =
 -- See Note [Adjoints of accumulators]
 diffStm (Let pat aux (WithAcc inputs lam)) m =
   diffWithAcc vjpOps pat aux inputs lam m
-diffStm stm _ = error $ "diffStm unhandled:\n" ++ prettyString stm
 
 diffStms :: Stms SOACS -> ADM ()
 diffStms all_stms

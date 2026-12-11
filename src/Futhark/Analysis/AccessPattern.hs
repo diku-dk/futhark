@@ -27,6 +27,7 @@ import Data.Foldable
 import Data.List qualified as L
 import Data.Map.Strict qualified as M
 import Data.Maybe
+import Futhark.Error
 import Futhark.IR.Aliases
 import Futhark.IR.GPU
 import Futhark.IR.GPUMem
@@ -586,8 +587,9 @@ analyseGPUBody :: (Analyse rep) => Body rep -> Context rep -> (Context rep, Inde
 analyseGPUBody body ctx =
   analyseStmsPrimitive ctx $ stmsToList $ bodyStms body
 
+-- | SOACs must have been removed before running this pass.
 analyseOtherOp :: Context rep -> [VName] -> (Context rep, IndexTable rep)
-analyseOtherOp ctx _ = (ctx, mempty)
+analyseOtherOp _ _ = compilerBugS "analyseOtherOp: unexpected SOAC."
 
 -- | Returns an intmap of names, to be used as dependencies in construction of
 -- VariableInfos.

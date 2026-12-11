@@ -10,6 +10,7 @@ module Language.Futhark.Parser.Lexer.Tokens
     mkQualId,
     tokenC,
     tokenS,
+    tokenE,
     suffZero,
     tryRead,
     decToken,
@@ -138,10 +139,10 @@ mkQualId s = case reverse $ T.splitOn "." s of
 suffZero :: T.Text -> T.Text
 suffZero s = if T.last s == '.' then s <> "0" else s
 
-tryRead :: (Read a) => String -> T.Text -> a
+tryRead :: (Read a) => T.Text -> T.Text -> Either T.Text a
 tryRead desc s = case reads s' of
-  [(x, "")] -> x
-  _ -> error $ "Invalid " ++ desc ++ " literal: `" ++ T.unpack s ++ "'."
+  [(x, "")] -> Right x
+  _ -> Left $ "Invalid " <> desc <> " literal: `" <> s <> "'."
   where
     s' = T.unpack s
 
@@ -188,6 +189,10 @@ romToken f = tokenS $ f . fromRoman
 {-# INLINE tokenS #-}
 tokenS :: (T.Text -> a) -> BS.ByteString -> a
 tokenS f = f . T.decodeUtf8 . BS.toStrict
+
+{-# INLINE tokenE #-}
+tokenE :: (a -> Token) -> (T.Text -> Either T.Text a) -> BS.ByteString -> Token
+tokenE f g = either ERROR f . g . T.decodeUtf8 . BS.toStrict
 
 symbol :: [Name] -> Name -> Token
 symbol [] q

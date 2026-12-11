@@ -27,42 +27,40 @@ SCALAR_FUN_ATTR int8_t atomic_cmpxchg_i8_global(volatile __global int8_t *p,
   volatile __global int32_t *p32 = (volatile __global int32_t*)((uintptr_t)p & ~0x3);
 
   int shift = offset * 8;
-  int32_t mask = 0xff << shift;
-  int32_t shifted_val = val << shift;
-  int32_t shifted_cmp = cmp << shift;
+  uint32_t mask = 0xffu << shift;
+  uint32_t shifted_val = (uint32_t)(uint8_t)val << shift;
+  uint32_t shifted_cmp = (uint32_t)(uint8_t)cmp << shift;
 
+  // Retry only while the other parts of the word differ from our guess.
   uint32_t old = shifted_cmp;
-  uint32_t upd = shifted_val;
   uint32_t got;
-
-  while ((got=atomic_cmpxchg_i32_global(p32, old, upd)) != old) {
+  while ((got=atomic_cmpxchg_i32_global(p32, old, (old & ~mask) | shifted_val)) != old
+         && (got & mask) == shifted_cmp) {
     old = got;
-    upd = (old & ~mask) | shifted_val;
   }
 
-  return old >> shift;
+  return got >> shift;
 }
 
 SCALAR_FUN_ATTR int8_t atomic_cmpxchg_i8_shared(volatile __local int8_t *p,
                                                 int8_t cmp, int8_t val) {
-  int offset = ((uintptr_t)p >> 1 & 3);
+  int offset = ((uintptr_t)p & 3);
   volatile __local int32_t *p32 = (volatile __local int32_t*)((uintptr_t)p & ~0x3);
 
   int shift = offset * 8;
-  int32_t mask = 0xff << shift;
-  int32_t shifted_val = val << shift;
-  int32_t shifted_cmp = cmp << shift;
+  uint32_t mask = 0xffu << shift;
+  uint32_t shifted_val = (uint32_t)(uint8_t)val << shift;
+  uint32_t shifted_cmp = (uint32_t)(uint8_t)cmp << shift;
 
+  // Retry only while the other parts of the word differ from our guess.
   uint32_t old = shifted_cmp;
-  uint32_t upd = shifted_val;
   uint32_t got;
-
-  while ((got=atomic_cmpxchg_i32_shared(p32, old, upd)) != old) {
+  while ((got=atomic_cmpxchg_i32_shared(p32, old, (old & ~mask) | shifted_val)) != old
+         && (got & mask) == shifted_cmp) {
     old = got;
-    upd = (old & ~mask) | shifted_val;
   }
 
-  return old >> shift;
+  return got >> shift;
 }
 
 // Convenience macro for arithmetic.
@@ -72,13 +70,12 @@ SCALAR_FUN_ATTR int8_t atomic_cmpxchg_i8_shared(volatile __local int8_t *p,
     int offset = ((uintptr_t)p & 3);                                    \
     volatile __global int32_t *p32 = (volatile __global int32_t*)((uintptr_t)p & ~0x3); \
     int shift = offset * 8;                                             \
-    int32_t mask = 0xff << shift;                                       \
-    int32_t old = 0;                                                    \
-    int32_t upd = mask & (op(old >> shift, val) << shift);              \
-    int32_t saw;                                                        \
-    while ((saw=atomic_cmpxchg_i32_global(p32, old, upd)) != old) {     \
+    uint32_t mask = 0xffu << shift;                                     \
+    uint32_t old = 0;                                                   \
+    uint32_t saw;                                                       \
+    while ((saw=atomic_cmpxchg_i32_global(p32, old,                     \
+                (old & ~mask) | (uint32_t)(uint8_t)op(old >> shift, val) << shift)) != old) { \
       old = saw;                                                        \
-      upd = (old & ~mask) | ((op(old >> shift, val)) << shift);         \
     }                                                                   \
     return old >> shift;                                                \
   }                                                                     \
@@ -87,13 +84,12 @@ SCALAR_FUN_ATTR int8_t atomic_cmpxchg_i8_shared(volatile __local int8_t *p,
     int offset = ((uintptr_t)p & 3);                                    \
     volatile __local int32_t *p32 = (volatile __local int32_t*)((uintptr_t)p & ~0x3); \
     int shift = offset * 8;                                             \
-    int32_t mask = 0xff << shift;                                       \
-    int32_t old = 0;                                                    \
-    int32_t upd = mask & ((op(old >> shift, val)) << shift);            \
-    int32_t saw;                                                        \
-    while ((saw=atomic_cmpxchg_i32_shared(p32, old, upd)) != old) {     \
+    uint32_t mask = 0xffu << shift;                                     \
+    uint32_t old = 0;                                                   \
+    uint32_t saw;                                                       \
+    while ((saw=atomic_cmpxchg_i32_shared(p32, old,                     \
+                (old & ~mask) | (uint32_t)(uint8_t)op(old >> shift, val) << shift)) != old) { \
       old = saw;                                                        \
-      upd = (old & ~mask) | ((op(old >> shift, val)) << shift);         \
     }                                                                   \
     return old >> shift;                                                \
   }

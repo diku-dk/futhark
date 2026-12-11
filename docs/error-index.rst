@@ -213,7 +213,7 @@ function:
 .. _size-expression-bind:
 
 "Size expression with binding is replaced by unknown size."
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 To illustrate this error, consider the following program
 
@@ -227,6 +227,21 @@ Intuitively, the type of ``a`` should be ``[let n = 10 in n+n]i32``,
 but this puts a binding into a size expression, which is invalid.
 Therefore, the type checker invents an :term:`unknown size`
 variable, say ``l``, and assigns ``a`` the type ``[l]i32``.
+
+.. _size-expression-bind-forbidden:
+
+"Size expression with binding is forbidden."
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+It is not allowed to have a size expression with internal variable bindings
+directly in a size annotation, such as the following:
+
+.. code-block:: futhark
+
+   arr :> [(\x -> x * 2) n]
+
+The workaround is to just not do this, for example by lifting the expression
+into a ``let``-bound variable.
 
 .. _inaccessible-size:
 

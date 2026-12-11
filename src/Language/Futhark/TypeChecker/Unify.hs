@@ -18,6 +18,7 @@ module Language.Futhark.TypeChecker.Unify
     dimNotes,
     normTypeFully,
     unify,
+    unifyRet,
     unifyMostCommon,
     doUnification,
   )
@@ -323,16 +324,16 @@ isNonRigid v constraints = do
 type UnifySizes m =
   BreadCrumbs -> [VName] -> (VName -> Maybe Int) -> Exp -> Exp -> m ()
 
+-- | Unify two types that may quantify existential sizes. Unification of
+-- function types reduces to this for their return types.
 unifyWith ::
   (MonadUnify m) =>
   UnifySizes m ->
   Usage ->
-  [VName] ->
-  BreadCrumbs ->
-  StructType ->
-  StructType ->
+  StructRetType ->
+  StructRetType ->
   m ()
-unifyWith onDims usage = subunify False
+unifyWith onDims usage = subunifyRet False mempty mempty
   where
     swap True x y = (y, x)
     swap False x y = (x, y)
@@ -406,70 +407,18 @@ unifyWith onDims usage = subunify False
                     </> indent 2 (pretty b2)
                     </> "have incompatible freshness."
             | otherwise -> do
-                -- Introduce the existentials as size variables so they
-                -- are subject to unification.  We will remove them again
-                -- afterwards.
-                let (r1, r2) =
-                      swap
-                        ord
-                        (Size Nothing $ Usage Nothing mempty)
-                        (UnknownSize mempty RigidUnify)
-                lvl <- curLevel
-                modifyConstraints (M.fromList (map (,(lvl, r1)) b1_dims) <>)
-                modifyConstraints (M.fromList (map (,(lvl, r2)) b2_dims) <>)
-
-                let bound' = bound <> mapMaybe pname [p1, p2] <> b1_dims <> b2_dims
                 subunify
                   (not ord)
                   bound
                   (matching "When matching parameter types." <> bcs)
                   a1
                   a2
-                subunify
+                subunifyRet
                   ord
-                  bound'
+                  (bound <> mapMaybe pname [p1, p2])
                   (matching "When matching return types." <> bcs)
-                  (toStruct b1')
-                  (toStruct b2')
-
-                -- If a flexible existential size was resolved to a pending
-                -- instantiated size, then that size is existential. This is how
-                -- a hole absorbs an existential size from a type it is unified
-                -- with. See Note [Size Inference] in
-                -- Language.Futhark.TypeChecker.Terms.
-                constraints_after <- getConstraints
-                -- An existential that was already registered as a
-                -- rigid unknown size before we made it unifiable
-                -- above (e.g. a pending instantiated size bound by
-                -- checkApply) stands for a size that is actually
-                -- computed somewhere, so absorbing it incurs a
-                -- causality obligation.
-                let rigidPre d = case snd <$> M.lookup d constraints of
-                      Just (UnknownSize dloc _)
-                        | dloc == mempty -> Just $ locOf usage
-                        | otherwise -> Just dloc
-                      _ -> Nothing
-                    existentialise d v usage' =
-                      modifyConstraints $
-                        M.adjust (fmap $ const $ ExistentialSize (Just d) (rigidPre d) usage') v
-                    absorbExt d
-                      | Just (Size (Just de) _) <- snd <$> M.lookup d constraints_after,
-                        Var de_v _ _ <- applySubst (`lookupSubst` constraints_after) de =
-                          case snd <$> M.lookup (qualLeaf de_v) constraints_after of
-                            Just (InstSize src usage')
-                              | absorbable src ->
-                                  existentialise d (qualLeaf de_v) usage'
-                            Just (CopySize c _ usage')
-                              | Just (InstSize src _) <- snd <$> M.lookup c constraints_after,
-                                absorbable src ->
-                                  existentialise d c usage'
-                            _ -> pure ()
-                      | otherwise = pure ()
-                mapM_ absorbExt (b1_dims <> b2_dims)
-
-                -- Delete the size variables we introduced to represent the
-                -- existential sizes.
-                modifyConstraints $ \m -> L.foldl' (flip M.delete) m (b1_dims <> b2_dims)
+                  (RetType b1_dims $ toStruct b1')
+                  (RetType b2_dims $ toStruct b2')
             where
               (b1', b2') =
                 -- Replace one parameter name with the other in the
@@ -498,6 +447,62 @@ unifyWith onDims usage = subunify False
               (arrayOf (Shape t1_ds) (Scalar t1_et))
               (arrayOf (Shape t2_ds) (Scalar t2_et))
         _ -> failure
+
+    subunifyRet ord bound bcs (RetType [] t1) (RetType [] t2) =
+      subunify ord bound bcs t1 t2
+    subunifyRet ord bound bcs (RetType t1_dims t1) (RetType t2_dims t2) = do
+      constraints <- getConstraints
+
+      -- Introduce the existentials as size variables so they are subject to
+      -- unification: those of the expected type may become any size, while
+      -- those of the actual type are distinct from every other size. We will
+      -- remove them again afterwards.
+      let (r1, r2) =
+            swap
+              ord
+              (Size Nothing $ Usage Nothing mempty)
+              (UnknownSize mempty RigidUnify)
+      lvl <- curLevel
+      modifyConstraints (M.fromList (map (,(lvl, r1)) t1_dims) <>)
+      modifyConstraints (M.fromList (map (,(lvl, r2)) t2_dims) <>)
+
+      subunify ord (bound <> t1_dims <> t2_dims) bcs t1 t2
+
+      -- If a flexible existential size was resolved to a pending instantiated
+      -- size, then that size is existential. This is how a hole absorbs an
+      -- existential size from a type it is unified with. See Note [Size
+      -- Inference] in Language.Futhark.TypeChecker.Terms.
+      constraints_after <- getConstraints
+      -- An existential that was already registered as a rigid unknown size
+      -- before we made it unifiable above (e.g. a pending instantiated size
+      -- bound by checkApply) stands for a size that is actually computed
+      -- somewhere, so absorbing it incurs a causality obligation.
+      let rigidPre d = case snd <$> M.lookup d constraints of
+            Just (UnknownSize dloc _)
+              | dloc == mempty -> Just $ locOf usage
+              | otherwise -> Just dloc
+            _ -> Nothing
+          existentialise d v usage' =
+            modifyConstraints $
+              M.adjust (fmap $ const $ ExistentialSize (Just d) (rigidPre d) usage') v
+          absorbExt d
+            | Just (Size (Just de) _) <- snd <$> M.lookup d constraints_after,
+              Var de_v _ _ <- applySubst (`lookupSubst` constraints_after) de =
+                case snd <$> M.lookup (qualLeaf de_v) constraints_after of
+                  Just (InstSize src usage')
+                    | absorbable src ->
+                        existentialise d (qualLeaf de_v) usage'
+                  Just (CopySize c _ usage')
+                    | Just (InstSize src _) <- snd <$> M.lookup c constraints_after,
+                      absorbable src ->
+                        existentialise d c usage'
+                  _ -> pure ()
+            | otherwise = pure ()
+      mapM_ absorbExt (t1_dims <> t2_dims)
+
+      -- Delete the size variables we introduced to represent the
+      -- existential sizes.
+      modifyConstraints $ \m -> L.foldl' (flip M.delete) m (t1_dims <> t2_dims)
 
 anyBound :: [VName] -> ExpBase Info VName -> Bool
 anyBound bound e = any (`S.member` fvVars (freeInExp e)) bound
@@ -627,7 +632,16 @@ unifySizes usage bcs bound _ e1 e2 = do
 
 -- | Unifies two types.
 unify :: (MonadUnify m) => Usage -> StructType -> StructType -> m ()
-unify usage = unifyWith (unifySizes usage) usage mempty mempty
+unify usage t1 t2 = unifyWith (unifySizes usage) usage (RetType [] t1) (RetType [] t2)
+
+-- | Like 'unify', but for types that may quantify existential sizes, such as
+-- the return types of functions. The existential sizes of the first
+-- (expected) type may become any size, while those of the second (actual)
+-- type are distinct from every other size. This is the rule by which a
+-- function type matches another one (e.g. in a module type), applied to its
+-- return type.
+unifyRet :: (MonadUnify m) => Usage -> StructRetType -> StructRetType -> m ()
+unifyRet usage = unifyWith (unifySizes usage) usage
 
 -- | Link a size variable to an expression. The variables of the expression must
 -- be visible where the size variable is introduced, which is checked by
@@ -780,7 +794,7 @@ unifyMostCommon usage t1 t2 = do
             linkVarToDim usage bcs mempty (qualLeaf v2) lvl2 e1
       onDims _ _ _ _ _ = pure ()
 
-  unifyWith onDims usage mempty mempty t1 t2
+  unifyWith onDims usage (RetType [] t1) (RetType [] t2)
   t1' <- normTypeFully t1
   t2' <- normTypeFully t2
   newDimOnMismatch (locOf usage) t1' t2'

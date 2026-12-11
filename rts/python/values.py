@@ -137,12 +137,31 @@ def parse_hex_int(f):
     return str(int(s, 16)).encode("utf8")  # ugh
 
 
+# Assumes '0b' has already been read
+def parse_bin_int(f):
+    s = b""
+    c = f.get_char()
+    while c:
+        if c in b"01":
+            s += c
+            c = f.get_char()
+        elif c == b"_":
+            c = f.get_char()  # skip _
+        else:
+            f.unget_char(c)
+            break
+    return str(int(s, 2)).encode("utf8")
+
+
 def parse_int(f):
     s = b""
     c = f.get_char()
     if c == b"0" and f.peek_char() in (b"x", b"X"):
         c = f.get_char()  # skip X
         return parse_hex_int(f)
+    elif c == b"0" and f.peek_char() in (b"b", b"B"):
+        c = f.get_char()  # skip B
+        return parse_bin_int(f)
     else:
         while c != None:
             if c.isdigit():
@@ -739,7 +758,7 @@ def write_value_text(v, out=sys.stdout):
             else:
                 out.write("-f16.inf")
         else:
-            out.write("%.6ff16" % v)
+            out.write("%.9gf16" % v)
     elif type(v) == np.float32:
         if np.isnan(v):
             out.write("f32.nan")
@@ -749,7 +768,7 @@ def write_value_text(v, out=sys.stdout):
             else:
                 out.write("-f32.inf")
         else:
-            out.write("%.6ff32" % v)
+            out.write("%.9gf32" % v)
     elif type(v) == np.float64:
         if np.isnan(v):
             out.write("f64.nan")
@@ -759,7 +778,7 @@ def write_value_text(v, out=sys.stdout):
             else:
                 out.write("-f64.inf")
         else:
-            out.write("%.6ff64" % v)
+            out.write("%.17gf64" % v)
     elif type(v) == np.ndarray:
         if np.prod(v.shape) == 0:
             tname = numpy_type_to_type_name(v.dtype)

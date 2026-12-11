@@ -135,16 +135,16 @@ tokens :-
   @hexlit                  { hexToken INTLIT . BS.drop 2 }
   @romlit                  { romToken INTLIT . BS.drop 2 }
 
-  [\n[^\.]] ^ @reallit f16 { tokenS $ F16LIT . tryRead "f16" . suffZero . T.filter (/= '_') . T.takeWhile (/='f') }
-  [\n[^\.]] ^ @reallit f32 { tokenS $ F32LIT . tryRead "f32" . suffZero . T.filter (/= '_') . T.takeWhile (/='f') }
-  [\n[^\.]] ^ @reallit f64 { tokenS $ F64LIT . tryRead "f64" . suffZero . T.filter (/= '_') . T.takeWhile (/='f') }
-  [\n[^\.]] ^ @reallit     { tokenS $ FLOATLIT . tryRead "f64" . suffZero . T.filter (/= '_') }
+  [\n[^\.]] ^ @reallit f16 { tokenE F16LIT $ tryRead "f16" . suffZero . T.filter (/= '_') . T.takeWhile (/='f') }
+  [\n[^\.]] ^ @reallit f32 { tokenE F32LIT $ tryRead "f32" . suffZero . T.filter (/= '_') . T.takeWhile (/='f') }
+  [\n[^\.]] ^ @reallit f64 { tokenE F64LIT $ tryRead "f64" . suffZero . T.filter (/= '_') . T.takeWhile (/='f') }
+  [\n[^\.]] ^ @reallit     { tokenE FLOATLIT $ tryRead "f64" . suffZero . T.filter (/= '_') }
   @hexreallit f16          { tokenS $ F16LIT . readHexRealLit . T.filter (/= '_') . T.dropEnd 3 }
   @hexreallit f32          { tokenS $ F32LIT . readHexRealLit . T.filter (/= '_') . T.dropEnd 3 }
   @hexreallit f64          { tokenS $ F64LIT . readHexRealLit . T.filter (/= '_') . T.dropEnd 3 }
   @hexreallit              { tokenS $ FLOATLIT . readHexRealLit . T.filter (/= '_') }
-  "'" @charlit "'"         { tokenS $ CHARLIT . tryRead "char" }
-  \" @stringcharlit* \"    { tokenS $ STRINGLIT . T.pack . tryRead "string"  }
+  "'" @charlit "'"         { tokenE CHARLIT $ tryRead "char" }
+  \" @stringcharlit* \"    { tokenE STRINGLIT $ fmap T.pack . tryRead "string"  }
 
   "true"                   { tokenC TRUE }
   "false"                  { tokenC FALSE }

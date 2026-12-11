@@ -3,6 +3,7 @@ module Futhark.AD.Derivatives
   ( pdBuiltin,
     pdBinOp,
     pdUnOp,
+    piecewiseConstant,
   )
 where
 
@@ -20,6 +21,13 @@ fConst ft x = ValueExp $ FloatValue $ floatValue ft x
 
 untyped2 :: (TPrimExp t v, TPrimExp t v) -> (PrimExp v, PrimExp v)
 untyped2 = bimap untyped untyped
+
+-- | Conversions from floats to integers are piecewise constant, so their
+-- derivative is zero.
+piecewiseConstant :: ConvOp -> Bool
+piecewiseConstant FPToSI {} = True
+piecewiseConstant FPToUI {} = True
+piecewiseConstant _ = False
 
 -- | @pdUnOp op x@ computes the partial derivatives of @op@
 -- with respect to @x@.
@@ -427,12 +435,27 @@ pdBuiltin "erfc32" [z] =
   Just [untyped $ negate $ (2 / sqrt pi) * exp (negate (isF32 z * isF32 z))]
 pdBuiltin "erfc64" [z] =
   Just [untyped $ negate $ (2 / sqrt pi) * exp (negate (isF64 z * isF64 z))]
-pdBuiltin "copysign16" [_x, y] =
-  Just [untyped $ 1 * isF16 (UnOpExp (FSignum Float16) y), fConst Float16 0]
-pdBuiltin "copysign32" [_x, y] =
-  Just [untyped $ 1 * isF32 (UnOpExp (FSignum Float32) y), fConst Float32 0]
-pdBuiltin "copysign64" [_x, y] =
-  Just [untyped $ 1 * isF64 (UnOpExp (FSignum Float64) y), fConst Float64 0]
+pdBuiltin "copysign16" [x, y] =
+  Just
+    [ untyped $
+        isF16 (UnOpExp (FSignum Float16) x)
+          * isF16 (FunExp "copysign16" [fConst Float16 1, y] $ FloatType Float16),
+      fConst Float16 0
+    ]
+pdBuiltin "copysign32" [x, y] =
+  Just
+    [ untyped $
+        isF32 (UnOpExp (FSignum Float32) x)
+          * isF32 (FunExp "copysign32" [fConst Float32 1, y] $ FloatType Float32),
+      fConst Float32 0
+    ]
+pdBuiltin "copysign64" [x, y] =
+  Just
+    [ untyped $
+        isF64 (UnOpExp (FSignum Float64) x)
+          * isF64 (FunExp "copysign64" [fConst Float64 1, y] $ FloatType Float64),
+      fConst Float64 0
+    ]
 pdBuiltin h [x, _y, _z]
   | Just t <- isCondFun $ nameToText h =
       Just
@@ -480,6 +503,9 @@ pdBuiltin "ceil64" [_] = Just [fConst Float64 0]
 pdBuiltin "floor16" [_] = Just [fConst Float16 0]
 pdBuiltin "floor32" [_] = Just [fConst Float32 0]
 pdBuiltin "floor64" [_] = Just [fConst Float64 0]
+pdBuiltin "trunc16" [_] = Just [fConst Float16 0]
+pdBuiltin "trunc32" [_] = Just [fConst Float32 0]
+pdBuiltin "trunc64" [_] = Just [fConst Float64 0]
 pdBuiltin "nextafter16" [_, _] = Just [fConst Float16 1, fConst Float16 0]
 pdBuiltin "nextafter32" [_, _] = Just [fConst Float32 1, fConst Float32 0]
 pdBuiltin "nextafter64" [_, _] = Just [fConst Float64 1, fConst Float64 0]

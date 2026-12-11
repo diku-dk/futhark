@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * New backend: `futhark metal`, for Apple GPUs.  It does not support
   `f64` in GPU code.
+  
+* `f16.trunc`, `f32.trunc`, `f64.trunc`: better rounding for large values.
+
+* The `multicore` and `ispc` backends now parallelise transpositions. Work by
+  Tobias Hans Egede D. Bjarnholt.
 
 ### Removed
 
@@ -38,6 +43,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * When refining an abstract type of a module type, the refinement must not be
   more lifted than the abstract type.
+
+* When a return explicitly ascripted return type on a function makes a size
+  existential, that is now respected even when a non-existential size can be
+  inferred from the function body.
 
 ### Fixed
 
@@ -108,6 +117,39 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Somewhat obscure bug in GPU code generation for histograms, in the
   single-histogram case where the result has a non-row-major layout.
+
+* Gamma function in the Python backend would throw an exception instead of
+  returning NaN.
+
+* Python backend did not round signed remainder correctly.
+
+* Various fixes to the ISPC backend.
+
+* Various floating-point edge cases, of interest to people who care about the
+  sign of negative versus positive zero. Mostly serves to ensure that we
+  constant-fold the same way that C executes.
+
+* Array literals of `f16` values were miscompiled in some cases.
+
+* The compiler no longer crashes hard when a lexer error is encountered on
+  invalid string or character literals. (#2640)
+
+* Derivatives of the various `copysign` functions were wrong.
+
+* Holes of higher-order type could crash the compiler.
+
+* Fixes to handling of recursive higher-order functions in defunctionalisation.
+
+* Complex size expressions used inside a branch could be moved outside of the
+  branch, which could cause compiler crashes.
+
+* A function was in scope in its own (type) signature, which is not meaningful.
+
+* A mistake in bounds checking of backwards slices.
+
+* Various errors in the checking of range expressions.
+
+* `f16.f64` could be off by one bit.
 
 ## [0.29.1]
 

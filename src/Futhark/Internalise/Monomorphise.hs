@@ -100,6 +100,7 @@ canCalculate scope mapping = do
 
 -- Replace some expressions by a parameter.
 expReplace :: ExpReplacements -> Exp -> Exp
+expReplace [] e = e
 expReplace mapping e
   | Just vn <- lookup (ReplacedExp e) mapping =
       Var (qualName vn) (Info $ typeOf e) (srclocOf e)
@@ -293,15 +294,18 @@ calculateDims body repl =
           )
           appRes
 
-unscoping :: S.Set VName -> Exp -> MonoM Exp
-unscoping argset body = do
-  localDims <- parametrizing argset
-  scope <- S.union argset <$> askScope
-  calculateDims body $ canCalculate scope localDims
-
+-- | Transform an expression in which the given variables are bound. The size
+-- expressions first needed in it are bound at its start, so they are evaluated
+-- only if it is.
 scoping :: S.Set VName -> MonoM Exp -> MonoM Exp
-scoping argset m =
-  withArgs argset m >>= unscoping argset
+scoping argset m = do
+  before <- map snd <$> getExpReplacements
+  e <- withArgs argset m
+  (new, old) <- partition ((`notElem` before) . snd) <$> getExpReplacements
+  scope <- S.union argset <$> askScope
+  let here = canCalculate scope new
+  putExpReplacements $ filter ((`notElem` map snd here) . snd) new <> old
+  calculateDims e here
 
 -- Given instantiated type of function, produce the arguments it must be
 -- applied to: its size arguments, and @()@ for a polymorphic value.
@@ -606,7 +610,9 @@ transformAppExp (LetPat sizes pat e body loc) res = do
 transformAppExp LetFun {} _ =
   error "transformAppExp: LetFun is not supposed to occur"
 transformAppExp (If e1 e2 e3 loc) res =
-  AppExp <$> (If <$> transformExp e1 <*> transformExp e2 <*> transformExp e3 <*> pure loc) <*> (Info <$> transformAppRes res)
+  AppExp
+    <$> (If <$> transformExp e1 <*> scoping mempty (transformExp e2) <*> scoping mempty (transformExp e3) <*> pure loc)
+    <*> (Info <$> transformAppRes res)
 transformAppExp (Apply fe args loc) res =
   setApplyLoc loc
     <$> (mkApply <$> transformExp fe <*> mapM onArg (NE.toList args) <*> transformAppRes res)
@@ -1214,10 +1220,9 @@ monomorphiseBinding (PolyBinding (entry, name, tparams, params0, rettype0, body,
   addLifted name inst_t (name', infer)
 
   body' <- freshenRecursive name inst_t <$> updateExpTypes (`M.lookup` substs') body
-  body'' <- withParams exp_naming' $ withArgs (shape_names <> args) $ transformExp body'
-  scope' <- S.union (shape_names <> args) <$> askScope'
   body''' <-
-    expReplace exp_naming' <$> (calculateDims body'' . canCalculate scope' =<< getExpReplacements)
+    expReplace exp_naming'
+      <$> withParams exp_naming' (scoping (shape_names <> args) $ transformExp body')
 
   addValBind $
     if isJust entry

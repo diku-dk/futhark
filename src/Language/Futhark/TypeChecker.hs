@@ -217,8 +217,8 @@ checkTypeDecl ::
   UncheckedTypeExp ->
   TypeM ([VName], TypeExp Exp VName, StructType, Liftedness)
 checkTypeDecl te = do
-  (te', svars, RetType dims st, l) <- checkTypeExp checkSizeExp =<< resolveTypeExp te
-  pure (svars ++ dims, te', toStruct st, l)
+  (te', svars, anon, RetType dims st, l) <- checkTypeExp checkSizeExp =<< resolveTypeExp te
+  pure (svars ++ anon ++ dims, te', toStruct st, l)
 
 -- In this function, after the recursion, we add the Env of the
 -- current Spec *after* the one that is returned from the recursive
@@ -570,18 +570,18 @@ checkTypeBind ::
   TypeM (Env, TypeBindBase Info VName)
 checkTypeBind (TypeBind name l tps te NoInfo doc loc) =
   resolveTypeParams tps $ \tps' -> do
-    (te', svars, RetType dims t, l') <-
+    (te', svars, anon, RetType dims t, l') <-
       bindingTypeParams tps' $ checkTypeExp checkSizeExp =<< resolveTypeExp te
 
     let (witnessed, _) = determineSizeWitnesses $ toStruct t
-    case L.find (`S.notMember` witnessed) svars of
+    case L.find (`S.notMember` witnessed) (svars ++ anon) of
       Just _ ->
         typeError (locOf te) mempty . withIndexLink "anonymous-nonconstructive" $
           "Type abbreviation contains an anonymous size not used constructively as an array size."
       Nothing ->
         pure ()
 
-    let elab_t = RetType (svars ++ dims) $ toStruct t
+    let elab_t = RetType (svars ++ anon ++ dims) $ toStruct t
 
     let used_dims = fvVars $ freeInType t
     case filter ((`S.notMember` used_dims) . typeParamName) $
@@ -603,7 +603,7 @@ checkTypeBind (TypeBind name l tps te NoInfo doc loc) =
               "Non-size-lifted type abbreviations may not contain size-lifted types."
                 </> "Hint: consider using 'type~'."
       (Unlifted, _)
-        | not $ null $ svars ++ dims ->
+        | not $ null $ retDims elab_t ->
             typeError loc mempty $
               "Non-lifted type abbreviations may not use existential sizes in their definition."
                 </> "Hint: use 'type~' or add size parameters to"

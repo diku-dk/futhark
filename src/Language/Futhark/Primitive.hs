@@ -140,6 +140,7 @@ import Futhark.Util (convFloat)
 import Futhark.Util.CMath
 import Futhark.Util.Pretty
 import GHC.Exts (Double (D#), Float (F#), fmaddDouble#, fmaddFloat#)
+import GHC.Float (castFloatToWord32, castWord32ToFloat)
 import Numeric (log1p)
 import Numeric.Half
 import Prelude hiding (id, (.))
@@ -270,35 +271,23 @@ data FloatValue
   deriving (Show)
 
 instance Eq FloatValue where
-  Float16Value x == Float16Value y = isNaN x && isNaN y || x == y
-  Float32Value x == Float32Value y = isNaN x && isNaN y || x == y
-  Float64Value x == Float64Value y = isNaN x && isNaN y || x == y
-  _ == _ = False
+  x == y = compare x y == EQ
 
--- The derived Ord instance does not handle NaNs correctly.
+-- | A lawful instance that handles NaNs and the sign of zero explicitly. For
+-- IEEE comparison (used for constant folding), see 'doFCmpLt' and 'doFCmpLe'.
 instance Ord FloatValue where
-  Float16Value x <= Float16Value y = x <= y
-  Float32Value x <= Float32Value y = x <= y
-  Float64Value x <= Float64Value y = x <= y
-  Float16Value _ <= Float32Value _ = True
-  Float16Value _ <= Float64Value _ = True
-  Float32Value _ <= Float16Value _ = False
-  Float32Value _ <= Float64Value _ = True
-  Float64Value _ <= Float16Value _ = False
-  Float64Value _ <= Float32Value _ = False
+  compare (Float16Value x) (Float16Value y) = compareFloat x y
+  compare (Float32Value x) (Float32Value y) = compareFloat x y
+  compare (Float64Value x) (Float64Value y) = compareFloat x y
+  compare x y = compare (floatValueType x) (floatValueType y)
 
-  Float16Value x < Float16Value y = x < y
-  Float32Value x < Float32Value y = x < y
-  Float64Value x < Float64Value y = x < y
-  Float16Value _ < Float32Value _ = True
-  Float16Value _ < Float64Value _ = True
-  Float32Value _ < Float16Value _ = False
-  Float32Value _ < Float64Value _ = True
-  Float64Value _ < Float16Value _ = False
-  Float64Value _ < Float32Value _ = False
-
-  (>) = flip (<)
-  (>=) = flip (<=)
+compareFloat :: (RealFloat a) => a -> a -> Ordering
+compareFloat x y
+  | isNaN x, isNaN y = EQ
+  | isNaN x = GT
+  | isNaN y = LT
+  | x == 0, y == 0 = compare (isNegativeZero y) (isNegativeZero x)
+  | otherwise = compare x y
 
 instance Pretty FloatValue where
   pretty (Float16Value v)
@@ -319,7 +308,7 @@ instance Pretty FloatValue where
 
 -- | Create a t'FloatValue' from a type and a 'Rational'.
 floatValue :: (Real num) => FloatType -> num -> FloatValue
-floatValue Float16 = Float16Value . fromRational . toRational
+floatValue Float16 = Float16Value . rationalToHalf . toRational
 floatValue Float32 = Float32Value . fromRational . toRational
 floatValue Float64 = Float64Value . fromRational . toRational
 
@@ -721,11 +710,26 @@ doSSignum v = intValue (intValueType v) $ signum $ intToInt64 v
 doUSignum :: IntValue -> IntValue
 doUSignum v = intValue (intValueType v) $ signum $ intToWord64 v
 
--- | @fsignum(-2.0)@ = -1.0.
+-- | @fsignum(-2.0)@ = -1.0. Both zeroes give positive zero.
 doFSignum :: FloatValue -> FloatValue
-doFSignum (Float16Value v) = Float16Value $ signum v
-doFSignum (Float32Value v) = Float32Value $ signum v
-doFSignum (Float64Value v) = Float64Value $ signum v
+doFSignum (Float16Value v) = Float16Value $ fsignum v
+doFSignum (Float32Value v) = Float32Value $ fsignum v
+doFSignum (Float64Value v) = Float64Value $ fsignum v
+
+fsignum :: (RealFloat a) => a -> a
+fsignum x
+  | isNaN x = x
+  | x > 0 = 1
+  | x < 0 = -1
+  | otherwise = 0
+
+-- | Like 'atan2', but with C's result when both arguments are
+-- infinite, where 'atan2' gives NaN.
+atan2C :: (RealFloat a) => a -> a -> a
+atan2C y x
+  | isInfinite y && isInfinite x =
+      (if x > 0 then pi / 4 else 3 * pi / 4) * signum y
+  | otherwise = atan2 y x
 
 -- | Apply a 'BinOp' to an operand.  Returns 'Nothing' if the
 -- application is mistyped, or outside the domain (e.g. division by
@@ -754,6 +758,7 @@ doBinOp FMin {} = doFloatBinOp fmin fmin fmin
     fmin x y
       | isNaN x = y
       | isNaN y = x
+      | x == 0 && y == 0 = if isNegativeZero x then x else y
       | otherwise = min x y
 doBinOp SMax {} = doIntBinOp doSMax
 doBinOp UMax {} = doIntBinOp doUMax
@@ -762,6 +767,7 @@ doBinOp FMax {} = doFloatBinOp fmax fmax fmax
     fmax x y
       | isNaN x = y
       | isNaN y = x
+      | x == 0 && y == 0 = if isNegativeZero x then y else x
       | otherwise = max x y
 doBinOp Shl {} = doIntBinOp doShl
 doBinOp LShr {} = doIntBinOp doLShr
@@ -1123,11 +1129,17 @@ doCmpSle = (<=)
 
 -- | Floating-point less than.
 doFCmpLt :: FloatValue -> FloatValue -> Bool
-doFCmpLt = (<)
+doFCmpLt (Float16Value x) (Float16Value y) = x < y
+doFCmpLt (Float32Value x) (Float32Value y) = x < y
+doFCmpLt (Float64Value x) (Float64Value y) = x < y
+doFCmpLt x y = x < y
 
 -- | Floating-point less than or equal.
 doFCmpLe :: FloatValue -> FloatValue -> Bool
-doFCmpLe = (<=)
+doFCmpLe (Float16Value x) (Float16Value y) = x <= y
+doFCmpLe (Float32Value x) (Float32Value y) = x <= y
+doFCmpLe (Float64Value x) (Float64Value y) = x <= y
+doFCmpLe x y = x <= y
 
 -- | Translate an t'IntValue' to 'Word64'.  This is guaranteed to fit.
 intToWord64 :: IntValue -> Word64
@@ -1156,7 +1168,19 @@ floatToFloat (Float64Value v) = convFloat v
 floatToHalf :: FloatValue -> Half
 floatToHalf (Float16Value v) = v
 floatToHalf (Float32Value v) = convFloat v
-floatToHalf (Float64Value v) = convFloat v
+floatToHalf (Float64Value v)
+  | isNaN v || isInfinite v || v == 0 = convFloat v
+  | otherwise = rationalToHalf $ toRational v
+
+-- This can be replaced with fromRational once upstream is fixed:
+-- <https://github.com/ekmett/half/pull/47>
+rationalToHalf :: Rational -> Half
+rationalToHalf r
+  | isInfinite y || toRational y == r = toHalf y
+  | otherwise = toHalf $ castWord32ToFloat $ (.|. 1) $ castFloatToWord32 y - away
+  where
+    y = fromRational r :: Float
+    away = if abs (toRational y) > abs r then 1 else 0
 
 -- | The result type of a binary operator.
 binOpType :: BinOp -> PrimType
@@ -1388,7 +1412,11 @@ primFuns =
       f32 "floor32" floorFloat,
       f64 "floor64" floorDouble,
       --
-      f16_2 "nextafter16" (\x y -> convFloat $ nextafterf (convFloat x) (convFloat y)),
+      f16 "trunc16" $ convFloat . truncFloat . convFloat,
+      f32 "trunc32" truncFloat,
+      f64 "trunc64" truncDouble,
+      --
+      f16_2 "nextafter16" nextafter16,
       f32_2 "nextafter32" nextafterf,
       f64_2 "nextafter64" nextafter,
       --
@@ -1397,7 +1425,7 @@ primFuns =
           FloatType Float16,
           \case
             [FloatValue (Float16Value x), IntValue (Int32Value y)] ->
-              Just $ FloatValue $ Float16Value $ x * (2 ** fromIntegral y)
+              Just $ FloatValue $ Float16Value $ convFloat $ ldexpf (convFloat x) $ fromIntegral y
             _ -> Nothing
         )
       ),
@@ -1475,7 +1503,7 @@ primFuns =
           FloatType Float16,
           \case
             [FloatValue (Float16Value x), FloatValue (Float16Value y)] ->
-              Just $ FloatValue $ Float16Value $ atan2 x y
+              Just $ FloatValue $ Float16Value $ atan2C x y
             _ -> Nothing
         )
       ),
@@ -1484,7 +1512,7 @@ primFuns =
           FloatType Float32,
           \case
             [FloatValue (Float32Value x), FloatValue (Float32Value y)] ->
-              Just $ FloatValue $ Float32Value $ atan2 x y
+              Just $ FloatValue $ Float32Value $ atan2C x y
             _ -> Nothing
         )
       ),
@@ -1493,7 +1521,7 @@ primFuns =
           FloatType Float64,
           \case
             [FloatValue (Float64Value x), FloatValue (Float64Value y)] ->
-              Just $ FloatValue $ Float64Value $ atan2 x y
+              Just $ FloatValue $ Float64Value $ atan2C x y
             _ -> Nothing
         )
       ),
@@ -1502,7 +1530,7 @@ primFuns =
           FloatType Float16,
           \case
             [FloatValue (Float16Value x), FloatValue (Float16Value y)] ->
-              Just $ FloatValue $ Float16Value $ atan2 x y / pi
+              Just $ FloatValue $ Float16Value $ atan2C x y / pi
             _ -> Nothing
         )
       ),
@@ -1511,7 +1539,7 @@ primFuns =
           FloatType Float32,
           \case
             [FloatValue (Float32Value x), FloatValue (Float32Value y)] ->
-              Just $ FloatValue $ Float32Value $ atan2 x y / pi
+              Just $ FloatValue $ Float32Value $ atan2C x y / pi
             _ -> Nothing
         )
       ),
@@ -1520,7 +1548,7 @@ primFuns =
           FloatType Float64,
           \case
             [FloatValue (Float64Value x), FloatValue (Float64Value y)] ->
-              Just $ FloatValue $ Float64Value $ atan2 x y / pi
+              Just $ FloatValue $ Float64Value $ atan2C x y / pi
             _ -> Nothing
         )
       ),
@@ -1606,9 +1634,11 @@ primFuns =
       f16_3 "mad16" (\a b c -> a * b + c),
       f32_3 "mad32" (\a b c -> a * b + c),
       f64_3 "mad64" (\a b c -> a * b + c),
-      f16_3 "fma16" fma16,
+      -- Rounding the f64 fma to f16 is OK, as whenever the exact result doesn't
+      -- fit in f64, it is too close to c to be near an f16 rounding boundary.
+      f16_3 "fma16" (\a b c -> convFloat $ fma64 (convFloat a) (convFloat b) (convFloat c)),
       f32_3 "fma32" (\(F# a) (F# b) (F# c) -> F# (fmaddFloat# a b c)),
-      f64_3 "fma64" (\(D# a) (D# b) (D# c) -> D# (fmaddDouble# a b c))
+      f64_3 "fma64" fma64
     ]
       <> [ ( condFun t,
              ( [Bool, t, t],
@@ -1622,10 +1652,14 @@ primFuns =
          | t <- allPrimTypes
          ]
   where
-    fma16 a b c
-      | isNaN a || isInfinite a || isNaN b || isInfinite b = a * b + c
-      | isNaN c || isInfinite c = c
-      | otherwise = fromRational (toRational a * toRational b + toRational c)
+    fma64 (D# a) (D# b) (D# c) = D# (fmaddDouble# a b c)
+    nextafter16 :: Half -> Half -> Half
+    nextafter16 x y
+      | isNaN x || isNaN y = x + y
+      | x == y = y
+      | x == 0 = wordToHalf $ if y < 0 then 0x8001 else 1
+      | (y > x) == (x > 0) = wordToHalf $ halfToWord x + 1
+      | otherwise = wordToHalf $ halfToWord x - 1
     i8 s f = (s, ([IntType Int8], IntType Int32, i8PrimFun f))
     i16 s f = (s, ([IntType Int16], IntType Int32, i16PrimFun f))
     i32 s f = (s, ([IntType Int32], IntType Int32, i32PrimFun f))

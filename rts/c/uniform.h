@@ -711,19 +711,19 @@ static inline uniform int64_t btoi_bool_i64(uniform bool x) {
 
 
 static uniform int8_t abs8(uniform int8_t x) {
-  return (uniform int8_t)abs(x);
+  return x < 0 ? (uniform int8_t)sub8(0, x) : x;
 }
 
 static uniform int16_t abs16(uniform int16_t x) {
-  return (uniform int16_t)abs(x);
+  return x < 0 ? (uniform int16_t)sub16(0, x) : x;
 }
 
 static uniform int32_t abs32(uniform int32_t x) {
-  return abs(x);
+  return x < 0 ? (uniform int32_t)sub32(0, x) : x;
 }
 
 static uniform int64_t abs64(uniform int64_t x) {
-  return abs(x);
+  return x < 0 ? (uniform int64_t)sub64(0, x) : x;
 }
 
 static uniform int32_t futrts_popc8(uniform uint8_t x) {
@@ -905,12 +905,13 @@ static inline uniform float fabs32(uniform float x) {
   return abs(x);
 }
 
+// See fmax32 in scalar.h.
 static inline uniform float fmax32(uniform float x, uniform float y) {
-  return isnan(x) ? y : isnan(y) ? x : max(x, y);
+  return isnan(x) ? y : isnan(y) ? x : x == y ? floatbits(intbits(x) & intbits(y)) : max(x, y);
 }
 
 static inline uniform float fmin32(uniform float x, uniform float y) {
-  return isnan(x) ? y : isnan(y) ? x : min(x, y);
+  return isnan(x) ? y : isnan(y) ? x : x == y ? floatbits(intbits(x) | intbits(y)) : min(x, y);
 }
 
 // See fpow32 in scalar.h.
@@ -1155,6 +1156,10 @@ static inline uniform float futrts_floor32(uniform float x) {
   return floor(x);
 }
 
+static inline uniform float futrts_trunc32(uniform float x) {
+  return trunc(x);
+}
+
 static inline uniform float futrts_ceil32(uniform float x) {
   return ceil(x);
 }
@@ -1252,12 +1257,13 @@ static inline uniform double fabs64(uniform double x) {
   return abs(x);
 }
 
+// See fmax32 in scalar.h.
 static inline uniform double fmax64(uniform double x, uniform double y) {
-  return isnan(x) ? y : isnan(y) ? x : max(x, y);
+  return isnan(x) ? y : isnan(y) ? x : x == y ? doublebits(intbits(x) & intbits(y)) : max(x, y);
 }
 
 static inline uniform double fmin64(uniform double x, uniform double y) {
-  return isnan(x) ? y : isnan(y) ? x : min(x, y);
+  return isnan(x) ? y : isnan(y) ? x : x == y ? doublebits(intbits(x) | intbits(y)) : min(x, y);
 }
 
 static inline uniform double fpow64(uniform double x, uniform double y) {
@@ -1393,6 +1399,10 @@ static inline uniform double futrts_floor64(uniform double x) {
   return floor(x);
 }
 
+static inline uniform double futrts_trunc64(uniform double x) {
+  return trunc(x);
+}
+
 static inline uniform bool futrts_isnan64(uniform double x) {
   return isnan(x);
 }
@@ -1526,8 +1536,18 @@ static inline uniform double fpconv_f16_f64(uniform f16 x) {
   return (uniform double) x;
 }
 
+// See fpconv_f64_f32_odd in scalar_f16.h.
+static inline uniform float fpconv_f64_f32_odd(uniform double x) {
+  uniform float y = (uniform float) x;
+  if ((uniform double) y == x || x != x) {
+    return y;
+  }
+  uniform bool away = x > 0 ? (uniform double) y > x : (uniform double) y < x;
+  return bitstofp_i32_f32((fptobits_f32_i32(y) - (away ? 1 : 0)) | 1);
+}
+
 static inline uniform f16 fpconv_f64_f16(uniform double x) {
-  return (uniform f16) ((uniform float)x);
+  return (uniform f16) fpconv_f64_f32_odd(x);
 }
 
 #endif
@@ -1658,11 +1678,11 @@ static inline uniform bool futrts_isnan16(uniform f16 x) {
 }
 
 static inline uniform f16 fmax16(uniform f16 x, uniform f16 y) {
-  return futrts_isnan16(x) ? y : futrts_isnan16(y) ? x : max(x, y);
+  return (uniform f16)fmax32((uniform float)x, (uniform float)y);
 }
 
 static inline uniform f16 fmin16(uniform f16 x, uniform f16 y) {
-  return min(x, y);
+  return (uniform f16)fmin32((uniform float)x, (uniform float)y);
 }
 
 static inline uniform f16 fpow16(uniform f16 x, uniform f16 y) {
@@ -1801,6 +1821,10 @@ static inline uniform f16 futrts_round16(uniform f16 x) {
 
 static inline uniform f16 futrts_floor16(uniform f16 x) {
   return (uniform f16)floor((uniform float)x);
+}
+
+static inline uniform f16 futrts_trunc16(uniform f16 x) {
+  return (uniform f16)trunc((uniform float)x);
 }
 
 static inline uniform f16 futrts_ceil16(uniform f16 x) {

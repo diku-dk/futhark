@@ -771,8 +771,8 @@ SCALAR_FUN_ATTR int64_t btoi_bool_i64(bool x) { return x; }
 #define zext_i64_i32(x) ((int32_t) (uint64_t) (x))
 #define zext_i64_i64(x) ((int64_t) (uint64_t) (x))
 
-SCALAR_FUN_ATTR int8_t   abs8(int8_t x)  { return (int8_t)abs(x); }
-SCALAR_FUN_ATTR int16_t abs16(int16_t x) { return (int16_t)abs(x); }
+SCALAR_FUN_ATTR int8_t   abs8(int8_t x)  { return x < 0 ? (int8_t)sub8(0, x) : x; }
+SCALAR_FUN_ATTR int16_t abs16(int16_t x) { return x < 0 ? (int16_t)sub16(0, x) : x; }
 #if defined(__OPENCL_VERSION__)
 SCALAR_FUN_ATTR int32_t abs32(int32_t x) { return abs(x); }
 SCALAR_FUN_ATTR int64_t abs64(int64_t x) { return abs(x); }
@@ -1045,8 +1045,11 @@ SCALAR_FUN_ATTR float fpow32(float x, float y) { return pow(x, y); }
 #elif defined(ISPC)
 
 SCALAR_FUN_ATTR float fabs32(float x) { return abs(x); }
-SCALAR_FUN_ATTR float fmax32(float x, float y) { return isnan(x) ? y : isnan(y) ? x : max(x, y); }
-SCALAR_FUN_ATTR float fmin32(float x, float y) { return isnan(x) ? y : isnan(y) ? x : min(x, y); }
+// ISPC's max and min pick either zero depending on operand order. When the
+// operands are equal, the AND of their bits is the larger zero, and the OR the
+// smaller.
+SCALAR_FUN_ATTR float fmax32(float x, float y) { return isnan(x) ? y : isnan(y) ? x : x == y ? floatbits(intbits(x) & intbits(y)) : max(x, y); }
+SCALAR_FUN_ATTR float fmin32(float x, float y) { return isnan(x) ? y : isnan(y) ? x : x == y ? floatbits(intbits(x) | intbits(y)) : min(x, y); }
 // ISPC's float pow mishandles special cases such as a negative base
 // with an integral exponent, or 0**0, so go via double.
 SCALAR_FUN_ATTR float fpow32(float a, float b) {
@@ -1185,6 +1188,7 @@ SCALAR_FUN_ATTR float futrts_erfc32(float x) { return erfc(x); }
 SCALAR_FUN_ATTR float frem32(float x, float y) { return fmod(x, y); }
 SCALAR_FUN_ATTR float futrts_round32(float x) { return rint(x); }
 SCALAR_FUN_ATTR float futrts_floor32(float x) { return floor(x); }
+SCALAR_FUN_ATTR float futrts_trunc32(float x) { return trunc(x); }
 SCALAR_FUN_ATTR float futrts_ceil32(float x) { return ceil(x); }
 SCALAR_FUN_ATTR float futrts_nextafter32(float x, float y) { return nextafter(x, y); }
 SCALAR_FUN_ATTR float futrts_lerp32(float v0, float v1, float t) { return mix(v0, v1, t); }
@@ -1336,6 +1340,7 @@ SCALAR_FUN_ATTR float frem32(float x, float y) {
 }
 SCALAR_FUN_ATTR float futrts_round32(float x) { return round(x); }
 SCALAR_FUN_ATTR float futrts_floor32(float x) { return floor(x); }
+SCALAR_FUN_ATTR float futrts_trunc32(float x) { return trunc(x); }
 SCALAR_FUN_ATTR float futrts_ceil32(float x) { return ceil(x); }
 
 extern "C" unmasked uniform float nextafterf(uniform float x, uniform float y);
@@ -1423,6 +1428,7 @@ SCALAR_FUN_ATTR float futrts_erfc32(float x) { return erfcf(x); }
 SCALAR_FUN_ATTR float frem32(float x, float y) { return fmodf(x, y); }
 SCALAR_FUN_ATTR float futrts_round32(float x) { return rintf(x); }
 SCALAR_FUN_ATTR float futrts_floor32(float x) { return floorf(x); }
+SCALAR_FUN_ATTR float futrts_trunc32(float x) { return truncf(x); }
 SCALAR_FUN_ATTR float futrts_ceil32(float x) { return ceilf(x); }
 SCALAR_FUN_ATTR float futrts_nextafter32(float x, float y) { return nextafterf(x, y); }
 SCALAR_FUN_ATTR float futrts_lerp32(float v0, float v1, float t) { return v0 + (v1 - v0) * t; }
@@ -1496,8 +1502,9 @@ SCALAR_FUN_ATTR double uitofp_i16_f64(uint16_t x) { return (double) x; }
 SCALAR_FUN_ATTR double uitofp_i32_f64(uint32_t x) { return (double) x; }
 SCALAR_FUN_ATTR double uitofp_i64_f64(uint64_t x) { return (double) x; }
 SCALAR_FUN_ATTR double fabs64(double x) { return abs(x); }
-SCALAR_FUN_ATTR double fmax64(double x, double y) { return isnan(x) ? y : isnan(y) ? x : max(x, y); }
-SCALAR_FUN_ATTR double fmin64(double x, double y) { return isnan(x) ? y : isnan(y) ? x : min(x, y); }
+// See fmax32.
+SCALAR_FUN_ATTR double fmax64(double x, double y) { return isnan(x) ? y : isnan(y) ? x : x == y ? doublebits(intbits(x) & intbits(y)) : max(x, y); }
+SCALAR_FUN_ATTR double fmin64(double x, double y) { return isnan(x) ? y : isnan(y) ? x : x == y ? doublebits(intbits(x) | intbits(y)) : min(x, y); }
 
 SCALAR_FUN_ATTR double fpow64(double a, double b) {
   double ret;
@@ -1630,6 +1637,7 @@ SCALAR_FUN_ATTR double futrts_nextafter64(double x, double y) {
 }
 
 SCALAR_FUN_ATTR double futrts_floor64(double x) { return floor(x); }
+SCALAR_FUN_ATTR double futrts_trunc64(double x) { return trunc(x); }
 SCALAR_FUN_ATTR bool futrts_isnan64(double x) { return isnan(x); }
 
 SCALAR_FUN_ATTR int8_t fptosi_f64_i8(double x) {
@@ -1872,6 +1880,7 @@ SCALAR_FUN_ATTR double futrts_round64(double x) { return rint(x); }
 SCALAR_FUN_ATTR double futrts_ceil64(double x) { return ceil(x); }
 SCALAR_FUN_ATTR double futrts_nextafter64(double x, double y) { return nextafter(x, y); }
 SCALAR_FUN_ATTR double futrts_floor64(double x) { return floor(x); }
+SCALAR_FUN_ATTR double futrts_trunc64(double x) { return trunc(x); }
 SCALAR_FUN_ATTR bool futrts_isnan64(double x) { return isnan(x); }
 SCALAR_FUN_ATTR bool futrts_isinf64(double x) { return isinf(x); }
 

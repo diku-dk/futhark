@@ -6,6 +6,7 @@ entry f32_to_f16 = map f16.f32
 entry f32_to_f16_bits = map (f16.f32 >-> f16.to_bits)
 entry f32_to_f64 = map f64.f32
 entry f64_to_f16 = map f16.f64
+entry f64_to_f16_bits = map (f16.f64 >-> f16.to_bits)
 entry f64_to_f32 = map f32.f64
 entry u16_to_f16 = map f16.from_bits
 entry u32_to_f32 = map f32.from_bits
@@ -57,6 +58,14 @@ entry f64_to_bool = map bool.f64
 -- entry: f64_to_f16
 -- input { [f64.inf, -f64.inf, -1f64, 1f64, 3.5028234664e38f64, -3.5028234664e38f64] }
 -- output { [f16.inf, -f16.inf, -1.0f16, 1.0f16, f16.inf, -f16.inf] }
+
+-- Values just past a midpoint between f16 values, which rounding via
+-- f32 would turn into the midpoint itself.
+-- ==
+-- entry: f64_to_f16_bits
+-- input { [-2241.0000576f64, 2241.0000576f64, 1.0004882812500002f64, -1.0004882812500002f64,
+--          65519.99999999999f64, 2.980232238769532e-8f64] }
+-- output { [0xe861u16, 0x6861u16, 0x3c01u16, 0xbc01u16, 0x7bffu16, 0x0001u16] }
 
 -- ==
 -- entry: f64_to_f32

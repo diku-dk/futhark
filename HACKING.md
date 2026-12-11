@@ -24,6 +24,9 @@ an explanation, then feel free to [report it as an
 issue](https://github.com/diku-dk/futhark/issues). Documentation bugs
 are bugs too.
 
+When adding test programs, keep in mind the instructions in
+[tests/README.md](tests/README.md).
+
 ## Building
 
 We include a `Makefile` that includes the following targets.

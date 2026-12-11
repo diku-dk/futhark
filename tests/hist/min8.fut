@@ -30,6 +30,16 @@
 --   [0i8, 0i8, 0i8, 0i8, 0i8]
 --   [0i8, 0i8, 0i8, 0i8, 0i8]
 -- }
+--
+-- input  {
+--   4i64
+--   [0, 1, 1, 0]
+--   [1i8, -2i8, 4i8, -5i8]
+-- }
+-- output {
+--   [-5i8, -2i8, 0i8, 0i8]
+--   [0i8, 0i8, 0i8, 0i8]
+-- }
 
 def main [m] (n: i64) (is: [m]i32) (image: [m]i8) : ([n]i8, [n]i8) =
   ( reduce_by_index (replicate n 0)

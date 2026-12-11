@@ -51,6 +51,7 @@ extra-source-files:
     rts/c/backends/webgpu.h
     rts/c/lock.h
     rts/c/copy.h
+    rts/c/par_copy.h
     rts/c/timing.h
     rts/c/errors.h
     rts/c/free_list.h
@@ -533,7 +534,7 @@ library
     , file-embed >=0.0.16.0
     , filepath >=1.4.1.1
     , free >=5.1.10
-    , futhark-data >= 1.1.4.0
+    , futhark-data >= 1.1.5.0
     , futhark-server >= 1.5.1.0
     , futhark-manifest == 1.11.0.0
     , githash >=0.1.6.1
@@ -612,6 +613,7 @@ library futhark-testing
       Futhark.Pkg.SolveTests
       Futhark.ProfileTests
       Language.Futhark.CoreTests
+      Language.Futhark.FreeVarsTests
       Language.Futhark.PrettyTests
       Language.Futhark.ParserBenchmarks
       Language.Futhark.PrimitiveTests
