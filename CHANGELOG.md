@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * `f16.trunc`, `f32.trunc`, `f64.trunc`: better rounding for large values.
 
+* The `multicore` and `ispc` backends now parallelise transpositions. Work by
+  Tobias Hans Egede D. Bjarnholt.
+
 ### Removed
 
 ### Changed
