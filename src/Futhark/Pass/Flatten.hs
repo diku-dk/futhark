@@ -466,6 +466,9 @@ freshenResult params m = do
     freshen (taken, acc) (res', _) =
       pure (taken, res' : acc)
 
+-- | Which functions are parallel, in the sense of Note [Meaningful
+-- Parallelism]. This includes the recursive functions, not because they are
+-- actually parallel, but because they force flattening.
 analyseFunParallelism :: [FunDef SOACS] -> M.Map Name Bool
 analyseFunParallelism funs =
   M.fromList [(funDefName fun, hasParallelFun mempty (funDefName fun)) | fun <- funs]
@@ -475,9 +478,9 @@ analyseFunParallelism funs =
     hasParallelFun seen fname
       | isBuiltInFunction fname =
           False
-      -- avoid cycles even thought it is impossible now
+      -- A recursive function must be lifted, as kernels cannot recurse.
       | fname `S.member` seen =
-          False
+          True
       | Just fun <- M.lookup fname funsByName =
           any (isParallelStm (hasParallelFun (S.insert fname seen))) $
             bodyStms $

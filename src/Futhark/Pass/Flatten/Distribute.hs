@@ -675,3 +675,6 @@ distributeMap irreg_mode funHasParallelism outer_scope map_pat w arrs lam =
 -- split any surrounding sequential statements into multiple kernels. This is
 -- the part that would benefit from a cost model, or simply from being more
 -- principled and ignoring the small inefficiencies.
+--
+-- A recursive function always counts as a parallel function, as (GPU) kernels
+-- cannot recurse. Flattening brings the recursion onto the host.
