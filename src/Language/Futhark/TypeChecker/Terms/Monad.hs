@@ -31,6 +31,7 @@ module Language.Futhark.TypeChecker.Terms.Monad
 
     -- * Primitive checking
     unifies,
+    checkExpForSize,
     checkTypeExpNonrigid,
     checkTypeExpQuantified,
     lookupVar,
@@ -40,6 +41,7 @@ module Language.Futhark.TypeChecker.Terms.Monad
 
     -- * Sizes
     isInt64,
+    hasBinding,
 
     -- * Control flow
     incLevel,
@@ -703,10 +705,14 @@ unifies why t e = do
   unify (mkUsage (srclocOf e) why) t . toStruct =<< expType e
   pure e
 
+-- | Check a size expression in a type expression.
 checkExpForSize :: ExpBase Info VName -> TermTypeM Exp
 checkExpForSize e = do
   checker <- asks termCheckExp
   e' <- checker e
+  when (hasBinding e') $
+    typeError (srclocOf e') mempty . withIndexLink "size-expression-bind" $
+      "Size expression with binding is forbidden."
   let t = toStruct $ typeOf e'
   unify (mkUsage (locOf e') "Size expression") t (Scalar (Prim (Signed Int64)))
   updateTypes e'
@@ -737,6 +743,20 @@ checkTypeExpQuantified te = do
   pure (te', rettype', svars ++ anon)
 
 --- Sizes
+
+-- | Does the expression bind names? Such an expression cannot be put in a
+-- type.
+hasBinding :: Exp -> Bool
+hasBinding Lambda {} = True
+hasBinding (AppExp LetPat {} _) = True
+hasBinding (AppExp LetFun {} _) = True
+hasBinding (AppExp Loop {} _) = True
+hasBinding (AppExp LetWith {} _) = True
+hasBinding (AppExp Match {} _) = True
+hasBinding e = isNothing $ astMap m e
+  where
+    m =
+      identityMapper {mapOnExp = \e' -> if hasBinding e' then Nothing else Just e'}
 
 isInt64 :: Exp -> Maybe Int64
 isInt64 (Literal (SignedValue (Int64Value k')) _) = Just $ fromIntegral k'
