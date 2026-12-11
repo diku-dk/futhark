@@ -1,5 +1,5 @@
 -- ==
--- tags { no_webgpu }
+-- tags { no_webgpu no_metal }
 -- entry: gamma64
 -- input { [1.0, 4.0, 0.0, -0.0, -1.0] }
 -- output { [1f64, 6f64, f64.inf, -f64.inf, f64.nan] }

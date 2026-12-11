@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * `futhark run` now checks size constraints on entry point inputs.
 
+* New backend: `futhark metal`, for Apple GPUs.  It does not support
+  `f64` in GPU code.
+  
 * `f16.trunc`, `f32.trunc`, `f64.trunc`: better rounding for large values.
 
 * The `multicore` and `ispc` backends now parallelise transpositions. Work by

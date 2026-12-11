@@ -1,5 +1,5 @@
 -- ==
--- tags { no_webgpu }
+-- tags { no_webgpu no_metal }
 -- entry: test_f16
 -- input { [0f16, 0f16, -0f16, f16.nan] [1f16, -1f16, 0f16, f16.inf] }
 -- output { [5.96e-8f16, -5.96e-8f16, 0.0f16, f16.nan] }

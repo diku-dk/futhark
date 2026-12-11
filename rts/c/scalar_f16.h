@@ -147,7 +147,14 @@ SCALAR_FUN_ATTR f16 futrts_gamma16(f16 x) { return tgamma(x); }
 SCALAR_FUN_ATTR f16 futrts_lgamma16(f16 x) { return lgamma(x); }
 SCALAR_FUN_ATTR f16 futrts_erf16(f16 x) { return erf(x); }
 SCALAR_FUN_ATTR f16 futrts_erfc16(f16 x) { return erfc(x); }
+#ifdef FUTHARK_METAL
+// In the Metal Shading Language, fmod() on half precision gives NaN
+// for an infinite divisor.  The single-precision one is correct, and
+// its result is exact and can always be represented in half precision.
+SCALAR_FUN_ATTR f16 frem16(f16 x, f16 y) { return (f16)fmod((float)x, (float)y); }
+#else
 SCALAR_FUN_ATTR f16 frem16(f16 x, f16 y) { return fmod(x, y); }
+#endif
 SCALAR_FUN_ATTR f16 futrts_round16(f16 x) { return rint(x); }
 SCALAR_FUN_ATTR f16 futrts_floor16(f16 x) { return floor(x); }
 SCALAR_FUN_ATTR f16 futrts_trunc16(f16 x) { return trunc(x); }
