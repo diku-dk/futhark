@@ -12,17 +12,14 @@ import Futhark.Analysis.AccessPattern (IndexExprName, SegOpName (..))
 import Futhark.Analysis.PrimExp.Table (PrimExpAnalysis)
 import Futhark.Builder
 import Futhark.Construct
+import Futhark.Error
 import Futhark.IR.Aliases
 import Futhark.IR.GPU
 import Futhark.IR.MC
 import Futhark.Optimise.ArrayLayout.Layout (Layout, LayoutTable, Permutation)
 
 class (Layout rep, ExpDec rep ~ (), PrimExpAnalysis rep) => Transform rep where
-  onOp ::
-    (Monad m) =>
-    SOACMapper rep rep m ->
-    Op rep ->
-    m (Op rep)
+  onOp :: (Monad m) => Op rep -> m (Op rep)
   transformOp ::
     LayoutTable ->
     ExpMap rep ->
@@ -36,9 +33,8 @@ type TransformM rep = Builder rep
 type ExpMap rep = M.Map VName (Stm rep)
 
 instance Transform GPU where
-  onOp soac_mapper (Futhark.IR.GPU.OtherOp soac) =
-    Futhark.IR.GPU.OtherOp <$> mapSOACM soac_mapper soac
-  onOp _ op = pure op
+  onOp Futhark.IR.GPU.OtherOp {} = compilerBugS "onOp: unexpected SOAC."
+  onOp op = pure op
   transformOp perm_table expmap stm gpuOp
     | SegOp op <- gpuOp,
       -- TODO: handle non-segthread cases. This requires some care to
@@ -48,9 +44,8 @@ instance Transform GPU where
     | _ <- gpuOp = transformRestOp perm_table expmap stm
 
 instance Transform MC where
-  onOp soac_mapper (Futhark.IR.MC.OtherOp soac) =
-    Futhark.IR.MC.OtherOp <$> mapSOACM soac_mapper soac
-  onOp _ op = pure op
+  onOp Futhark.IR.MC.OtherOp {} = compilerBugS "onOp: unexpected SOAC."
+  onOp op = pure op
   transformOp perm_table expmap stm mcOp
     | ParOp maybe_par_segop seqSegOp <- mcOp =
         transformSegOpMC perm_table expmap stm maybe_par_segop seqSegOp
@@ -170,10 +165,6 @@ traverseKernelBodyArrayIndexes ::
 traverseKernelBodyArrayIndexes seg_name coalesce (Body b kstms kres) =
   Body b <$> traverse onStm kstms <*> pure kres
   where
-    onLambda lam =
-      (\body' -> lam {lambdaBody = body'})
-        <$> onBody (lambdaBody lam)
-
     onBody (Body bdec stms bres) = do
       stms' <- stmsFromList <$> mapM onStm (stmsToList stms)
       pure $ Body bdec stms' bres
@@ -189,15 +180,10 @@ traverseKernelBodyArrayIndexes seg_name coalesce (Body b kstms kres) =
     onStm (Let pat dec e) =
       Let pat dec <$> mapExpM mapper e
 
-    soac_mapper =
-      identitySOACMapper
-        { mapOnSOACLambda = onLambda
-        }
-
     mapper =
       (identityMapper @rep)
         { mapOnBody = const onBody,
-          mapOnOp = onOp soac_mapper
+          mapOnOp = onOp
         }
 
 -- | Used to keep track of which pairs of arrays and permutations we have
