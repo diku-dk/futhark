@@ -1,9 +1,17 @@
 -- | Flattening of 'WithAcc'.
 --
 -- The basic idea is that in the nonuniform case, we change the 'WithAcc' to be
--- over the data array of the irregular representation. We then update all the
--- 'UpdateAcc' operations to compute flat indexes, via the usual metadata
--- arrays.
+-- over the rows of the data array of the irregular representation, where a row
+-- is an element of the accumulator. We then update all the 'UpdateAcc'
+-- operations to compute flat row indexes, via the usual metadata arrays. The
+-- rows must have the same shape in every segment.
+--
+-- One accumulator may cover several arrays with different row shapes. The
+-- offsets of each array count its own elements, so we divide them by its row
+-- size to obtain row offsets. These agree for all arrays whose rows are
+-- nonempty, and are zero for those whose rows are empty, so the row offset of
+-- the accumulator is their maximum. The number of rows is computed the same
+-- way.
 module Futhark.Pass.Flatten.WithAcc
   ( flattenWithAcc,
   )
@@ -20,23 +28,27 @@ import Futhark.Pass.Flatten.Distribute
 import Futhark.Pass.Flatten.General
 import Futhark.Tools
 import Futhark.Transform.ToGPU (soacsLambdaToGPU)
-import Prelude hiding (div, rem)
+import Futhark.Util.IntegralExp (quot)
+import Prelude hiding (div, quot, rem)
+
+-- | Convert element counts of arrays with the given row sizes to a row count.
+toRows :: [(TPrimExp Int64 VName, TPrimExp Int64 VName)] -> TPrimExp Int64 VName
+toRows = foldl1 sMax64 . map (\(x, row_size) -> x `quot` sMax64 1 row_size)
 
 indexIrreg ::
   (MonadBuilder m, BranchType (Rep m) ~ ExtType) =>
-  Segments ->
-  DistEnv ->
-  IrregularRep ->
+  [(IrregularRep, SubExp)] ->
   SubExp ->
   Safety ->
   ShapeBase SubExp ->
   [SubExp] ->
   m SubExp
-indexIrreg _segments _env rep is safety shape js = do
-  offset <- letSubExp "uacc_segment_offset" =<< eIndex (irregularO rep) [eSubExp is]
+indexIrreg reps is safety shape js = do
+  offsets <- forM reps $ \(rep, _) ->
+    letSubExp "uacc_segment_offset" =<< eIndex (irregularO rep) [eSubExp is]
   flat <-
     letSubExp "flat_uacc_idx" <=< toExp $
-      pe64 offset
+      toRows (zip (map pe64 offsets) (map (pe64 . snd) reps))
         + flattenIndex
           (map pe64 (shapeDims shape))
           (map pe64 js)
@@ -88,12 +100,12 @@ flattenWithAcc ops segments env inps distres _withacc_pat withacc_aux withacc_in
         (withacc_inputs', input_reps) <-
           mapAndUnzipM onNonuniformInput withacc_inputs
         let trAccIndex c safety is = do
-              ((shape, _, _), rep : _) <-
+              ((shape, _, _), reps) <-
                 L.lookup c $
                   zip (map paramName lam_params') $
                     zip withacc_inputs input_reps
-              Just $ L.singleton <$> indexIrreg segments env rep iota_se safety shape is
-        pure (withacc_inputs', trAccIndex, concat input_reps)
+              Just $ L.singleton <$> indexIrreg reps iota_se safety shape is
+        pure (withacc_inputs', trAccIndex, concatMap (map fst) input_reps)
       else do
         withacc_inputs' <- mapM onUniformInput withacc_inputs
         let trAccIndex c _safety is = do
@@ -209,14 +221,24 @@ flattenWithAcc ops segments env inps distres _withacc_pat withacc_aux withacc_in
       -- We need to ensure that the irregular arrays are dense
       reps_dense <- mapM (ensureDenseIrregular (flattenSegLevel ops) "withacc_input") reps
       let arrs' = map irregularD reps_dense
-      w <- fmap (arraySize 0) . lookupType $ head arrs'
-      -- We need to reshape to make sure all of the inputs have the same shape
-      arrs'' <- forM arrs' $ \v -> do
+      elem_shapes <-
+        mapM (fmap (stripDims (shapeRank shape) . arrayShape) . lookupInputType inps) arrs
+      when (any (any (isVariant inps) . shapeDims) elem_shapes) $
+        error "flattenWithAcc: accumulator elements vary in size between segments"
+      row_sizes <-
+        forM elem_shapes $
+          letSubExp "withacc_row_size" <=< toExp . product . map pe64 . shapeDims
+      ws <- mapM (fmap (arraySize 0) . lookupType) arrs'
+      num_rows <-
+        letSubExp "withacc_num_rows" <=< toExp $
+          toRows (zip (map pe64 ws) (map pe64 row_sizes))
+      arrs'' <- forM (zip arrs' elem_shapes) $ \(v, elem_shape) -> do
         v_t <- lookupType v
         letExp (baseName v <> "_withacc_input_reshaped") . BasicOp $
           Reshape v $
-            reshapeAll (arrayShape v_t) (Shape [w])
-      (,reps_dense) . (Shape [w],arrs'',) <$> traverse (onNonuniformOp (shapeRank shape)) op
+            reshapeAll (arrayShape v_t) (Shape [num_rows] <> elem_shape)
+      (,zip reps_dense row_sizes) . (Shape [num_rows],arrs'',)
+        <$> traverse (onNonuniformOp (shapeRank shape)) op
 
     -- The irregular kind is not carried through the results of the
     -- WithAcc, and 'mkNormalResReps' reconstructs the rep as Dense, so
@@ -267,8 +289,14 @@ flattenWithAcc ops segments env inps distres _withacc_pat withacc_aux withacc_in
             letExp "actual_regular_with_acc_res" . BasicOp $
               Reshape v (reshapeAll (arrayShape v_t) expectedShape)
           pure $ Regular v_reshaped
-      | otherwise =
-          pure $ Irregular $ rep {irregularD = v}
+      | otherwise = do
+          -- Back from rows to the flat data array.
+          v_t <- lookupType v
+          w <- arraySize 0 <$> lookupType (irregularD rep)
+          v_flat <-
+            letExp "withacc_res_flat" . BasicOp $
+              Reshape v (reshapeAll (arrayShape v_t) (Shape [w]))
+          pure $ Irregular $ rep {irregularD = v_flat}
 
     trType ::
       (VName -> Maybe Shape, VName -> Safety -> [SubExp] -> Maybe (Builder SOACS [SubExp])) ->
