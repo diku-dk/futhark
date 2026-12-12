@@ -920,6 +920,7 @@ checkBasicOp (BinOp op e1 e2) = checkBinOpArgs (binOpType op) e1 e2
 checkBasicOp (CmpOp op e1 e2) = checkCmpOp op e1 e2
 checkBasicOp (ConvOp op e) = require (Prim $ fst $ convOpType op) e
 checkBasicOp (Index ident slice) = do
+  _ <- checkArrIdent ident
   vt <- lookupType ident
   observe ident
   checkSlice vt slice
