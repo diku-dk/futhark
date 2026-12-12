@@ -39,20 +39,22 @@ instance Transform GPU where
     | SegOp op <- gpuOp,
       -- TODO: handle non-segthread cases. This requires some care to
       -- avoid doing huge manifests at the block level.
-      SegThread {} <- segLevel op =
-        transformSegOpGPU perm_table expmap stm op
+      SegThread {} <- segLevel op,
+      pat_name : _ <- patNames $ stmPat stm =
+        transformSegOpGPU perm_table expmap stm pat_name op
     | _ <- gpuOp = transformRestOp perm_table expmap stm
 
 instance Transform MC where
   onOp Futhark.IR.MC.OtherOp {} = compilerBugS "onOp: unexpected SOAC."
   onOp op = pure op
   transformOp perm_table expmap stm mcOp
-    | ParOp maybe_par_segop seqSegOp <- mcOp =
-        transformSegOpMC perm_table expmap stm maybe_par_segop seqSegOp
+    | ParOp maybe_par_segop seqSegOp <- mcOp,
+      pat_name : _ <- patNames $ stmPat stm =
+        transformSegOpMC perm_table expmap stm pat_name maybe_par_segop seqSegOp
     | _ <- mcOp = transformRestOp perm_table expmap stm
 
-transformSegOpGPU :: LayoutTable -> ExpMap GPU -> Stm GPU -> SegOp SegLevel GPU -> TransformM GPU (LayoutTable, ExpMap GPU)
-transformSegOpGPU perm_table expmap stm@(Let pat aux _) op =
+transformSegOpGPU :: LayoutTable -> ExpMap GPU -> Stm GPU -> VName -> SegOp SegLevel GPU -> TransformM GPU (LayoutTable, ExpMap GPU)
+transformSegOpGPU perm_table expmap stm@(Let pat aux _) pat_name op =
   -- Optimization: Only traverse the body of the SegOp if it is
   -- represented in the layout table
   case M.lookup pat_name (M.mapKeys vnameFromSegOp perm_table) of
@@ -70,11 +72,9 @@ transformSegOpGPU perm_table expmap stm@(Let pat aux _) op =
       let stm' = Let pat aux $ Op $ SegOp op'
       addStm stm'
       pure (perm_table, M.fromList [(name, stm') | name <- patNames pat] <> expmap)
-  where
-    pat_name = patElemName . head $ patElems pat
 
-transformSegOpMC :: LayoutTable -> ExpMap MC -> Stm MC -> Maybe (SegOp () MC) -> SegOp () MC -> TransformM MC (LayoutTable, ExpMap MC)
-transformSegOpMC perm_table expmap (Let pat aux _) maybe_par_segop seqSegOp
+transformSegOpMC :: LayoutTable -> ExpMap MC -> Stm MC -> VName -> Maybe (SegOp () MC) -> SegOp () MC -> TransformM MC (LayoutTable, ExpMap MC)
+transformSegOpMC perm_table expmap (Let pat aux _) pat_name maybe_par_segop seqSegOp
   | Nothing <- maybe_par_segop = add Nothing
   | Just par_segop <- maybe_par_segop =
       -- Optimization: Only traverse the body of the SegOp if it is
@@ -94,7 +94,6 @@ transformSegOpMC perm_table expmap (Let pat aux _) maybe_par_segop seqSegOp
         { mapOnSegOpBody =
             transformKernelBody perm_table expmap (stmAuxLoc aux) pat_name
         }
-    pat_name = patElemName . head $ patElems pat
 
 transformRestOp :: (Transform rep, BuilderOps rep) => LayoutTable -> ExpMap rep -> Stm rep -> TransformM rep (LayoutTable, ExpMap rep)
 transformRestOp perm_table expmap (Let pat aux e) = do
