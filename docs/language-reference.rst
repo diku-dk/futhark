@@ -1164,8 +1164,13 @@ Functions may be recursive, subject to the following constraints.
    all of its higher-order parameters, and they must be syntactically identical
    to the corresponding parameter in the definition.
 
+4. All parameters and the return type must be given explicitly, i.e., inference
+   for recursive functions is not supported.
+
 Restriction 2 is to make restriction 3 feasible to check, and restriction 3
-exists to ensure defunctionalisation is possible.
+exists to ensure defunctionalisation is possible. Restriction 4 exists due to
+unresolved questions about inference in the presence of size polymorphism. It
+may be lifted in the future.
 
 Recursion is monomorphic, meaning a recursive call uses the same instantiation
 of type parameters as the function definition. However, *size-polymorphic*

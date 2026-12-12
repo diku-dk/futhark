@@ -1691,14 +1691,16 @@ checkBinding (fname, maybe_retdecl, tparams, params, body, loc) =
   incLevel . bindingParams tparams params $ \params' -> do
     maybe_retdecl' <- traverse checkRetDecl maybe_retdecl
 
-    -- Bind the name in scope of its own body so it may recurse. Harmless even
-    -- when the function is not actually recursive, as name resolution has
-    -- hooked things up properly anyway. See Note [Checking recursive
-    -- functions].
+    -- Bind the function name in scope of its own body so it may recurse. See
+    -- Note [Checking recursive functions].
+    constraints <- getConstraints
+    let known v = isNothing $ isNonRigid v constraints
+        param_sizes = foldMap (fvVars . freeInType . patternStructType) params'
     self_binding <- case maybe_retdecl' of
-      Just (_, RetType _ ret, ext) ->
-        BoundV tparams <$> renameTypeBinders (funType params' (RetType ext ret))
-      Nothing -> pure RecursiveV
+      Just (_, RetType _ ret, ext)
+        | all known param_sizes ->
+            BoundV tparams <$> renameTypeBinders (funType params' (RetType ext ret))
+      _ -> pure RecursiveV
     (body', body_t) <-
       localScope (\scope -> scope {scopeVtable = M.insert fname self_binding $ scopeVtable scope}) $
         checkFunBody
@@ -2263,40 +2265,22 @@ checkFunDef (fname, retdecl, tparams, params, body, loc) =
 
 -- Note [Checking recursive functions]
 --
--- A function may refer to itself in its own body. The difficulty is that the
--- function's type is not fully known until we have checked that body, so we
--- cannot simply look the name up like any other. We follow the textbook
--- Hindley-Milner treatment on monomoprhic recursion, where all occurrences of
--- the function within its own body share a single type. However, we add the
--- twist that *size parameters* are allowed to differ.
---
--- The handling is spread across name resolution and the two type-checking
--- passes:
+-- A top level function may refer to itself in its own body. The difficulty is
+-- that the function's type is in general not fully known until we have checked
+-- that body. For types, we follow the textbook Hindley-Milner treatment of
+-- monomorphic recursion, where all occurrences of the function within its own
+-- body share a single type. For sizes, we instead require the type to be
+-- written, which lets sizes differ between occurrences.
 --
 -- 1. Name resolution brings the function name into scope of its own body, but
 --    only for *syntactic* functions (those with parameters).
 --
--- 2. The unsized pass binds the name to a fresh monomorphic type variable while
---    checking the body, then emits a single constraint equating that variable
---    with the actual function type. This is standard monomorphic recursion.
+-- 2. The unsized pass binds the function name to a fresh monomorphic type
+--    variable while checking the body, then equates that variable with the
+--    actual function type.
 --
--- 3. The sized pass considers two cases, distinguished by whether the function
---    has a declared return type:
---
---    * With a declared return type, the function's size-precise type is known
---      before we check the body, so we bind the name to that type scheme
---      ('BoundV'). Recursive occurrences are then instantiated like calls to
---      any other function: sizes are refreshed per occurrence, but the size
---      *relationships* of the signature are kept - e.g. that '[n]i32 -> [n]i32'
---      returns an array the size of its argument. This permits size-polymorphic
---      recursion.
---
---    * Without a declared return type, we cannot know the return type in
---      advance, so we bind the name to 'RecursiveV' . 'lookupVar' then resolves
---      each occurrence with 'replaceTyVars' on the type the unsized pass
---      recorded, which creates *fresh, unrelated* sizes for every dimension,
---      which is OK whenever no size relationship in the return type matters.
---      This means we cannot *infer* size constraints for recursive functions.
---
--- Only top-level self-recursion is handled. Mutual recursion and local
--- (let-bound) recursion are not.
+-- 3. The sized pass binds the function name to the type scheme of the function
+--    ('BoundV'), so recursive occurrences are checked like calls to any other
+--    function. This requires the return type to be declared and every size in
+--    the parameter types to be written; otherwise the name is bound to
+--    'RecursiveV', and any occurrence is an error.

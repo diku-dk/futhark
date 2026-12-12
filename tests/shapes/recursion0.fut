@@ -3,7 +3,7 @@
 -- input { [1,2,3] }
 -- output { 9 }
 
-def sum [n] (xs: [n]i32) =
+def sum [n] (xs: [n]i32) : i32 =
   if n == 0
   then 0
   else if n == 1

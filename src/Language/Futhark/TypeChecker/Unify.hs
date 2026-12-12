@@ -17,6 +17,7 @@ module Language.Futhark.TypeChecker.Unify
     allDimsFreshInType,
     dimNotes,
     normTypeFully,
+    isNonRigid,
     unify,
     unifyRet,
     unifyMostCommon,

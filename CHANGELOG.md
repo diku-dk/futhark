@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   existential, that is now respected even when a non-existential size can be
   inferred from the function body.
 
+* Recursive functions must have full type annotations.
+
 ### Fixed
 
 * Incorrect hoisting of unsafe expressions out of SOACs. (#2612)
