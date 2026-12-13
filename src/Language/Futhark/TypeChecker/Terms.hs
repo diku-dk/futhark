@@ -830,7 +830,7 @@ checkCase mt (CasePat p e loc) =
     pure (CasePat (fmap toStruct p') e' loc, e_t', retext)
 
 updateFieldPath ::
-  (Pretty a, Located a) =>
+  (Located a) =>
   a ->
   [Name] ->
   StructType ->
@@ -849,11 +849,8 @@ updateFieldPath src all_fs ve_t = recurse [] all_fs
       | Just f_t <- M.lookup f m = do
           f_t' <- recurse (seen ++ [f]) fs f_t
           pure $ Scalar $ Record $ M.insert f f_t' m
-    recurse _ _ _ =
-      typeError (locOf src) mempty . withIndexLink "record-type-not-known" $
-        "Full type of"
-          </> indent 2 (pretty src)
-          </> textwrap " is not known at this point.  Add a type annotation to the original record to disambiguate."
+    recurse _ fs t =
+      error $ "updateFieldPath: " <> prettyString t <> " has no field path " <> show fs
 
 checkUpdateSteps ::
   SrcLoc ->

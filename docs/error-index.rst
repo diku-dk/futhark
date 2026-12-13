@@ -889,29 +889,6 @@ can be handled.  For example:
    case (2, y) ->  0
    case _ -> ... -- do something else
 
-.. _record-type-not-known:
-
-"Full type of *x* is not known at this point"
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-When performing a :ref:`record update <record_update>`, the type of the
-field we are updating must be known.  This restriction is based on a
-limitation in the type checker, so the notion of "known" is a bit
-subtle:
-
-.. code-block:: futhark
-
-  def f r : {x:i32} = r with x = 0
-
-Even though the return type annotation disambiguates the type, this
-program still fails to type check.  This is because the return type is
-not consulted until *after* the body of the function has been checked.
-The solution is to put a type annotation on the parameter instead:
-
-.. code-block:: futhark
-
-  def f (r : {x:i32}) = r with x = 0
-
 .. _occurs-check:
 
 "Occurs check"
