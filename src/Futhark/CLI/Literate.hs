@@ -1161,9 +1161,9 @@ scriptCommandLineOptions =
       ["backend"]
       ( ReqArg
           (\backend -> Right $ \config -> config {scriptBackend = backend})
-          "PROGRAM"
+          "BACKEND"
       )
-      "The compiler used (defaults to 'c').",
+      "Backend used for compilation (defaults to 'c').",
     Option
       []
       ["futhark"]
