@@ -150,6 +150,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * `f16.f64` could be off by one bit.
 
+* Fix potential division-by-zero errors in generated code for GPU generalised
+  histograms, when various input sizes were empty.
+
 ## [0.29.1]
 
 ### Added

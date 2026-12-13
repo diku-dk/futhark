@@ -319,7 +319,7 @@ prepareIntermediateArraysGlobal passage segments hist_T hist_N slugs = do
         MayBeMultiPass ->
           sExt32 $
             (sExt64 hist_M_min * hist_H * sExt64 hist_el_size)
-              `ceilDiv` t64 (hist_F_L2 * r64 (tvExp hist_L2) * hist_RACE_exp)
+              `ceilDiv` sMax64 1 (t64 (hist_F_L2 * r64 (tvExp hist_L2) * hist_RACE_exp))
         MustBeSinglePass ->
           1
 
@@ -968,13 +968,17 @@ localMemoryCase map_pes hist_T space hist_H hist_el_size hist_N _ slugs kbody = 
         -- Number of blocks, rounded up.
         let r = hist_T_hist_min `ceilDiv` sExt32 hist_B
 
-        dPrimVE "work_asymp_M_max" $ hist_Nin `quot` (sExt64 r * hist_H)
+        -- r is zero when the segments are empty.
+        dPrimVE "work_asymp_M_max" $ hist_Nin `quot` sMax64 1 (sExt64 r * hist_H)
       else
+        -- The divisor may be zero when fused histograms have no buckets.
         dPrimVE "work_asymp_M_max" $
           (hist_Nout * hist_N)
-            `quot` ( (q_small * unCount num_tblocks' * hist_H)
-                       `quot` L.genericLength slugs
-                   )
+            `quot` sMax64
+              1
+              ( (q_small * unCount num_tblocks' * hist_H)
+                  `quot` L.genericLength slugs
+              )
 
   -- Number of subhistograms per result histogram.
   hist_M <- dPrimV "hist_M" $ sExt32 $ sMin64 hist_M0 work_asymp_M_max

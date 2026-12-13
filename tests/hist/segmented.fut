@@ -5,6 +5,8 @@
 --  [0i32, 0i32, 1i32, 1i32, 1i32, 0i32, 0i32, 0i32, 0i32, 0i32],
 --  [0i32, 0i32, 0i32, 1i32, 1i32, 1i32, 0i32, 0i32, 0i32, 0i32]]
 -- }
+-- input { 2i64 empty([3][0]i32) }
+-- output { [[0i32, 0i32], [0i32, 0i32], [0i32, 0i32]] }
 
 def main (m: i64) =
   map (\xs -> hist (+) 0 m (map i64.i32 xs) (map (const 1) xs))
