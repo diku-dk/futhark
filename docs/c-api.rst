@@ -792,6 +792,13 @@ advanced usage.
    During :c:func:`futhark_context_new`, read PTX code from the given
    file instead of using the embedded program.
 
+HIP
+---
+
+No functions beyond the general GPU backend functions are available when using
+the ``hip`` backend.
+
+
 Multicore
 ---------
 
