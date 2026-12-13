@@ -281,12 +281,10 @@ trySoacThroughTransIntoWithAcc doFusionInLambda fusedSomething wacc_id dg@DepGra
           (tr_aux, tr_exp) <- H.transformToExp tr inp
           auxing tr_aux $ letBindNames [out] tr_exp
         bodyBind $ lambdaBody lam0
-      -- Run inner fusion. We always proceed with onSuccess because embedding
-      -- the SoacNode + TransNodes into the WithAcc is itself a valid fusion
-      -- step and avoids potential infinite loops from simplifyLambda hoisting
-      -- a reshape back out.
-      lam'' <- fst <$> doFusionInLambda lam'
-      onSuccess trans_ids prod_id pat2 aux2 w_inps lam''
+      (lam'', fused) <- doFusionInLambda lam'
+      if fused
+        then onSuccess trans_ids prod_id pat2 aux2 w_inps lam''
+        else pure dg
 
     onSuccess trans_ids prod_id pat2 aux2 w_inps lam'' = do
       void $ fusedSomething (StmNode $ Let pat2 aux2 $ WithAcc w_inps lam'')
