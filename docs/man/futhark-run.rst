@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-run(1):
 
 ===========
@@ -27,17 +25,21 @@ prints to stderr.
 OPTIONS
 =======
 
--e NAME
+-e NAME, --entry-point=NAME
+
   Run the given entry point instead of ``main``.
 
--h
+-h, --help
+
   Print help text to standard output and exit.
 
--V
-  Print version information on standard output and exit.
-
 -w, --no-warnings
+
   Disable interpreter warnings.
+
+-V, --version
+
+  Print version information on standard output and exit.
 
 SEE ALSO
 ========

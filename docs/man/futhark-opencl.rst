@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-opencl(1):
 
 ==============
@@ -67,14 +65,31 @@ The following additional options are accepted.
   options are supported.  Be careful - some options can easily
   result in invalid results.
 
---default-thread-block-size=INT
+--default-cache=INT
 
-  The default size of thread blocks that are launched. Capped to the
-  hardware limit if necessary.
+  The amount of L2 cache, in bytes, assumed when choosing code
+  versions and their parameters.  By default, this is queried from
+  the device.
 
 --default-grid-size=INT
 
   The default number of thread blocks that are launched.
+
+--default-reg-tile-size=INT
+
+  The default register tile size used when performing
+  two-dimensional register tiling.
+
+--default-registers=INT
+
+  The number of registers available to a thread block, assumed when
+  choosing code versions and their parameters.  By default, this is
+  queried from the device.
+
+--default-thread-block-size=INT
+
+  The default size of thread blocks that are launched. Capped to the
+  hardware limit if necessary.
 
 --default-threshold=INT
 
@@ -85,9 +100,9 @@ The following additional options are accepted.
 --default-tile-size=INT
 
   The default tile size used when performing two-dimensional tiling
-  (the workgroup size will be the square of the tile size).
+  (the thread block size will be the square of the tile size).
 
--d, --device=NAME
+-d NAME, --device=NAME
 
   Use the first OpenCL device whose name contains the given string.
   The special string ``#k``, where ``k`` is an integer, can be used to
@@ -107,6 +122,10 @@ The following additional options are accepted.
   the embedded OpenCL program to the indicated file.  On NVIDIA
   platforms, this will be PTX code.
 
+--list-devices
+
+  List all OpenCL devices and platforms available on the system.
+
 --load-opencl=FILE
 
   Instead of using the embedded OpenCL program, load it from the
@@ -116,15 +135,16 @@ The following additional options are accepted.
 
   Load an OpenCL binary from the indicated file.
 
--p, --platform=NAME
+-p NAME, --platform=NAME
 
   Use the first OpenCL platform whose name contains the given string.
   The special string ``#k``, where ``k`` is an integer, can be used to
   pick the *k*-th platform, numbered from zero.
 
---list-devices
+--unified-memory=INT
 
-  List all OpenCL devices and platforms available on the system.
+  Accepted for compatibility with the other GPU backends, but
+  currently has no effect.
 
 SEE ALSO
 ========

@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-lsp(1):
 
 ===========

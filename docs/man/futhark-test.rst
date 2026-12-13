@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-test(1):
 
 ============
@@ -9,7 +7,7 @@ futhark-test
 SYNOPSIS
 ========
 
-futhark test [options...] infiles...
+futhark test [options...] programs...
 
 DESCRIPTION
 ===========
@@ -194,72 +192,75 @@ control over the testing process. They are passed as arguments, e.g.,
 OPTIONS
 =======
 
---backend=program
+--backend=BACKEND
 
   The backend used when compiling Futhark programs (without leading
-  ``futhark``, e.g. just ``opencl``).
+  ``futhark``, e.g. just ``opencl``).  Defaults to ``c``.
 
 --cache-extension=EXTENSION
 
   For a program ``foo.fut``, pass ``--cache-file foo.fut.EXTENSION``.
   By default, ``--cache-file`` is not passed.
 
--c
+-C, --compile
+
+  Compile the programs, but do not run them.
+
+-c, --compiled
+
   Only run compiled code - do not run the interpreter.  This is the
   default.
-
--C
-  Compile the programs, but do not run them.
 
 --concurrency=NUM
 
   The number of tests to run concurrently.  Defaults to the number of
   (hyper-)cores available.
 
---entry-point=name
+-e NAME, --entry-point=NAME
 
   Only run entry points with this name.
 
---exclude=tag
+--exclude=TAG
 
   Do not run test cases that contain the given tag.  Cases marked with
   "notest", "disable", or "no_foo" (where *foo* is the backend used)
   are ignored by default.
 
--i
-  Test with the interpreter.
-
--I
-  Pass the program through the compiler frontend, but do not run them.
-  This is only useful for testing the Futhark compiler itself.
-
---interpret-soacs
-  Run the tests with the IR interpreter, using the SOACS representation. Mostly
-  useful for compiler hacking.
-
---interpret-gpu
-  Run the tests with the IR interpreter, using the GPU representation. Mostly
-  useful for compiler hacking.
-
--t
-  Type-check the programs, but do not run them.
-
--s
-
-  Run ``structure`` tests. These are not run by default. When this
-  option is passed, no other testing is done.
-
---seed=INT
-
-  Set random seed used to generate values for property-based tests. If unset, a
-  seed is randomly generated.
-
---futhark=program
+--futhark=PROGRAM
 
   The program used to perform operations (eg. compilation).  Defaults
   to the binary running ``futhark test`` itself.
 
---no-terminal
+-h, --help
+
+  Print help text to standard output and exit.
+
+-I, --internalise
+
+  Pass the program through the compiler frontend, but do not run them.
+  This is only useful for testing the Futhark compiler itself.
+
+--interpret-gpu
+
+  Run the tests with the IR interpreter, using the GPU representation. Mostly
+  useful for compiler hacking.
+
+--interpret-soacs
+
+  Run the tests with the IR interpreter, using the SOACS representation. Mostly
+  useful for compiler hacking.
+
+-i, --interpreted
+
+  Test with the interpreter.
+
+-m NUM, --max-size=NUM
+
+  The size of generated candidates (or the size argument passed to
+  generators) for properties whose ``#[prop]`` attribute has no
+  ``size(N)`` argument.  Defaults to 50.
+
+--no-terminal, --notty
 
   Change the output format to be suitable for noninteractive
   terminals. Prints a status message roughly every minute.
@@ -268,18 +269,29 @@ OPTIONS
 
   Do not look for tuning files.
 
---pass-option=opt
+-n NUM, --num-tests=NUM
 
-  Pass an option to benchmark programs that are being run.  For
+  The number of candidates to test for each property.  Defaults to
+  100.
+
+--num-tries=NUM
+
+  When shrinking a counterexample with a ``shrink(f)`` function, give
+  up after this many consecutive attempts that do not produce a
+  smaller counterexample.  Defaults to 5.
+
+--pass-compiler-option=OPT
+
+  Pass an extra option to the compiler when compiling the programs.
+
+-p OPT, --pass-option=OPT
+
+  Pass an option to test programs that are being run.  For
   example, we might want to run OpenCL programs on a specific device::
 
     futhark test prog.fut --backend=opencl --pass-option=-dHawaii
 
---pass-compiler-option=opt
-
-  Pass an extra option to the compiler when compiling the programs.
-
---runner=program
+--runner=PROGRAM
 
   If set to a non-empty string, compiled programs are not run
   directly, but instead the indicated *program* is run with its first
@@ -288,6 +300,16 @@ OPTIONS
   with :ref:`futhark-pyopencl(1)` on some platforms), or when you wish
   to run the program on a remote machine.
 
+--seed=NUM
+
+  Set random seed used to generate values for property-based tests. If unset, a
+  seed is randomly generated.
+
+-s, --structure
+
+  Run ``structure`` tests. These are not run by default. When this
+  option is passed, no other testing is done.
+
 --tuning=EXTENSION
 
   For each program being run, look for a tuning file with this
@@ -295,6 +317,14 @@ OPTIONS
   example, given ``--tuning=tuning`` (the default), the program
   ``foo.fut`` will be passed the tuning file ``foo.fut.tuning`` if it
   exists.
+
+-t, --typecheck
+
+  Type-check the programs, but do not run them.
+
+-V, --version
+
+  Print version information on standard output and exit.
 
 ENVIRONMENT VARIABLES
 =====================

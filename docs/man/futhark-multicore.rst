@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-multicore(1):
 
 =================
@@ -41,7 +39,7 @@ ENVIRONMENT VARIABLES
 ``CFLAGS``
 
   Space-separated list of options passed to the C compiler.  Defaults
-  to ``-O3 -std=c99 -pthread`` if unset.
+  to ``-O3 -std=c99`` if unset.
 
 EXECUTABLE OPTIONS
 ==================

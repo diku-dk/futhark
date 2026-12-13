@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-pkg(1):
 
 ===========
@@ -23,7 +21,7 @@ futhark pkg sync
 
 futhark pkg upgrade
 
-futhark pkg versions
+futhark pkg versions PKGPATH
 
 DESCRIPTION
 ===========

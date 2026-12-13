@@ -596,3 +596,37 @@ texinfo_documents = [
 
 # If true, do not generate a @detailmenu in the "Top" node's menu.
 # texinfo_no_detailmenu = false
+
+
+# -- Man page translator ---------------------------------------------------
+
+from docutils import nodes
+from sphinx.writers.manpage import ManualPageTranslator
+
+
+class FutharkManualPageTranslator(ManualPageTranslator):
+    """Print internal references as their text only, not followed by an
+    anchor such as ``<#futhark-opencl-1>``, and add the section to
+    references to man pages, as in ``futhark-opencl(1)``."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        # Docutils installs its reference handlers on the instance, where
+        # they would shadow the methods below.  Keep them for external links.
+        self.visit_external = self.__dict__.pop("visit_reference")
+        self.depart_external = self.__dict__.pop("depart_reference")
+        self.sections = {name: section for _, name, _, _, section in man_pages}
+
+    def visit_reference(self, node: nodes.reference) -> None:
+        if not node.get("refuri", "").startswith("#"):
+            self.visit_external(node)
+
+    def depart_reference(self, node: nodes.reference) -> None:
+        if not node.get("refuri", "").startswith("#"):
+            self.depart_external(node)
+        elif node.astext() in self.sections:
+            self.body.append(f"({self.sections[node.astext()]})")
+
+
+def setup(app: Any) -> None:
+    app.set_translator("man", FutharkManualPageTranslator)
