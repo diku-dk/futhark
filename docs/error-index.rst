@@ -366,7 +366,8 @@ The simplest solution is to remove the consumption by doing a ``copy``.
 
 The reason for this restriction is rooted in efficiency concerns.
 Defunctionalisation causes the two applications of ``f`` to both consume ``xs``,
-which is a violation of the safety requirements for :ref:`in-place updates`.
+which is a violation of the safety requirements for :ref:`in-place updates
+<in-place-updates>`.
 
 Size errors
 -----------
