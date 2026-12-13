@@ -726,10 +726,23 @@ advanced usage.
    Add a build option to the OpenCL kernel compiler.  See the OpenCL
    specification for `clBuildProgram` for available options.
 
+.. c:function:: void futhark_context_config_dump_binary_to(struct futhark_context_config *cfg, const char *s);
+
+   During :c:func:`futhark_context_new`,, after the embedded program has been
+   compiled, write it to this file. Do not free the string until the context has
+   been created.
+
 .. c:function:: void futhark_context_config_load_binary_from(struct futhark_context_config *cfg, const char *path)
 
-   During :c:func:`futhark_context_new`, read a compiled OpenCL binary
-   from the given file instead of using the embedded program.
+   During :c:func:`futhark_context_new`, read a compiled OpenCL binary from the
+   given file instead of using the embedded program. Do not free the string
+   until the context has been created.
+
+.. c:function:: void futhark_context_config_list_devices(struct futhark_context_config *cfg);
+
+   Print the available OpenCL platforms and devices to standard output. This is
+   a crude facility, and you are better off using a proper tool such as
+   ``clinfo``.
 
 CUDA
 ----
