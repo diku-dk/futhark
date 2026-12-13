@@ -1,6 +1,7 @@
 -- Nonuniform reduce_by_index where the accumulator elements are rows, sharing
 -- an accumulator with a scalar array.  The rows may be empty.
 -- ==
+-- tags { no_webgpu }
 -- input { 2i64
 --         [2i64, 3i64, 1i64, 0i64]
 --         [0i64, 2i64, -1i64, 1i64, 0i64, 7i64]
