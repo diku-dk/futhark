@@ -694,7 +694,7 @@ checkExpForSize e = do
   checker <- asks termCheckExp
   e' <- checker e
   when (hasBinding e') $
-    typeError (srclocOf e') mempty . withIndexLink "size-expression-bind" $
+    typeError (srclocOf e') mempty . withIndexLink "size-expression-bind-forbidden" $
       "Size expression with binding is forbidden."
   let t = toStruct $ typeOf e'
   unify (mkUsage (locOf e') "Size expression") t (Scalar (Prim (Signed Int64)))
