@@ -645,6 +645,8 @@ The following API functions are available when using the ``opencl``,
    * 2: use managed memory if the device claims to support it (the
      default on ``cuda``).
 
+   Currently this setting has effect on OpenCL.
+
 Exotic
 ~~~~~~
 
