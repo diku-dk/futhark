@@ -628,5 +628,34 @@ class FutharkManualPageTranslator(ManualPageTranslator):
             self.body.append(f"({self.sections[node.astext()]})")
 
 
+# -- External C types ---------------------------------------------------------
+
+# Types from C and OpenCL that appear in the C API, and where they are
+# documented.
+external_c_types = {
+    "FILE": "https://en.cppreference.com/w/c/io/FILE",
+    "int32_t": "https://en.cppreference.com/w/c/types/integer",
+    "int64_t": "https://en.cppreference.com/w/c/types/integer",
+    "size_t": "https://en.cppreference.com/w/c/types/size_t",
+    "cl_command_queue": "https://registry.khronos.org/OpenCL/sdk/3.0/docs/man/html/abstractDataTypes.html",
+}
+
+
+def resolve_external_c_type(
+    app: Any, env: Any, node: Any, contnode: Any
+) -> Any:
+    if (
+        node.get("refdomain") != "c"
+        or node["reftarget"] not in external_c_types
+    ):
+        return None
+    ref = nodes.reference(
+        "", "", internal=False, refuri=external_c_types[node["reftarget"]]
+    )
+    ref += contnode
+    return ref
+
+
 def setup(app: Any) -> None:
     app.set_translator("man", FutharkManualPageTranslator)
+    app.connect("missing-reference", resolve_external_c_type)
