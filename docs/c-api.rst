@@ -726,10 +726,6 @@ advanced usage.
    Add a build option to the OpenCL kernel compiler.  See the OpenCL
    specification for `clBuildProgram` for available options.
 
-.. c:function:: cl_program futhark_context_get_program(struct futhark_context_config *cfg)
-
-   Retrieve the compiled OpenCL program.
-
 .. c:function:: void futhark_context_config_load_binary_from(struct futhark_context_config *cfg, const char *path)
 
    During :c:func:`futhark_context_new`, read a compiled OpenCL binary
@@ -793,8 +789,8 @@ the ``--safe`` command line option to instruct the compiler to disable
 
 Initialising a Futhark context likewise has no side effects, except if
 explicitly configured differently, such as by using
-:c:func:`futhark_context_config_dump_program_to`.  In its default
-configuration, Futhark will not access the file system.
+:c:func:`futhark_context_config_dump_binary_to`. In its default configuration,
+Futhark will not access the file system.
 
 Note that for the GPU backends, the underlying API (such as CUDA or
 OpenCL) may perform file system operations during startup, and perhaps
