@@ -675,6 +675,27 @@ The following functions are not interesting to most users.
    Set the default tile size used when executing kernels that have
    been block tiled.
 
+.. c:function:: void futhark_context_config_set_default_cache(struct futhark_context_config *cfg, int size);
+
+   Set the amount of L2 cache, in bytes, assumed by the generated code. This is
+   used to calibrate certain scheduling decisions. By default, this is queried
+   from the device.
+
+.. c:function:: void futhark_context_config_set_default_registers(struct futhark_context_config *cfg, int size);
+
+   Set the number of registers available to each GPU thread block. By default,
+   this is queried from the device.
+
+.. c:function:: void futhark_context_config_set_default_reg_tile_size(struct futhark_context_config *cfg, int size);
+
+   Set the default register tile size (in 32-bit words). Setting this to a large
+   value can easily result in run-time failures.
+
+.. c:function:: void futhark_context_config_set_default_threshold(struct futhark_context_config *cfg, int size);
+
+   Set the default value for threshold tuning parameters. Intuitively, this is
+   the amount of numbers needed to saturate the GPU.
+
 .. c:function:: const char* futhark_context_config_get_program(struct futhark_context_config *cfg)
 
    Retrieve the embedded GPU program.  The context configuration keeps
