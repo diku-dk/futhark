@@ -50,14 +50,11 @@ updateAcc safety acc is vs = sComment "UpdateAcc" $ do
       Nothing ->
         forM_ (zip arrs vs) $ \(arr, v) -> copyDWIMFix arr is' v []
       Just lam -> do
-        dLParams $ lambdaParams lam
-        let (_x_params, y_params) =
-              splitAt (length vs) $ map paramName $ lambdaParams lam
-        forM_ (zip y_params vs) $ \(yp, v) -> copyDWIM yp [] v []
+        let operands = map (,[]) vs
         atomics <- hostAtomics <$> askEnv
         case atomicUpdateLocking atomics lam of
-          AtomicPrim f -> f arrs is'
-          AtomicCAS f -> f arrs is'
+          AtomicPrim f -> f arrs is' operands
+          AtomicCAS f -> f arrs is' operands
           AtomicLocking f -> do
             c_locks <- M.lookup c . hostLocks <$> askEnv
             case c_locks of
@@ -65,7 +62,7 @@ updateAcc safety acc is vs = sComment "UpdateAcc" $ do
                 let locking =
                       Locking locks 0 1 0 $
                         pure . (`rem` fromIntegral num_locks) . flattenIndex dims
-                f locking arrs is'
+                f locking arrs is' operands
               Nothing ->
                 error $ "Missing locks for " ++ prettyString acc
 

@@ -60,7 +60,7 @@ import Futhark.IR.GPUMem
 import Futhark.IR.Mem.LMAD qualified as LMAD
 import Futhark.Pass.ExplicitAllocations ()
 import Futhark.Transform.Substitute
-import Futhark.Util (chunks, mapAccumLM, maxinum, splitFromEnd, takeLast)
+import Futhark.Util (chunks, mapAccumLM, maxinum, splitFromEnd)
 import Futhark.Util.IntegralExp (ceilDiv, quot, rem)
 import Prelude hiding (quot, rem)
 
@@ -220,7 +220,7 @@ prepareAtomicUpdateGlobal ::
   SegHistSlug ->
   CallKernelGen
     ( Maybe Locking,
-      [Imp.TExp Int64] -> InKernelGen ()
+      [Imp.TExp Int64] -> [(SubExp, [Imp.TExp Int64])] -> InKernelGen ()
     )
 prepareAtomicUpdateGlobal l segments dests slug =
   -- We need locks if the operators are not all of a particularly
@@ -266,7 +266,7 @@ prepareIntermediateArraysGlobal ::
   [SegHistSlug] ->
   CallKernelGen
     ( Imp.TExp Int32,
-      [[Imp.TExp Int64] -> InKernelGen ()]
+      [[Imp.TExp Int64] -> [(SubExp, [Imp.TExp Int64])] -> InKernelGen ()]
     )
 prepareIntermediateArraysGlobal passage segments hist_T hist_N slugs = do
   -- The paper formulae assume there is only one histogram, but in our
@@ -402,7 +402,7 @@ histKernelGlobalPass ::
   SegSpace ->
   [SegHistSlug] ->
   KernelBody GPUMem ->
-  [[Imp.TExp Int64] -> InKernelGen ()] ->
+  [[Imp.TExp Int64] -> [(SubExp, [Imp.TExp Int64])] -> InKernelGen ()] ->
   Imp.TExp Int32 ->
   Imp.TExp Int32 ->
   CallKernelGen ()
@@ -458,7 +458,7 @@ histKernelGlobalPass map_pes num_tblocks tblock_size space slugs kbody histogram
 
           sComment "perform atomic updates" $
             forM_ (L.zip5 (map slugOp slugs) histograms red_res_split subhisto_inds hist_H_chks) $
-              \( HistOp dest_shape _ _ _ shape lam,
+              \( HistOp dest_shape _ _ _ shape _,
                  do_op,
                  (bucket, vs'),
                  subhisto_ind,
@@ -474,18 +474,14 @@ histKernelGlobalPass map_pes num_tblocks tblock_size space slugs kbody histogram
                           .&&. flat_bucket
                           .<. (chk_beg + hist_H_chk)
                           .&&. inBounds (Slice (map DimFix bucket')) dest_shape'
-                      vs_params = takeLast (length vs') $ lambdaParams lam
 
                   sWhen bucket_in_bounds $ do
                     let bucket_is =
                           map Imp.le64 (init space_is)
                             ++ [sExt64 subhisto_ind]
                             ++ unflattenIndex dest_shape' flat_bucket
-                    dLParams $ lambdaParams lam
-                    sLoopNest shape $ \is -> do
-                      forM_ (zip vs_params vs') $ \(p, res) ->
-                        copyDWIMFix (paramName p) [] res is
-                      do_op (bucket_is ++ is)
+                    sLoopNest shape $ \is ->
+                      do_op (bucket_is ++ is) $ map (,is) vs'
 
 histKernelGlobal ::
   [PatElem LetDecMem] ->
@@ -528,7 +524,7 @@ type InitLocalHistograms =
       SubExp ->
       InKernelGen
         ( [VName],
-          [Imp.TExp Int64] -> InKernelGen ()
+          [Imp.TExp Int64] -> [(SubExp, [Imp.TExp Int64])] -> InKernelGen ()
         )
     )
   ]
@@ -760,7 +756,7 @@ histKernelLocalPass
 
             let red_res_split = splitHistResults (map slugOp slugs) red_res
             forM_ (zip3 (map slugOp slugs) histograms red_res_split) $
-              \( HistOp dest_shape _ _ _ shape lam,
+              \( HistOp dest_shape _ _ _ shape _,
                  (_, hist_H_chk, do_op),
                  (bucket, vs')
                  ) -> do
@@ -776,15 +772,11 @@ histKernelLocalPass
                           .<. (chk_beg + tvExp hist_H_chk)
                       bucket_is =
                         [sExt64 thread_local_subhisto_i, flat_bucket - chk_beg]
-                      vs_params = takeLast (length vs') $ lambdaParams lam
 
                   sComment "perform atomic updates" $
-                    sWhen bucket_in_bounds $ do
-                      dLParams $ lambdaParams lam
-                      sLoopNest shape $ \is -> do
-                        forM_ (zip vs_params vs') $ \(p, v) ->
-                          copyDWIMFix (paramName p) [] v is
-                        do_op (bucket_is ++ is)
+                    sWhen bucket_in_bounds $
+                      sLoopNest shape $ \is ->
+                        do_op (bucket_is ++ is) $ map (,is) vs'
 
         sOp $ Imp.ErrorSync Imp.FenceGlobal mempty
 

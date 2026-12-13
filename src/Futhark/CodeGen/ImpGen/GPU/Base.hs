@@ -62,7 +62,7 @@ import Futhark.Error
 import Futhark.IR.GPUMem
 import Futhark.IR.Mem.LMAD qualified as LMAD
 import Futhark.Transform.Rename
-import Futhark.Util (dropLast, nubOrd, splitFromEnd)
+import Futhark.Util (dropLast, nubOrd, splitFromEnd, takeLast)
 import Futhark.Util.IntegralExp (ceilDiv, quot, rem)
 import Prelude hiding (quot, rem)
 
@@ -141,6 +141,14 @@ threadAlloc (Pat [mem]) _ _ =
 threadAlloc dest _ _ =
   error $ "Invalid target for in-kernel allocation: " ++ show dest
 
+-- | Declare the parameters of a binary operator, and bind its operands (its
+-- last parameters) to the given values, each read at the given indices.
+bindOperands :: Lambda GPUMem -> [(SubExp, [Imp.TExp Int64])] -> InKernelGen ()
+bindOperands lam operands = do
+  dLParams $ lambdaParams lam
+  forM_ (zip (takeLast (length operands) (lambdaParams lam)) operands) $
+    \(p, (v, v_is)) -> copyDWIMFix (paramName p) [] v v_is
+
 updateAcc :: Safety -> VName -> [SubExp] -> [SubExp] -> InKernelGen ()
 updateAcc safety acc is vs = sComment "UpdateAcc" $ do
   -- See the ImpGen implementation of UpdateAcc for general notes.
@@ -154,10 +162,7 @@ updateAcc safety acc is vs = sComment "UpdateAcc" $ do
     Nothing ->
       forM_ (zip arrs vs) $ \(arr, v) -> copyDWIMFix arr is' v []
     Just lam -> do
-      dLParams $ lambdaParams lam
-      let (x_params, y_params) =
-            splitAt (length vs) $ map paramName $ lambdaParams lam
-      forM_ (zip y_params vs) $ \(yp, v) -> copyDWIM yp [] v []
+      let operands = map (,[]) vs
 
       atomics <- kernelAtomics <$> askEnv
       case (space, atomicUpdateLocking atomics lam) of
@@ -165,12 +170,14 @@ updateAcc safety acc is vs = sComment "UpdateAcc" $ do
           -- In this case we are dealing with an array that simply cannot be
           -- shared, and so we do not (and should not) use an atomic. Ideally,
           -- such cases are optimised away before code generation.
-          forM_ (zip x_params arrs) $ \(xp, arr) -> copyDWIMFix xp [] (Var arr) is'
+          bindOperands lam operands
+          forM_ (zip (lambdaParams lam) arrs) $ \(xp, arr) ->
+            copyDWIMFix (paramName xp) [] (Var arr) is'
           compileBody' mempty $ lambdaBody lam
           forM_ (zip arrs $ bodyResult $ lambdaBody lam) $ \(arr, r) ->
             copyDWIMFix arr is' (resSubExp r) []
-        (_, AtomicPrim f) -> f space arrs is'
-        (_, AtomicCAS f) -> f space arrs is'
+        (_, AtomicPrim f) -> f space arrs is' operands
+        (_, AtomicCAS f) -> f space arrs is' operands
         (_, AtomicLocking f) -> do
           c_locks <- M.lookup c . kernelLocks <$> askEnv
           case c_locks of
@@ -178,7 +185,7 @@ updateAcc safety acc is vs = sComment "UpdateAcc" $ do
               let locking =
                     Locking locks 0 1 0 $
                       pure . (`rem` fromIntegral num_locks) . flattenIndex dims
-              f locking space arrs is'
+              f locking space arrs is' operands
             Nothing ->
               error $ "Missing locks for " ++ prettyString acc
 
@@ -769,9 +776,14 @@ data Locking = Locking
   }
 
 -- | A function for generating code for an atomic update.  Assumes
--- that the bucket is in-bounds.
+-- that the bucket is in-bounds.  The operands are given with the indices at
+-- which they are read.
 type DoAtomicUpdate rep r =
-  Space -> [VName] -> [Imp.TExp Int64] -> ImpM rep r Imp.KernelOp ()
+  Space ->
+  [VName] ->
+  [Imp.TExp Int64] ->
+  [(SubExp, [Imp.TExp Int64])] ->
+  ImpM rep r Imp.KernelOp ()
 
 -- | The mechanism that will be used for performing the atomic update.
 -- Approximates how efficient it will be.  Ordered from most to least
@@ -797,7 +809,8 @@ atomicUpdateLocking ::
 atomicUpdateLocking atomicBinOp lam
   | Just ops_and_ts <- lamIsBinOp lam,
     all (\(_, t, _, _) -> primBitSize t `elem` [8, 16, 32, 64]) ops_and_ts =
-      primOrCas ops_and_ts $ \space arrs bucket ->
+      primOrCas ops_and_ts $ \space arrs bucket operands -> do
+        bindOperands lam operands
         -- If the operator is a vectorised binary operator on single values, we
         -- can use a particularly efficient implementation. If the operator has
         -- an atomic implementation we use that, otherwise it is still a binary
@@ -835,11 +848,12 @@ atomicUpdateLocking atomicBinOp lam
 atomicUpdateLocking _ op
   | [Prim t] <- lambdaReturnType op,
     [xp, _] <- lambdaParams op,
-    primBitSize t `elem` [8, 16, 32, 64] = AtomicCAS $ \space [arr] bucket -> do
+    primBitSize t `elem` [8, 16, 32, 64] = AtomicCAS $ \space [arr] bucket operands -> do
+      bindOperands op operands
       old <- dPrimS "old" t
       atomicUpdateCAS space t arr old bucket (paramName xp) $
         compileBody' [xp] (lambdaBody op)
-atomicUpdateLocking _ op = AtomicLocking $ \locking space arrs bucket -> do
+atomicUpdateLocking _ op = AtomicLocking $ \locking space arrs bucket operands -> do
   old <- dPrim "old"
   continue <- dPrimVol "continue" Bool true
 
@@ -873,9 +887,11 @@ atomicUpdateLocking _ op = AtomicLocking $ \locking space arrs bucket -> do
               (untyped $ lockingToUnlock locking)
       break_loop = continue <-- false
 
-  -- Preparing parameters. It is assumed that the caller has already
-  -- filled the arr_params. We copy the current value to the
-  -- accumulator parameters.
+  -- Preparing parameters. We bind the operands, and copy the current value to
+  -- the accumulator parameters. The operands are bound only once the lock is
+  -- held, because the operands of an accumulator operator may be stored in
+  -- memory shared by all updates of the same bucket (see 'onYParam' in
+  -- "Futhark.Pass.ExplicitAllocations").
   --
   -- Note the use of 'everythingVolatile' when reading and writing the
   -- buckets.  This was necessary to ensure correct execution on a
@@ -919,7 +935,7 @@ atomicUpdateLocking _ op = AtomicLocking $ \locking space arrs bucket -> do
     try_acquire_lock
     sWhen lock_acquired $ do
       acquire_fence
-      dLParams acc_params
+      bindOperands op operands
       bind_acc_params
       -- A thread whose operator fails must still release the lock, or other
       -- threads would wait for it forever.

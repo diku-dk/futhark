@@ -81,7 +81,9 @@ nonsegmentedHist pat space histops kbody num_histos = do
 -- 1. and 2. currently only works for 32-bit and 64-bit types,
 -- but GCC has support for 8-, 16- and 128- bit types as well.
 -- 3. Otherwise a locking based approach is used
-onOpAtomic :: HistOp MCMem -> MulticoreGen ([VName] -> [Imp.TExp Int64] -> MulticoreGen ())
+onOpAtomic ::
+  HistOp MCMem ->
+  MulticoreGen ([VName] -> [Imp.TExp Int64] -> [(SubExp, [Imp.TExp Int64])] -> MulticoreGen ())
 onOpAtomic op = do
   atomics <- hostAtomics <$> askEnv
   let lambda = histOp op
@@ -128,9 +130,8 @@ atomicHistogram pat space histops kbody = do
 
         let pes_per_op = chunks (map (length . histDest) histops) all_red_pes
         forM_ (zip4 histops red_res_split atomicOps pes_per_op) $
-          \(HistOp dest_shape _ _ _ shape lam, (bucket, vs'), do_op, dest_res) -> do
-            let (_is_params, vs_params) = splitAt (length vs') $ lambdaParams lam
-                dest_shape' = map pe64 $ shapeDims dest_shape
+          \(HistOp dest_shape _ _ _ shape _, (bucket, vs'), do_op, dest_res) -> do
+            let dest_shape' = map pe64 $ shapeDims dest_shape
                 bucket' = map pe64 bucket
                 bucket_in_bounds = inBounds (Slice (map DimFix bucket')) dest_shape'
 
@@ -141,11 +142,8 @@ atomicHistogram pat space histops kbody = do
             sComment "perform updates" $
               sWhen bucket_in_bounds $ do
                 let bucket_is = map Imp.le64 (init is) ++ bucket'
-                dLParams $ lambdaParams lam
-                sLoopNest shape $ \is' -> do
-                  forM_ (zip vs_params vs') $ \(p, res) ->
-                    copyDWIMFix (paramName p) [] res is'
-                  do_op (map patElemName dest_res) (bucket_is ++ is')
+                sLoopNest shape $ \is' ->
+                  do_op (map patElemName dest_res) (bucket_is ++ is') $ map (,is') vs'
 
   free_params <- freeParams body
   emit $ Imp.Op $ Imp.ParLoop "atomic_seg_hist" body free_params

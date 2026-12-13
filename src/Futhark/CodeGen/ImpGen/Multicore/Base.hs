@@ -38,7 +38,7 @@ import Futhark.CodeGen.ImpGen
 import Futhark.Error
 import Futhark.IR.MCMem
 import Futhark.Transform.Rename
-import Futhark.Util (nubOrd)
+import Futhark.Util (nubOrd, takeLast)
 import Prelude hiding (quot, rem)
 
 -- | Is there an atomic t'BinOp' corresponding to this t'BinOp'?
@@ -327,6 +327,14 @@ renameHistOpLambda hist_ops =
     lam' <- renameLambda lam
     pure $ HistOp w rf dest neutral shape lam'
 
+-- | Declare the parameters of a binary operator, and bind its operands (its
+-- last parameters) to the given values, each read at the given indices.
+bindOperands :: Lambda MCMem -> [(SubExp, [Imp.TExp Int64])] -> MulticoreGen ()
+bindOperands lam operands = do
+  dLParams $ lambdaParams lam
+  forM_ (zip (takeLast (length operands) (lambdaParams lam)) operands) $
+    \(p, (v, v_is)) -> copyDWIMFix (paramName p) [] v v_is
+
 -- | Locking strategy used for an atomic update.
 data Locking = Locking
   { -- | Array containing the lock.
@@ -344,9 +352,10 @@ data Locking = Locking
   }
 
 -- | A function for generating code for an atomic update.  Assumes
--- that the bucket is in-bounds.
+-- that the bucket is in-bounds.  The operands are given with the indices at
+-- which they are read.
 type DoAtomicUpdate rep r =
-  [VName] -> [Imp.TExp Int64] -> MulticoreGen ()
+  [VName] -> [Imp.TExp Int64] -> [(SubExp, [Imp.TExp Int64])] -> MulticoreGen ()
 
 -- | The mechanism that will be used for performing the atomic update.
 -- Approximates how efficient it will be.  Ordered from most to least
@@ -365,7 +374,8 @@ atomicUpdateLocking ::
 atomicUpdateLocking atomicBinOp lam
   | Just ops_and_ts <- lamIsBinOp lam,
     all (\(_, t, _, _) -> supportedPrims $ primBitSize t) ops_and_ts =
-      primOrCas ops_and_ts $ \arrs bucket ->
+      primOrCas ops_and_ts $ \arrs bucket operands -> do
+        bindOperands lam operands
         -- If the operator is a vectorised binary operator on 32-bit values,
         -- we can use a particularly efficient implementation. If the
         -- operator has an atomic implementation we use that, otherwise it
@@ -395,12 +405,13 @@ atomicUpdateLocking atomicBinOp lam
 atomicUpdateLocking _ op
   | [Prim t] <- lambdaReturnType op,
     [xp, _] <- lambdaParams op,
-    supportedPrims (primBitSize t) = AtomicCAS $ \[arr] bucket -> do
+    supportedPrims (primBitSize t) = AtomicCAS $ \[arr] bucket operands -> do
+      bindOperands op operands
       old <- dPrimS "old" t
       atomicUpdateCAS t arr old bucket (paramName xp) $
         compileBody' [xp] $
           lambdaBody op
-atomicUpdateLocking _ op = AtomicLocking $ \locking arrs bucket -> do
+atomicUpdateLocking _ op = AtomicLocking $ \locking arrs bucket operands -> do
   old <- dPrim "old"
   continue <- dPrimVol "continue" int32 (0 :: Imp.TExp Int32)
 
@@ -433,9 +444,11 @@ atomicUpdateLocking _ op = AtomicLocking $ \locking arrs bucket -> do
             (tvVar continue)
             (untyped (lockingToUnlock locking))
 
-  -- Preparing parameters. It is assumed that the caller has already
-  -- filled the arr_params. We copy the current value to the
-  -- accumulator parameters.
+  -- Preparing parameters. We bind the operands, and copy the current value to
+  -- the accumulator parameters. The operands are bound only once the lock is
+  -- held, because the operands of an accumulator operator may be stored in
+  -- memory shared by all updates of the same bucket (see 'onYParam' in
+  -- "Futhark.Pass.ExplicitAllocations").
   let (acc_params, _arr_params) = splitAt (length arrs) $ lambdaParams op
       bind_acc_params =
         everythingVolatile $
@@ -458,7 +471,7 @@ atomicUpdateLocking _ op = AtomicLocking $ \locking arrs bucket -> do
   sWhile (tvExp continue .==. 0) $ do
     try_acquire_lock
     sUnless (lock_acquired .==. 0) $ do
-      dLParams acc_params
+      bindOperands op operands
       bind_acc_params
       -- A thread whose operator fails must still release the lock, or other
       -- threads would wait for it forever.
