@@ -426,6 +426,18 @@ The following functions assume a record with Futhark-level type ``type
 t = {foo: t1, bar: t2}`` where ``t1`` and ``t2`` are also opaque
 types.
 
+.. c:struct:: futhark_opaque_t
+
+   An opaque struct representing a Futhark value of type ``t``.
+
+.. c:struct:: futhark_opaque_t1
+
+   An opaque struct representing a Futhark value of type ``t1``.
+
+.. c:struct:: futhark_opaque_t2
+
+   An opaque struct representing a Futhark value of type ``t2``.
+
 .. c:function:: int futhark_new_opaque_t(struct futhark_context *ctx, struct futhark_opaque_t **out, const struct futhark_opaque_t2 *bar, const struct futhark_opaque_t1 *foo);
 
    Construct a record in ``*out`` which has the given values for the
@@ -445,7 +457,7 @@ types.
 
 .. c:function:: int futhark_project_opaque_t_foo(struct futhark_context *ctx, struct futhark_opaque_t1 **out, const struct futhark_opaque_t *obj);
 
-   Extract the value of the field ``bar`` from the provided record.
+   Extract the value of the field ``foo`` from the provided record.
    The resulting value *aliases* the record, but has its own lifetime,
    and must eventually be freed.
 
@@ -478,14 +490,14 @@ generated.
    is an instance (see above). Cannot fail.
 
 For each variant ``foo``, construction and destruction functions are
-defined. The following assume ``t`` is defined as ``type t = #foo
+defined. The following assume ``t`` is defined as ``type~ t = #foo
 ([]i32) bool``.
 
-.. c:function:: int futhark_new_opaque_t_foo(struct futhark_context *ctx, struct futhark_opaque_contrived **out, const struct futhark_i32_1d *v0, const bool v1);
+.. c:function:: int futhark_new_opaque_t_foo(struct futhark_context *ctx, struct futhark_opaque_t **out, const struct futhark_i32_1d *v0, const bool v1);
 
    Construct a value of type ``t`` that is an instance of the variant
    ``foo``. Arguments are provided in the same order as in the
-   Futhark-level ``foo`` constructr.
+   Futhark-level ``foo`` constructor.
 
    **Beware:** if ``t`` has size parameters that are only used for
    *other* variants than the one that is being instantiated, those
@@ -493,7 +505,7 @@ defined. The following assume ``t`` is defined as ``type t = #foo
    application, define your own entry point for constructing a value
    with the proper sizes.
 
-.. c:function:: int futhark_destruct_opaque_contrived_foo(struct futhark_context *ctx, struct futhark_i32_1d **v0, bool *v1, const struct futhark_opaque_contrived *obj);
+.. c:function:: int futhark_destruct_opaque_t_foo(struct futhark_context *ctx, struct futhark_i32_1d **v0, bool *v1, const struct futhark_opaque_t *obj);
 
    Extract the payload of variant ``foo`` from the sum value. Despite
    the name, "destruction" does not free the sum type value. The
@@ -514,6 +526,10 @@ value. However, it also supports a subset of the API documented in
 
 For an opaque array type ``[]t``, the following functions are always
 generated (assuming the generated C type is ``arr1d_t``):
+
+.. c:struct:: futhark_opaque_arr1d_t
+
+   An opaque struct representing a Futhark value of type ``[]t``.
 
 .. c:function:: int futhark_index_opaque_arr1d_t(struct futhark_context *ctx, struct futhark_opaque_t **out, struct futhark_opaque_arr1d_t *arr, int64_t i0);
 
@@ -557,6 +573,14 @@ generated (assuming the generated C type is ``arr1d_t``):
 Additionally, if the element type is a record (or equivalently a
 tuple), for example if the array type is ``[](f32,f32)``, the
 following functions are also available:
+
+.. c:struct:: futhark_opaque_arr1d_tup2_f32_f32
+
+   An opaque struct representing a Futhark value of type ``[](f32,f32)``.
+
+.. c:struct:: futhark_f32_1d
+
+   An opaque struct representing a Futhark value of type ``[]f32``.
 
 .. c:function:: int futhark_zip_opaque_arr1d_tup2_f32_f32(struct futhark_context *ctx, struct futhark_opaque_arr1d_tup2_f32_f32 **out, const struct futhark_f32_1d *f_0, const struct futhark_f32_1d *f_1);
 
