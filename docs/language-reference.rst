@@ -529,7 +529,7 @@ literals and variables, but also more complicated forms.
         : | [`exp`] [":" `exp`] ":" [`exp`]
 
 Some of the built-in expression forms have parallel semantics, but it
-is not guaranteed that the the parallel constructs in Futhark are
+is not guaranteed that the parallel constructs in Futhark are
 evaluated in parallel, especially if they are nested in complicated
 ways.  Their purpose is to give the compiler as much freedom and
 information is possible, in order to enable it to maximise the
@@ -564,7 +564,7 @@ in natural text.
   enclosed in parentheses, rather than an operator section partially
   applying the infix operator ``-``.
 
-* Prefix operators bind more tighly than infix operators.  Note that
+* Prefix operators bind more tightly than infix operators.  Note that
   the only prefix operators are the builtin ``!`` and ``-``, and more
   cannot be defined.  In particular, a user-defined operator beginning
   with ``!`` binds as ``!=``, as on the table below, not as the prefix
@@ -985,7 +985,7 @@ significant if ``e`` is of functional type.
 
 If ``e`` is of type ``i64`` and ``pat`` binds only a single name
 ``v``, then the type of the overall expression is the type of
-``body``, but with any occurence of ``v`` replaced by ``e``.
+``body``, but with any occurrence of ``v`` replaced by ``e``.
 
 ``let [n] pat = e in body``
 ...........................

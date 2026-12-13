@@ -328,7 +328,7 @@ documentation and in compiler output.
 
    Refutable pattern
 
-     A :term:`pattern` that does does not match all possible values.
+     A :term:`pattern` that does not match all possible values.
      For example, the pattern ``(1,x)`` matches only tuples where the
      first element is ``1``. These may not be used in ``let``
      expressions or in function parameters. See also
