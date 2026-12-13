@@ -215,7 +215,7 @@ permitted.
 
 .. productionlist::
    type_application: `type` `type_arg` | "*" `type`
-   type_arg: "[" [`dim`] "]" | `type`
+   type_arg: "[" [`exp`] "]" | `type`
 
 A parametric type abbreviation can be applied by juxtaposing its name
 and its arguments.  The application must provide as many arguments as
