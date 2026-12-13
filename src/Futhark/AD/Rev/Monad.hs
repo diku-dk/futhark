@@ -157,20 +157,68 @@ zeroArray shape t
         letExp "zeroes_" . BasicOp $
           Replicate shape zero
 
-sparseArray :: (MonadBuilder m, Rep m ~ SOACS) => Sparse -> m VName
+sparseArray :: Sparse -> ADM VName
 sparseArray (Sparse shape t vec_dims ivs) = do
   flip (foldM f) ivs =<< zeroArray shape (Prim t)
   where
-    arr_t = Prim t `arrayOfShape` shape
-    vec_slice = map sliceDim $ take vec_dims $ shapeDims shape
-    f arr (check, i, se) = do
-      let stm s =
-            letExp "sparse" . BasicOp $
-              Update s arr (fullSlice arr_t (vec_slice ++ [DimFix i])) se
-      case check of
-        AssumeBounds -> stm Unsafe
-        CheckBounds _ -> stm Safe
-        OutOfBounds -> pure arr
+    f arr (check, i, se) = addAdjIndex check vec_dims arr i se
+
+-- | @addAdjSlice vec_rank adj slice d@ adds @d@ to the part of the
+-- adjoint @adj@ that corresponds to @slice@ of the primal value.  The
+-- adjoint is an accumulator or an array, and has @vec_rank@ vector
+-- dimensions outermost, which @slice@ does not mention.  An empty
+-- slice denotes the whole value.  The slice must be in bounds.
+addAdjSlice :: Int -> VName -> Slice SubExp -> VName -> ADM VName
+addAdjSlice vec_rank adj slice d = do
+  adj_t <- lookupType adj
+  case adj_t of
+    Acc {} -> updateAccSlice Unsafe vec_rank adj slice d
+    _
+      | null $ unSlice slice ->
+          letExp (baseName adj) =<< addExp adj d
+      | otherwise -> do
+          let adj_slice = sliceAt adj_t vec_rank $ unSlice slice
+          adj_v <- letExp (baseName adj <> "_slice") $ BasicOp $ Index adj adj_slice
+          letInPlace (baseName adj) adj adj_slice =<< addExp adj_v d
+
+-- | As 'addAdjSlice', for an accumulator adjoint, with the given
+-- safety for the updates.
+updateAccSlice :: Safety -> Int -> VName -> Slice SubExp -> VName -> ADM VName
+updateAccSlice safety vec_rank acc slice d = do
+  attrs <- asks envAttrs
+  dims <- arrayDims <$> lookupType d
+  let slice_rank = length $ sliceDims slice
+  ~[acc'] <-
+    attributing attrs $
+      tabNest (length dims) [d, acc] $ \is [d', acc'] -> do
+        let (vec_is, val_is) = splitAt vec_rank is
+            (slice_is, elem_is) = splitAt slice_rank val_is
+        slice_is' <-
+          traverse (toSubExp "index") $
+            fixSlice (fmap pe64 slice) (map le64 slice_is)
+        letTupExp (baseName acc') . BasicOp $
+          UpdateAcc safety acc' (map Var vec_is ++ slice_is' ++ map Var elem_is) [Var d']
+  pure acc'
+
+-- | @addAdjIndex check vec_rank adj i v@ adds @v@ to the adjoint
+-- @adj@ at index @i@ of the primal value, if @check@ permits.
+addAdjIndex :: InBounds -> Int -> VName -> SubExp -> SubExp -> ADM VName
+addAdjIndex check vec_rank adj i v = do
+  adj_t <- lookupType adj
+  v' <- letExp "v" $ BasicOp $ SubExp v
+  let slice = Slice [DimFix i]
+  case (check, adj_t) of
+    (AssumeBounds, _) -> addAdjSlice vec_rank adj slice v'
+    (OutOfBounds, _) -> pure adj
+    (CheckBounds _, Acc {}) -> updateAccSlice Safe vec_rank adj slice v'
+    -- Adding to an array element reads it, so the whole update must be
+    -- guarded.
+    (CheckBounds b, _) ->
+      letExp (baseName adj)
+        =<< eIf
+          (maybe (eDimInBounds (eSubExp (arraySize vec_rank adj_t)) (eSubExp i)) eSubExp b)
+          (buildBody_ $ varsRes . pure <$> addAdjSlice vec_rank adj slice v')
+          (resultBodyM [Var adj])
 
 adjFromVar :: VName -> Adj
 adjFromVar = AdjVal . Var
@@ -181,11 +229,13 @@ adjFromParam = adjFromVar . paramName
 unitAdjOfType :: Type -> ADM Adj
 unitAdjOfType t = AdjVal <$> letSubExp "adj_unit" (oneExp t)
 
--- | The values representing an adjoint in symbolic form.  This is
--- used for when we wish to return an Adj from a Body or similar
--- without forcing manifestation.  Also returns a function for
--- reassembling the Adj from a new representation (the list must have
--- the same length).
+-- | The values representing an adjoint in symbolic form. This is used for when
+-- we wish to return an Adj from a Body or similar without forcing
+-- manifestation. Also returns a function for reassembling the Adj from a new
+-- representation (the list must have the same length). The reassembled Adj
+-- refers only to the new representation, so the bounds of a sparse entry are
+-- checked dynamically, except for entries with 'AssumeBounds', which must then
+-- be in bounds in every body the representation may come from.
 adjRep :: Adj -> ([SubExp], [SubExp] -> Adj)
 adjRep (AdjVal se) = ([se], \[se'] -> AdjVal se')
 adjRep (AdjZero shape pt) = ([], \[] -> AdjZero shape pt)
@@ -198,8 +248,7 @@ adjRep (AdjSparse (Sparse shape pt vd ivs)) =
       where
         check' = case check of
           AssumeBounds -> AssumeBounds
-          CheckBounds b -> CheckBounds b
-          OutOfBounds -> CheckBounds (Just (constant False)) -- sic!
+          _ -> CheckBounds Nothing
     repIvs _ _ = []
 
 -- | Conveniently convert a list of Adjs to their representation, as
@@ -455,100 +504,22 @@ updateAdjIndex v (check, i) se = do
       setAdj v $ AdjSparse $ Sparse shape pt vd $ iv : ivs
     Just adj@AdjVal {} -> do
       v_adj <- adjVal adj
-      v_adj_t <- lookupType v_adj
-      se_v <- letExp "se_v" $ BasicOp $ SubExp se
-      vec_shape <- askShape
-      insAdj v
-        =<< case v_adj_t of
-          Acc {} -> do
-            let stms s = do
-                  attrs <- asks envAttrs
-                  dims <- arrayDims <$> lookupType se_v
-                  ~[v_adj'] <-
-                    attributing attrs $
-                      tabNest (length dims) [se_v, v_adj] $ \is [se_v', v_adj'] -> do
-                        let (vec_is, val_is) = splitAt (shapeRank vec_shape) $ map Var is
-                        letTupExp "acc" . BasicOp $
-                          UpdateAcc s v_adj' (vec_is ++ i : val_is) [Var se_v']
-                  pure v_adj'
-            case check of
-              CheckBounds _ -> stms Safe
-              AssumeBounds -> stms Unsafe
-              OutOfBounds -> pure v_adj
-          _ -> do
-            let stms s = do
-                  let slice =
-                        fullSlice v_adj_t $
-                          map sliceDim (shapeDims vec_shape) ++ [DimFix i]
-                  v_adj_i <-
-                    letExp (baseName v_adj <> "_i") . BasicOp $
-                      Index v_adj slice
-                  se_update <- letSubExp "updated_adj_i" =<< addExp se_v v_adj_i
-                  letExp (baseName v_adj) . BasicOp $
-                    Update s v_adj slice se_update
-            case check of
-              CheckBounds _ -> stms Safe
-              AssumeBounds -> stms Unsafe
-              OutOfBounds -> pure v_adj
-
-updateAdjWithSafety :: VName -> VName -> Safety -> ADM ()
-updateAdjWithSafety v d safety = do
-  maybeAdj <- gets $ M.lookup v . stateAdjs
-  case maybeAdj of
-    Nothing ->
-      insAdj v d
-    Just adj -> do
-      v_adj <- adjVal adj
-      v_adj_t <- lookupType v_adj
-      case v_adj_t of
-        Acc {} -> do
-          dims <- arrayDims <$> lookupType d
-          ~[v_adj'] <-
-            tabNest (length dims) [d, v_adj] $ \is [d', v_adj'] ->
-              letTupExp "acc" . BasicOp $
-                UpdateAcc safety v_adj' (map Var is) [Var d']
-          insAdj v v_adj'
-        _ -> do
-          v_adj' <- letExp (baseName v <> "_adj") =<< addExp v_adj d
-          insAdj v v_adj'
-
-updateAdjSliceWithSafety :: Slice SubExp -> VName -> VName -> Safety -> ADM ()
-updateAdjSliceWithSafety (Slice [DimFix i]) v d safety =
-  updateAdjIndex v (bounds, i) (Var d)
-  where
-    bounds = case safety of
-      Safe -> CheckBounds Nothing
-      Unsafe -> AssumeBounds
-updateAdjSliceWithSafety slice v d safety = do
-  t <- lookupType v
-  v_adj <- lookupAdjVal v
-  v_adj_t <- lookupType v_adj
-  v_adj' <- case v_adj_t of
-    Acc {} -> do
-      let dims = sliceDims slice
-      ~[v_adj'] <-
-        tabNest (length dims) [d, v_adj] $ \is [d', v_adj'] -> do
-          slice' <-
-            traverse (toSubExp "index") $
-              fixSlice (fmap pe64 slice) $
-                map le64 is
-          letTupExp (baseName v_adj') . BasicOp $
-            UpdateAcc safety v_adj' slice' [Var d']
-      pure v_adj'
-    _ -> do
-      vec_slice <- vecSlice v_adj_t $ unSlice slice
-      v_adjslice <-
-        if primType t
-          then pure v_adj
-          else letExp (baseName v <> "_slice") $ BasicOp $ Index v_adj vec_slice
-      letInPlace "updated_adj" v_adj vec_slice =<< addExp v_adjslice d
-  insAdj v v_adj'
+      insAdj v =<< addAdjIndex check vec_dims v_adj i se
 
 updateAdj :: VName -> VName -> ADM ()
-updateAdj v d = updateAdjWithSafety v d Unsafe
+updateAdj = updateAdjSlice (Slice [])
 
 updateAdjSlice :: Slice SubExp -> VName -> VName -> ADM ()
-updateAdjSlice slice v d = updateAdjSliceWithSafety slice v d Unsafe
+updateAdjSlice (Slice [DimFix i]) v d =
+  updateAdjIndex v (AssumeBounds, i) (Var d)
+updateAdjSlice slice v d = do
+  maybeAdj <- gets $ M.lookup v . stateAdjs
+  case (maybeAdj, unSlice slice) of
+    (Nothing, []) -> insAdj v d
+    _ -> do
+      v_adj <- lookupAdjVal v
+      vec_rank <- shapeRank <$> askShape
+      insAdj v =<< addAdjSlice vec_rank v_adj slice d
 
 updateSubExpAdj :: SubExp -> VName -> ADM ()
 updateSubExpAdj Constant {} _ = pure ()
