@@ -168,9 +168,6 @@ Corresponds to :c:func:`futhark_context_config_set_tuning_param`.
 For each tuning parameters relevant to the given entry point, print its name,
 then a space, then its class.
 
-This is similar to on :c:func:`futhark_tuning_params_for_sum`, but note that
-this command prints *names* and not *integers*.
-
 ``tuning_param_class`` *param*
 ..............................
 
