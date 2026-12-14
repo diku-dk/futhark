@@ -435,8 +435,8 @@ groupStms dist_stm_is_parallel body_res ds' =
 classifyStms :: DistIrregularity -> FunHasParallelism -> Result -> DistStms -> DistStms
 classifyStms irreg_mode funHasParallelism body_res = classify
   where
-    -- Distribute the statements that are parallel, plus those that
-    -- 'mustDistribute' regardless of parallelism. If no statement contains
+    -- Distribute the statements that are parallel, plus those that must be
+    -- distributed regardless of parallelism. If no statement contains
     -- meaningful parallelism, no statement counts as parallel, so that the
     -- trivially parallel statements are treated as sequential as well. See Note
     -- [Meaningful Parallelism].
@@ -656,7 +656,7 @@ distributeMap irreg_mode funHasParallelism outer_scope map_pat w arrs lam =
 -- as meaningful, with one refinement in (1): if the irregular arrays are
 -- used only *within* the scalar group (e.g. slices feeding a concatenation
 -- whose size is ultimately uniform), the statements can be executed
--- sequentially after all - see 'mustDistribute' in 'classifyStms'. In (2)
+-- sequentially after all - see @mustDistribute@ in 'classifyStms'. In (2)
 -- irregular results make versioning worthwhile
 -- ('lambdaHasMeaningfulParallelism' in Futhark.Pass.Flatten.Incremental).
 --

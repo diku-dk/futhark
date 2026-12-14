@@ -1180,7 +1180,7 @@ indexExp (Count (TPrimExp (ConvOpExp (SExt Int32 Int64) e))) = genWGSLExp e
 indexExp c = (genWGSLExp . ConvOpExp (ZExt Int64 Int32) . untyped . unCount) c
 
 -- | Generate a struct declaration and corresponding uniform binding declaration
--- for all the scalar 'KernelUse's. Also generate a block of statements that
+-- for all the scalar 'Futhark.CodeGen.ImpCode.GPU.KernelUse's. Also generate a block of statements that
 -- copies the struct fields into local variables so the kernel body can access
 -- them unmodified.
 genScalarDecls :: KernelM ()
@@ -1311,7 +1311,7 @@ genMemoryDecls = do
           Nothing
     rename (name, _, _) = mkGlobalIdent name >>= addRename name
 
--- | Generate `override` declarations for kernel 'ConstUse's and
+-- | Generate `override` declarations for kernel 'Futhark.CodeGen.ImpCode.GPU.ConstUse's and
 -- backend-provided values (like block size and lockstep width).
 genConstAndBuiltinDecls :: KernelM ()
 genConstAndBuiltinDecls = do

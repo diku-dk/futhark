@@ -1235,7 +1235,7 @@ generaliseAndDefaults unconstrained solution t = do
 -- liftedness of the type parameters. The constraint solver merely propagates
 -- liftedness constraints; this is where they are enforced for instantiations,
 -- as only here do we know why the constraints exist. (Other liftedness rules
--- are enforced by 'localChecks' in Language.Futhark.TypeChecker.Terms.)
+-- are enforced by 'Language.Futhark.TypeChecker.Terms.localChecks'.)
 checkTyInstLiftedness :: Solution -> TermM ()
 checkTyInstLiftedness solution = do
   typarams <- gets termTyParams
@@ -1290,7 +1290,7 @@ checkTyInstLiftedness solution = do
 -- type of the body, and the constraint solver ties the knot. The parameters must
 -- be known up front, as unification would otherwise give the function the diets
 -- of its first recursive application. A parameterless binding cannot be
--- recursive (see 'resolveValBind'), so it is checked with no self-reference in
+-- recursive (see 'Language.Futhark.TypeChecker.Names.resolveValBind'), so it is checked with no self-reference in
 -- scope. See Note [Checking recursive functions] in
 -- Language.Futhark.TypeChecker.Terms.
 checkRecursive ::

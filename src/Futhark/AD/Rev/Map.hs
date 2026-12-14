@@ -1,9 +1,9 @@
 {-# LANGUAGE TypeFamilies #-}
 
--- | VJP transformation for 'Map' and 'FlatMap'. This is a pretty complicated
--- case due to the possibility of free variables. The two are handled together
--- because the return sweep of a 'FlatMap' is itself a 'Map', and so requires
--- all the same machinery.
+-- | VJP transformation for @map@-like 'Screma' and 'FlatMap'. This is a pretty
+-- complicated case due to the possibility of free variables. The two are
+-- handled together because the return sweep of a 'FlatMap' is itself a 'Map',
+-- and so requires all the same machinery.
 module Futhark.AD.Rev.Map (vjpMap, vjpFlatMap) where
 
 import Control.Monad

@@ -367,9 +367,9 @@ gcd x y = gcd' (abs x) (abs y)
 --
 -- Uses some best-approximation heuristics to determine disjointness. For two
 -- 1-dimensional arrays, we can guarantee whether or not they are disjoint, but
--- as soon as more than one dimension is involved, things get more
--- tricky. Currently, we try to 'conservativelyFlatten' any LMAD with more than
--- one dimension.
+-- as soon as more than one dimension is involved, things get more tricky.
+-- Currently, we try to conservatively flatten any LMAD with more than one
+-- dimension.
 disjoint :: [(VName, PrimExp VName)] -> Names -> LMAD (TPrimExp Int64 VName) -> LMAD (TPrimExp Int64 VName) -> Bool
 disjoint less_thans non_negatives (LMAD offset1 [dim1]) (LMAD offset2 [dim2]) =
   doesNotDivide (gcd (ldStride dim1) (ldStride dim2)) (offset1 - offset2)
@@ -617,9 +617,9 @@ existentialize start lmad = evalState lmad' start
     lmad' = LMAD <$> mkExt <*> mapM onDim (dims lmad)
     onDim ld = LMADDim <$> mkExt <*> pure (fmap Free (ldShape ld))
 
--- | Retrieve those elements that 'existentialize' changes. That is,
--- everything except the shape (and in the same order as
--- 'existentialise' existentialises them).
+-- | Retrieve those elements that 'existentialize' changes. That is, everything
+-- except the shape (and in the same order as
+-- 'Futhark.IR.Mem.existentialiseLMAD' existentialises them).
 existentialized :: LMAD a -> [a]
 existentialized (LMAD offset dims) =
   offset : concatMap onDim dims

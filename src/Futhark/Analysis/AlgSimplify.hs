@@ -196,7 +196,7 @@ maybeDivide dividend divisor
 -- non-negative. Conservatively returns 'False' if there is any doubt.
 --
 -- TODO: We need to expand this to be able to handle cases such as @i*n + g < (i
--- + 1) * n@, if it is known that @g < n@, eg. from a 'SegSpace' or a loop form.
+-- + 1) * n@, if it is known that @g < n@, eg. from a t'Futhark.IR.SegOp.SegSpace' or a loop form.
 nonNegativeish :: Names -> SofP -> Bool
 nonNegativeish non_negatives = all (nonNegativeishProd non_negatives)
 

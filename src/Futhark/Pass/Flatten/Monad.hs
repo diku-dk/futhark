@@ -316,11 +316,13 @@ data FlattenOps = FlattenOps
     flattenIrregularity :: DistIrregularity,
     flattenFunHasParallelism :: FunHasParallelism,
     -- | Flatten a t'DistStm' using the given ops, which need not be the ones
-    -- this record belongs to - see 'atSegLevel'. Use 'flattenDistStm' to
-    -- continue with the current ops.
+    -- this record belongs to - see 'Futhark.Pass.Flatten.General.atSegLevel'.
+    -- Use 'Futhark.Pass.Flatten.General.flattenDistStm' to continue with the
+    -- current ops.
     flattenDistStmWith :: FlattenOps -> Segments -> DistEnv -> DistStm -> FlattenM DistEnv,
     -- | Flatten a scalar statement at the given seg level, which need not be
-    -- the one this record carries. Use 'flattenScalarStm' for the latter.
+    -- the one this record carries. Use
+    -- 'Futhark.Pass.Flatten.General.flattenScalarStm' for the latter.
     flattenScalarStmAt :: SegLevel -> Segments -> DistEnv -> DistInputs -> [DistResult] -> Stm SOACS -> FlattenM DistEnv,
     -- | Transform a statement as if it occurred at the top level, including
     -- multi-versioning of SOACs. Used when a transformation (e.g. loop

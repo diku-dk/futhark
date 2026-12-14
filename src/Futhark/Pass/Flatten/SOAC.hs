@@ -1834,7 +1834,7 @@ flattenFlatMapNested ops segments env inps res aux w arrs lam = do
 
 -- | Remove certificates that refer to variables free in the lambda (recursing
 -- into nested bodies). Such certificates arise on pure operator lambdas (e.g.
--- the combining function of a 'hist' or reduce) through conservative
+-- the combining function of a @hist@ or reduce) through conservative
 -- certificate propagation. They are redundant, and cannot be preserved when the
 -- operator is lifted into a segmented operation, as the certificate's binding
 -- does not survive into the generated kernel.

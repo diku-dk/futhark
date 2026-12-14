@@ -481,9 +481,9 @@ compileCopyWith shape doWrite dst_lmad doRead src_lmad = do
       [C.citems|for (typename int64_t $id:i = 0; $id:i < $exp:n; $id:i++)
                   { $items:(loops ins body) }|]
 
--- | Compile an v'Copy' using sequential nested loops and
--- t'Read'/t'Write' of individual scalars.  This always works, but can
--- be pretty slow if those reads and writes are costly.
+-- | Compile an v'Copy' using sequential nested loops, with v'Read' and v'Write'
+-- of individual scalars. This always works, but can be pretty slow if those
+-- reads and writes are costly.
 compileCopy ::
   PrimType ->
   [Count Elements (TExp Int64)] ->

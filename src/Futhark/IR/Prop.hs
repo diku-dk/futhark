@@ -331,7 +331,7 @@ isBuiltinName v = "builtin/" `T.stripPrefix` nameToText v
 -- | A function for monadically traversing the immediate sub-bodies of the
 -- given op for some representation. The function is given the scope of the
 -- names bound by the op that are visible in the body. A function that modifies
--- the body is responsible for constructing it properly, e.g. with 'mkBody',
+-- the body is responsible for constructing it properly, e.g. with 'Futhark.Builder.Class.mkBody',
 -- such that its decoration is up to date.
 type OpBodyTraverser m op rep =
   (forall res. (IsResult res) => Scope rep -> GBody rep res -> m (GBody rep res)) ->

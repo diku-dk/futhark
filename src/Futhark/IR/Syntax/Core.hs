@@ -218,7 +218,7 @@ type SpaceId = String
 data TypeBase shape o
   = Prim PrimType
   | -- | Token, index space, and element type. Accumulators carry no mode: every
-    -- use of an accumulator consumes it ('diet' is unconditionally 'Consume'),
+    -- use of an accumulator consumes it ('Futhark.IR.Prop.Types.diet' is unconditionally 'Consume'),
     -- so there is no way for a function to merely observe one.
     Acc VName Shape [Type]
   | Array PrimType shape o

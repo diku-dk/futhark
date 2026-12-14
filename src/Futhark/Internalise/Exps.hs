@@ -1664,7 +1664,7 @@ internaliseLambdaCoerce lam argtypes = do
       =<< bodyBind body
 
 -- | The number of internalised values in the array component of the result of
--- the lambda of a 'flatmap', which returns that array paired with a value of
+-- the lambda of a @flatmap@, which returns that array paired with a value of
 -- regular type.
 flatLambdaIrregulars :: E.Exp -> Int
 flatLambdaIrregulars (E.Parens e _) = flatLambdaIrregulars e
@@ -1674,7 +1674,7 @@ flatLambdaIrregulars (E.Lambda _ _ _ (Info (E.RetType _ t)) _)
 flatLambdaIrregulars e =
   error $ "flatLambdaIrregulars: unexpected expression:\n" ++ prettyString e
 
--- | Internalise the lambda of a 'flatmap'. The irregular results (the ones that
+-- | Internalise the lambda of a @flatmap@. The irregular results (the ones that
 -- are concatenated) are distinguished in the 'ExtLambda' by having the
 -- existential size as their outermost size, so that size must be a variable -
 -- when the lambda produces arrays of some other size, we bind that size and

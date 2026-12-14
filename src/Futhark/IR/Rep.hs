@@ -84,7 +84,7 @@ class
 
   -- | The return type decoration of function calls.  Note that this
   -- carries no mode: whether a result aliases anything is recorded in
-  -- the accompanying 'RetAls', not in the type.
+  -- the accompanying t'Futhark.IR.Syntax.RetAls', not in the type.
   type RetType l :: Data.Kind.Type
 
   type RetType l = ExtType

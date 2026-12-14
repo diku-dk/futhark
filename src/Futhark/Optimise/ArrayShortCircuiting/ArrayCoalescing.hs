@@ -114,7 +114,7 @@ emptyBotUpEnv =
 --- Main Coalescing Transformation computes a successful coalescing table    ---
 --------------------------------------------------------------------------------
 
--- | Given a t'Prog' in 'SegMem' representation, compute the coalescing table
+-- | Given a t'Prog' in 'GPUMem' representation, compute the coalescing table
 -- by folding over each function.
 mkCoalsTab :: (MonadFreshNames m) => Prog (Aliases SeqMem) -> m (M.Map Name CoalsTab)
 mkCoalsTab prog =
