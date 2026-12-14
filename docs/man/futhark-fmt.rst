@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-fmt(1):
 
 ===========
@@ -28,13 +26,16 @@ OPTIONS
 =======
 
 --check
+
   Check if the given files are correctly formatted, and if not,
   terminate with an error message and a nonzero exit code.
 
--h
+-h, --help
+
   Print help text to standard output and exit.
 
--V
+-V, --version
+
   Print version information on standard output and exit.
 
 SEE ALSO

@@ -244,8 +244,9 @@ vjpMap ops res_adjs _ w map_lam as
           -- Values for the out-of-bounds case does not matter, as we will
           -- be writing to an out-of-bounds index anyway, which is ignored.
           ooBounds adj_i = subAD . buildRenamedBody $ do
+            vec_shape <- askShape
             forM_ (zip as adjs_ts) $ \(a, t) -> do
-              scratch <- letSubExp "oo_scratch" =<< eBlank t
+              scratch <- letSubExp "oo_scratch" =<< eBlank (t `arrayOfShape` vec_shape)
               updateAdjIndex a (OutOfBounds, adj_i) scratch
             -- We must make sure that all free variables have the same
             -- representation in the oo-branch as in the ib-branch.

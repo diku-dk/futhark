@@ -502,9 +502,9 @@ commandLineOptions =
       ["backend"]
       ( ReqArg
           (\backend -> Right $ \config -> config {optBackend = backend})
-          "PROGRAM"
+          "BACKEND"
       )
-      "The compiler used (defaults to 'futhark-c').",
+      "Backend used for compilation (defaults to 'c').",
     Option
       []
       ["futhark"]
@@ -539,7 +539,7 @@ commandLineOptions =
           )
           "OPT"
       )
-      "Pass this option to the compiler (or typechecker if in -t mode).",
+      "Pass this option to the compiler.",
     Option
       []
       ["json"]

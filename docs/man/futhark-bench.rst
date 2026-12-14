@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-bench(1):
 
 =============
@@ -54,10 +52,10 @@ of runs you want with ``-r``.
 OPTIONS
 =======
 
---backend=name
+--backend=BACKEND
 
   The backend used when compiling Futhark programs (without leading
-  ``futhark``, e.g. just ``opencl``).
+  ``futhark``, e.g. just ``opencl``).  Defaults to ``c``.
 
 --cache-extension=EXTENSION
 
@@ -78,7 +76,7 @@ OPTIONS
   mean that the measurements have converged.  Defaults to 300 seconds
   (five minutes).
 
---entry-point=name
+-e NAME, --entry-point=NAME
 
   Only run entry points with this name.
 
@@ -88,16 +86,20 @@ OPTIONS
   "nobench", "disable", or "no_foo" (where *foo* is the backend used)
   are ignored by default.
 
---futhark=program
+--futhark=PROGRAM
 
   The program used to perform operations (eg. compilation).  Defaults
   to the binary running ``futhark bench`` itself.
+
+-h, --help
+
+  Print help text to standard output and exit.
 
 --ignore-files=REGEX
 
   Ignore files whose path match the given regular expression.
 
---json=file
+--json=FILE
 
   Write raw results in JSON format to the specified file.  Each benchmark
   includes metadata describing when and where it ran, the compiler version and
@@ -105,33 +107,33 @@ OPTIONS
   makes it possible to identify the environment and invocation that produced a
   result file.
 
---no-tuning
-
-  Do not look for tuning files.
-
 --no-convergence-phase
 
   Do not run the convergence phase.
 
---pass-option=opt
+--no-tuning
+
+  Do not look for tuning files.
+
+--pass-compiler-option=OPT
+
+  Pass an extra option to the compiler when compiling the programs.
+
+-p OPT, --pass-option=OPT
 
   Pass an option to benchmark programs that are being run.  For
   example, we might want to run OpenCL programs on a specific device::
 
     futhark bench prog.fut --backend=opencl --pass-option=-dHawaii
 
---pass-compiler-option=opt
+-P, --profile
 
-  Pass an extra option to the compiler when compiling the programs.
-
---profile
-
-  Enable profiling for the binary (by passing ``--profiling`` and
-  ``--logging``) and store the recorded information in the file
+  Enable profiling for the binary (by passing ``--profile`` and
+  ``--log``) and store the recorded information in the file
   indicated by ``--json`` (which is required), along with the other
   benchmarking results.
 
---runner=program
+--runner=PROGRAM
 
   If set to a non-empty string, compiled programs are not run
   directly, but instead the indicated *program* is run with its first
@@ -140,7 +142,7 @@ OPTIONS
   with :ref:`futhark-pyopencl(1)` on some platforms), or when you wish
   to run the program on a remote machine.
 
---runs=count
+-r RUNS, --runs=RUNS
 
   The number of runs per data set.
 
@@ -157,7 +159,7 @@ OPTIONS
   use the same syntax as normal, but *without* line comment prefixes.
   A ``==`` is still expected.
 
---timeout=seconds
+--timeout=SECONDS
 
   If the runtime for a dataset exceeds this integral number of
   seconds, it is aborted.  Note that the time is allotted not *per
@@ -167,11 +169,6 @@ OPTIONS
 
   A negative timeout means to wait indefinitely.
 
--v, --verbose
-
-  Print verbose information about what the benchmark is doing.  Pass
-  multiple times to increase the amount of information printed.
-
 --tuning=EXTENSION
 
   For each program being run, look for a tuning file with this
@@ -179,6 +176,15 @@ OPTIONS
   example, given ``--tuning=tuning`` (the default), the program
   ``foo.fut`` will be passed the tuning file ``foo.fut.tuning`` if it
   exists.
+
+-v, --verbose
+
+  Print verbose information about what the benchmark is doing.  Pass
+  multiple times to increase the amount of information printed.
+
+-V, --version
+
+  Print version information on standard output and exit.
 
 EXAMPLES
 ========

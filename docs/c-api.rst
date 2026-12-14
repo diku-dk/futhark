@@ -427,6 +427,18 @@ The following functions assume a record with Futhark-level type ``type
 t = {foo: t1, bar: t2}`` where ``t1`` and ``t2`` are also opaque
 types.
 
+.. c:struct:: futhark_opaque_t
+
+   An opaque struct representing a Futhark value of type ``t``.
+
+.. c:struct:: futhark_opaque_t1
+
+   An opaque struct representing a Futhark value of type ``t1``.
+
+.. c:struct:: futhark_opaque_t2
+
+   An opaque struct representing a Futhark value of type ``t2``.
+
 .. c:function:: int futhark_new_opaque_t(struct futhark_context *ctx, struct futhark_opaque_t **out, const struct futhark_opaque_t2 *bar, const struct futhark_opaque_t1 *foo);
 
    Construct a record in ``*out`` which has the given values for the
@@ -446,7 +458,7 @@ types.
 
 .. c:function:: int futhark_project_opaque_t_foo(struct futhark_context *ctx, struct futhark_opaque_t1 **out, const struct futhark_opaque_t *obj);
 
-   Extract the value of the field ``bar`` from the provided record.
+   Extract the value of the field ``foo`` from the provided record.
    The resulting value *aliases* the record, but has its own lifetime,
    and must eventually be freed.
 
@@ -479,14 +491,14 @@ generated.
    is an instance (see above). Cannot fail.
 
 For each variant ``foo``, construction and destruction functions are
-defined. The following assume ``t`` is defined as ``type t = #foo
+defined. The following assume ``t`` is defined as ``type~ t = #foo
 ([]i32) bool``.
 
-.. c:function:: int futhark_new_opaque_t_foo(struct futhark_context *ctx, struct futhark_opaque_contrived **out, const struct futhark_i32_1d *v0, const bool v1);
+.. c:function:: int futhark_new_opaque_t_foo(struct futhark_context *ctx, struct futhark_opaque_t **out, const struct futhark_i32_1d *v0, const bool v1);
 
    Construct a value of type ``t`` that is an instance of the variant
    ``foo``. Arguments are provided in the same order as in the
-   Futhark-level ``foo`` constructr.
+   Futhark-level ``foo`` constructor.
 
    **Beware:** if ``t`` has size parameters that are only used for
    *other* variants than the one that is being instantiated, those
@@ -494,7 +506,7 @@ defined. The following assume ``t`` is defined as ``type t = #foo
    application, define your own entry point for constructing a value
    with the proper sizes.
 
-.. c:function:: int futhark_destruct_opaque_contrived_foo(struct futhark_context *ctx, struct futhark_i32_1d **v0, bool *v1, const struct futhark_opaque_contrived *obj);
+.. c:function:: int futhark_destruct_opaque_t_foo(struct futhark_context *ctx, struct futhark_i32_1d **v0, bool *v1, const struct futhark_opaque_t *obj);
 
    Extract the payload of variant ``foo`` from the sum value. Despite
    the name, "destruction" does not free the sum type value. The
@@ -515,6 +527,10 @@ value. However, it also supports a subset of the API documented in
 
 For an opaque array type ``[]t``, the following functions are always
 generated (assuming the generated C type is ``arr1d_t``):
+
+.. c:struct:: futhark_opaque_arr1d_t
+
+   An opaque struct representing a Futhark value of type ``[]t``.
 
 .. c:function:: int futhark_index_opaque_arr1d_t(struct futhark_context *ctx, struct futhark_opaque_t **out, struct futhark_opaque_arr1d_t *arr, int64_t i0);
 
@@ -558,6 +574,14 @@ generated (assuming the generated C type is ``arr1d_t``):
 Additionally, if the element type is a record (or equivalently a
 tuple), for example if the array type is ``[](f32,f32)``, the
 following functions are also available:
+
+.. c:struct:: futhark_opaque_arr1d_tup2_f32_f32
+
+   An opaque struct representing a Futhark value of type ``[](f32,f32)``.
+
+.. c:struct:: futhark_f32_1d
+
+   An opaque struct representing a Futhark value of type ``[]f32``.
 
 .. c:function:: int futhark_zip_opaque_arr1d_tup2_f32_f32(struct futhark_context *ctx, struct futhark_opaque_arr1d_tup2_f32_f32 **out, const struct futhark_f32_1d *f_0, const struct futhark_f32_1d *f_1);
 
@@ -646,6 +670,8 @@ The following API functions are available when using the ``opencl``,
    * 2: use managed memory if the device claims to support it (the
      default on ``cuda``).
 
+   Currently this setting has effect on OpenCL.
+
 Exotic
 ~~~~~~
 
@@ -675,6 +701,27 @@ The following functions are not interesting to most users.
 
    Set the default tile size used when executing kernels that have
    been block tiled.
+
+.. c:function:: void futhark_context_config_set_default_cache(struct futhark_context_config *cfg, int size);
+
+   Set the amount of L2 cache, in bytes, assumed by the generated code. This is
+   used to calibrate certain scheduling decisions. By default, this is queried
+   from the device.
+
+.. c:function:: void futhark_context_config_set_default_registers(struct futhark_context_config *cfg, int size);
+
+   Set the number of registers available to each GPU thread block. By default,
+   this is queried from the device.
+
+.. c:function:: void futhark_context_config_set_default_reg_tile_size(struct futhark_context_config *cfg, int size);
+
+   Set the default register tile size (in 32-bit words). Setting this to a large
+   value can easily result in run-time failures.
+
+.. c:function:: void futhark_context_config_set_default_threshold(struct futhark_context_config *cfg, int size);
+
+   Set the default value for threshold tuning parameters. Intuitively, this is
+   the amount of numbers needed to saturate the GPU.
 
 .. c:function:: const char* futhark_context_config_get_program(struct futhark_context_config *cfg)
 
@@ -727,14 +774,23 @@ advanced usage.
    Add a build option to the OpenCL kernel compiler.  See the OpenCL
    specification for `clBuildProgram` for available options.
 
-.. c:function:: cl_program futhark_context_get_program(struct futhark_context_config *cfg)
+.. c:function:: void futhark_context_config_dump_binary_to(struct futhark_context_config *cfg, const char *s);
 
-   Retrieve the compiled OpenCL program.
+   During :c:func:`futhark_context_new`,, after the embedded program has been
+   compiled, write it to this file. Do not free the string until the context has
+   been created.
 
 .. c:function:: void futhark_context_config_load_binary_from(struct futhark_context_config *cfg, const char *path)
 
-   During :c:func:`futhark_context_new`, read a compiled OpenCL binary
-   from the given file instead of using the embedded program.
+   During :c:func:`futhark_context_new`, read a compiled OpenCL binary from the
+   given file instead of using the embedded program. Do not free the string
+   until the context has been created.
+
+.. c:function:: void futhark_context_config_list_devices(struct futhark_context_config *cfg);
+
+   Print the available OpenCL platforms and devices to standard output. This is
+   a crude facility, and you are better off using a proper tool such as
+   ``clinfo``.
 
 CUDA
 ----
@@ -753,7 +809,7 @@ advanced usage.
    Add a build option to the NVRTC compiler.  See the CUDA
    documentation for ``nvrtcCompileProgram`` for available options.
 
-.. c:function:: void futhark_context_dump_ptx_to(struct futhark_context_config *cfg, const char *path)
+.. c:function:: void futhark_context_config_dump_ptx_to(struct futhark_context_config *cfg, const char *path)
 
    During :c:func:`futhark_context_new`, dump the generated PTX code
    to the given file.
@@ -762,6 +818,12 @@ advanced usage.
 
    During :c:func:`futhark_context_new`, read PTX code from the given
    file instead of using the embedded program.
+
+HIP
+---
+
+No functions beyond the general GPU backend functions are available when using
+the ``hip`` backend.
 
 Metal
 -----
@@ -822,8 +884,8 @@ the ``--safe`` command line option to instruct the compiler to disable
 
 Initialising a Futhark context likewise has no side effects, except if
 explicitly configured differently, such as by using
-:c:func:`futhark_context_config_dump_program_to`.  In its default
-configuration, Futhark will not access the file system.
+:c:func:`futhark_context_config_dump_binary_to`. In its default configuration,
+Futhark will not access the file system.
 
 Note that for the GPU backends, the underlying API (such as CUDA or
 OpenCL) may perform file system operations during startup, and perhaps

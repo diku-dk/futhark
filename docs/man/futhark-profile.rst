@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-profile(1):
 
 ===============

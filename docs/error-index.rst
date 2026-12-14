@@ -172,12 +172,12 @@ aliasing:
     let x = iota n
     in g (copy (x,x))
 
-Alternative, we could duplicate the expression producing the array:
+Alternatively, we could duplicate the expression producing the array:
 
 .. code-block:: futhark
 
   def f n =
-    g (iota n, iota n))
+    g (iota n, iota n)
 
 .. _consuming-argument:
 
@@ -366,7 +366,8 @@ The simplest solution is to remove the consumption by doing a ``copy``.
 
 The reason for this restriction is rooted in efficiency concerns.
 Defunctionalisation causes the two applications of ``f`` to both consume ``xs``,
-which is a violation of the safety requirements for :ref:`in-place updates`.
+which is a violation of the safety requirements for :ref:`in-place updates
+<in-place-updates>`.
 
 Size errors
 -----------
@@ -666,7 +667,7 @@ iteration of the loop. Due to the application of ``grow``, we force the type of
 ``m`` does not exist at the point where ``b`` is found.
 
 It can be difficult to identify the specific point in the code that makes the
-undesirable inferance, but it usually helps to put explicit size annotations on
+undesirable inference, but it usually helps to put explicit size annotations on
 all function parameters and other ambiguous cases. The error can occur only due
 to instantiation of an anonymous size.
 
@@ -683,7 +684,7 @@ A parametric module is a module-level function:
 .. code-block:: futhark
 
   module PM (P: {val x : i64}) = {
-    def y = x + 2
+    def y = P.x + 2
   }
 
 If we directly try to access the component of ``PM``, as ``PM.y``, we
@@ -692,7 +693,7 @@ of the expected type:
 
 .. code-block:: futhark
 
-  module M = PM { val x = 2 : i64 }
+  module M = PM { def x = 2 : i64 }
 
 Now we can say ``M.y``.  See :ref:`module-system` for more.
 
@@ -807,7 +808,7 @@ put it on the return type.  Consider:
   def f (x: bool) = #some x
 
 The type of this function is ambiguous, because the type checker must
-know what other possible contructors (apart from ``#some``) are
+know what other possible constructors (apart from ``#some``) are
 possible.  We fix it with a type annotation on the return type:
 
 .. code-block:: futhark
@@ -888,29 +889,6 @@ can be handled.  For example:
    case (2, y) ->  0
    case _ -> ... -- do something else
 
-.. _record-type-not-known:
-
-"Full type of *x* is not known at this point"
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-When performing a :ref:`record update <record_update>`, the type of the
-field we are updating must be known.  This restriction is based on a
-limitation in the type type checker, so the notion of "known" is a bit
-subtle:
-
-.. code-block:: futhark
-
-  def f r : {x:i32} = r with x = 0
-
-Even though the return type annotation disambiguates the type, this
-program still fails to type check.  This is because the return type is
-not consulted until *after* the body of the function has been checked.
-The solution is to put a type annotation on the parameter instead:
-
-.. code-block:: futhark
-
-  def f (r : {x:i32}) = r with x = 0
-
 .. _occurs-check:
 
 "Occurs check"
@@ -968,7 +946,7 @@ polymorphic type, for example:
 
 .. code-block:: futhark
 
-   entry dup 't (x: t) : (t,t) = x
+   entry dup 't (x: t) : (t,t) = (x,x)
 
 This is an invalid entry point because it uses a type parameter
 ``'t``.  This error occurs frequently when we want to test a
@@ -981,7 +959,7 @@ call the built-in function ``scan``:
 
    entry scan_i32 (xs: []i32) = scan (+) 0 xs
 
-   entry scan_f32 (xs: []i32) = scan (*) 1 xs
+   entry scan_f32 (xs: []f32) = scan (*) 1 xs
 
 .. _higher-order-entry:
 

@@ -1,7 +1,7 @@
 -- Simple reduce with summation.
 -- ==
 -- tags { autodiff no_webgpu }
--- entry: rev fwd fwd_vec
+-- entry: rev fwd fwd_vec rev_vec
 -- input { [1.0f32, 2.0f32, 3.0f32, 4.0f32, 5.0f32, 6.0f32] }
 -- output { [1.0f32, 1.0f32, 1.0f32, 1.0f32, 1.0f32, 1.0f32] }
 
@@ -17,3 +17,6 @@ entry fwd [n] (xs: [n]f32) =
 entry fwd_vec [n] (xs: [n]f32) =
   let seeds = tabulate n (\i -> tabulate n ((== i) >-> f32.bool))
   in jmp sum xs seeds
+
+entry rev_vec [n] (xs: [n]f32) =
+  (mjp sum xs [1])[0]

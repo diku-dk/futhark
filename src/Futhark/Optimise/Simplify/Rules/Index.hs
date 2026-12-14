@@ -94,8 +94,7 @@ simplifyIndexing vtable seType idd (Slice inds) consuming consumed =
         all (worthInlining . untyped) inds'',
         arr `ST.available` vtable,
         all (`ST.elem` vtable) (unCerts cs),
-        not consuming,
-        not $ consumed arr,
+        forwardable (Var arr),
         Just (ordering, inds''') <- first concat . unzip <$> mapM okIdx inds'',
         length ordering == length matches,
         Just perm <- L.sort ordering `isPermutationOf` ordering ->
@@ -155,12 +154,10 @@ simplifyIndexing vtable seType idd (Slice inds) consuming consumed =
           <$> subExpSlice (sliceSlice (primExpSlice ais) (primExpSlice (Slice inds)))
     Just (Replicate (Shape [_]) (Var vv), cs)
       | [DimFix {}] <- inds,
-        ST.available vv vtable ->
+        forwardable (Var vv) ->
           Just $ pure $ SubExpResult cs $ Var vv
       | DimFix {} : is' <- inds,
-        not consuming,
-        not $ consumed vv,
-        ST.available vv vtable ->
+        forwardable (Var vv) ->
           Just $ pure $ IndexResult cs vv $ Slice is'
     Just (Replicate (Shape [_]) val@(Constant _), cs)
       | [DimFix {}] <- inds, not consuming -> Just $ pure $ SubExpResult cs val
@@ -178,15 +175,13 @@ simplifyIndexing vtable seType idd (Slice inds) consuming consumed =
     Just (Replicate (Shape []) (Var src), cs)
       | Just dims <- arrayDims <$> seType (Var src),
         length inds == length dims,
-        not $ consumed src,
+        forwardable (Var src),
         -- It is generally not safe to simplify a slice of a copy,
         -- because the result may be used in an in-place update of the
         -- original.  But we know this can only happen if the original
         -- is bound the same depth as we are!
         all (isJust . dimFix) inds
-          || maybe True ((ST.loopDepth vtable /=) . ST.entryDepth) (ST.lookup src vtable),
-        not consuming,
-        ST.available src vtable ->
+          || maybe True ((ST.loopDepth vtable /=) . ST.entryDepth) (ST.lookup src vtable) ->
           Just $ pure $ IndexResult cs src $ Slice inds
     Just (Concat d (x :| xs) _, cs)
       | -- HACK: simplifying the indexing of an N-array concatenation
@@ -252,12 +247,16 @@ simplifyIndexing vtable seType idd (Slice inds) consuming consumed =
       pure (op, def_cs)
 
     -- Whether the result may be replaced by 'se' (or a slice of it),
-    -- which makes the result alias 'se'. This is only valid if 'se'
-    -- has not been consumed already, is not consumed later, and the
-    -- result itself is not consumed.
+    -- which makes the result alias 'se' and everything 'se' aliases. This
+    -- is only valid if 'se' has not been consumed already, neither 'se' nor
+    -- anything it aliases is consumed later, and the result itself is not
+    -- consumed.
     forwardable (Constant _) = True
     forwardable (Var v) =
-      not consuming && not (consumed v) && ST.available v vtable
+      not consuming
+        && not (consumed v)
+        && not (any consumed (namesToList (ST.lookupAliases v vtable)))
+        && ST.available v vtable
 
     worthInlining e
       | primExpSizeAtLeast 20 e = False -- totally ad-hoc.

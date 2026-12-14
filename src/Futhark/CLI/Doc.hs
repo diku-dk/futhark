@@ -93,7 +93,7 @@ futFiles dir = filter isFut <$> directoryContents dir
 
 -- | Run @futhark doc@.
 main :: String -> [String] -> IO ()
-main = mainWithOptions initialDocConfig commandLineOptions "options... -o outdir programs..." f
+main = mainWithOptions initialDocConfig commandLineOptions "options... -o outdir dir" f
   where
     f [dir] config = Just $ do
       res <- runFutharkM (m config dir) Verbose

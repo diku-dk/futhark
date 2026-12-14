@@ -383,14 +383,14 @@ gpuOptions =
       { optionLongName = "default-registers",
         optionShortName = Nothing,
         optionArgument = RequiredArgument "INT",
-        optionDescription = "The amount of register memory in bytes.",
+        optionDescription = "The number of registers available to a thread block.",
         optionAction = [C.cstm|futhark_context_config_set_default_registers(cfg, atoi(optarg));|]
       },
     Option
       { optionLongName = "default-cache",
         optionShortName = Nothing,
         optionArgument = RequiredArgument "INT",
-        optionDescription = "The amount of register memory in bytes.",
+        optionDescription = "The amount of L2 cache in bytes.",
         optionAction = [C.cstm|futhark_context_config_set_default_cache(cfg, atoi(optarg));|]
       },
     Option

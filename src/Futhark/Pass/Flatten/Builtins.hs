@@ -81,19 +81,20 @@ determineReduceOp lam nes =
   -- neutral element, and neutral elements are unique, so all lanes
   -- are forced to hold the same value.
   case mapM subExpVar nes of
-    Just ne_vs' -> do
-      let (shape, lam') = isVectorMap lam
-      nes' <- forM ne_vs' $ \ne_v -> do
-        ne_v_t <- lookupType ne_v
-        letSubExp "hist_ne" $
-          BasicOp $
-            Index ne_v $
-              fullSlice ne_v_t $
-                replicate (shapeRank shape) $
-                  DimFix $
-                    intConst Int64 0
-      pure (lam', nes', shape)
-    Nothing ->
+    Just ne_vs'
+      | (shape, lam') <- isVectorMap lam,
+        shapeRank shape > 0 -> do
+          nes' <- forM ne_vs' $ \ne_v -> do
+            ne_v_t <- lookupType ne_v
+            letSubExp "hist_ne" $
+              BasicOp $
+                Index ne_v $
+                  fullSlice ne_v_t $
+                    replicate (shapeRank shape) $
+                      DimFix $
+                        intConst Int64 0
+          pure (lam', nes', shape)
+    _ ->
       pure (lam, nes, mempty)
 
 isVectorMap :: Lambda SOACS -> (Shape, Lambda SOACS)

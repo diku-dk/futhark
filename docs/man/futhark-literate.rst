@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-literate(1):
 
 ================
@@ -9,7 +7,7 @@ futhark-literate
 SYNOPSIS
 ========
 
-futhark literate [options...] program
+futhark literate [options...] <program.fut>
 
 DESCRIPTION
 ===========
@@ -45,32 +43,36 @@ directive may not contain a directory component or spaces.
 OPTIONS
 =======
 
---backend=name
+--backend=BACKEND
 
   The backend used when compiling Futhark programs (without leading
   ``futhark``, e.g. just ``opencl``).  Defaults to ``c``.
 
---futhark=program
+--futhark=PROGRAM
 
   The program used to perform operations (eg. compilation).  Defaults
   to the binary running ``futhark literate`` itself.
 
---output=FILE
+-h, --help
+
+  Print help text to standard output and exit.
+
+-o FILE, --output=FILE
 
   Override the default output file.  The image directory will be set
   to the provided ``FILE`` with its extension stripped and ``-img/``
   appended.
 
---pass-option=opt
+--pass-compiler-option=OPT
 
-  Pass an option to benchmark programs that are being run.  For
+  Pass an extra option to the compiler when compiling the programs.
+
+-p OPT, --pass-option=OPT
+
+  Pass an option to programs that are being run.  For
   example, we might want to run OpenCL programs on a specific device::
 
     futhark literate prog.fut --backend=opencl --pass-option=-dHawaii
-
---pass-compiler-option=opt
-
-  Pass an extra option to the compiler when compiling the programs.
 
 --skip-compilation
 
@@ -87,6 +89,10 @@ OPTIONS
 
   Print verbose information on stderr about directives as they are
   executing.  This is also needed to see ``#[trace]`` output.
+
+-V, --version
+
+  Print version information on standard output and exit.
 
 DIRECTIVES
 ==========

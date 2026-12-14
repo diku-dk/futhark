@@ -4,7 +4,7 @@
 -- ==
 -- input { 2i64 [1,2,3] } output { [3,3,3] }
 
-def f 'a (n: i64) (xs: *[]a) : []a =
+def f 'a [m] (n: i64) (xs: *[m]a) : []a =
   if n == 0
   then xs
   else let ys = f (n - 1) xs

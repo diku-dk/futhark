@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark(1):
 
 =======
@@ -32,8 +30,8 @@ Compare two JSON files produced by the ``--json`` option of
 the new result; speedups greater than 1x mean ``FILE_B`` is faster.
 See :ref:`futhark-benchcmp(1)` for the full option reference.
 
-futhark check [-w] [-Werror] PROGRAM
-------------------------------------
+futhark check [-w] [--Werror] PROGRAM
+-------------------------------------
 
 Check whether a Futhark program type checks. With ``-w``, no warnings
 are printed. With ``--Werror``, warnings are treated as errors.
@@ -115,9 +113,9 @@ Expresses gratitude.
 futhark tokens FILE
 -------------------
 
-Print the tokens the given Futhark source file; one per line.
+Print the tokens in the given Futhark source file, one per line.
 
 SEE ALSO
 ========
 
-:ref:`futhark-opencl(1)`, :ref:`futhark-metal(1)`, :ref:`futhark-c(1)`, :ref:`futhark-py(1)`, :ref:`futhark-pyopencl(1)`, :ref:`futhark-wasm(1)`, :ref:`futhark-wasm-multicore(1)`, :ref:`futhark-webgpu(1)`, :ref:`futhark-ispc(1)`, :ref:`futhark-dataset(1)`, :ref:`futhark-doc(1)`, :ref:`futhark-test(1)`, :ref:`futhark-bench(1)`, :ref:`futhark-benchcmp(1)`, :ref:`futhark-run(1)`, :ref:`futhark-repl(1)`, :ref:`futhark-literate(1)`
+:ref:`futhark-autotune(1)`, :ref:`futhark-bench(1)`, :ref:`futhark-benchcmp(1)`, :ref:`futhark-c(1)`, :ref:`futhark-cuda(1)`, :ref:`futhark-dataset(1)`, :ref:`futhark-doc(1)`, :ref:`futhark-fmt(1)`, :ref:`futhark-hip(1)`, :ref:`futhark-ispc(1)`, :ref:`futhark-literate(1)`, :ref:`futhark-metal(1)`, :ref:`futhark-lsp(1)`, :ref:`futhark-multicore(1)`, :ref:`futhark-opencl(1)`, :ref:`futhark-pkg(1)`, :ref:`futhark-profile(1)`, :ref:`futhark-pyopencl(1)`, :ref:`futhark-python(1)`, :ref:`futhark-repl(1)`, :ref:`futhark-run(1)`, :ref:`futhark-test(1)`, :ref:`futhark-wasm(1)`, :ref:`futhark-wasm-multicore(1)`, :ref:`futhark-webgpu(1)`

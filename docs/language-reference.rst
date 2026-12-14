@@ -215,7 +215,7 @@ permitted.
 
 .. productionlist::
    type_application: `type` `type_arg` | "*" `type`
-   type_arg: "[" [`dim`] "]" | `type`
+   type_arg: "[" [`exp`] "]" | `type`
 
 A parametric type abbreviation can be applied by juxtaposing its name
 and its arguments.  The application must provide as many arguments as
@@ -529,7 +529,7 @@ literals and variables, but also more complicated forms.
         : | [`exp`] [":" `exp`] ":" [`exp`]
 
 Some of the built-in expression forms have parallel semantics, but it
-is not guaranteed that the the parallel constructs in Futhark are
+is not guaranteed that the parallel constructs in Futhark are
 evaluated in parallel, especially if they are nested in complicated
 ways.  Their purpose is to give the compiler as much freedom and
 information is possible, in order to enable it to maximise the
@@ -564,7 +564,7 @@ in natural text.
   enclosed in parentheses, rather than an operator section partially
   applying the infix operator ``-``.
 
-* Prefix operators bind more tighly than infix operators.  Note that
+* Prefix operators bind more tightly than infix operators.  Note that
   the only prefix operators are the builtin ``!`` and ``-``, and more
   cannot be defined.  In particular, a user-defined operator beginning
   with ``!`` binds as ``!=``, as on the table below, not as the prefix
@@ -599,7 +599,7 @@ in natural text.
   =================  =============
   left               ``,``
   right              ``:``, ``:>``
-  $right             ``...``, ``..<``, ``..>``, ``..``
+  right              ``...``, ``..<``, ``..>``, ``..``
   left               ```symbol```
   right              ``->``
   left               ``with``
@@ -985,7 +985,7 @@ significant if ``e`` is of functional type.
 
 If ``e`` is of type ``i64`` and ``pat`` binds only a single name
 ``v``, then the type of the overall expression is the type of
-``body``, but with any occurence of ``v`` replaced by ``e``.
+``body``, but with any occurrence of ``v`` replaced by ``e``.
 
 ``let [n] pat = e in body``
 ...........................
@@ -1164,8 +1164,13 @@ Functions may be recursive, subject to the following constraints.
    all of its higher-order parameters, and they must be syntactically identical
    to the corresponding parameter in the definition.
 
+4. All parameters and the return type must be given explicitly, i.e., inference
+   for recursive functions is not supported.
+
 Restriction 2 is to make restriction 3 feasible to check, and restriction 3
-exists to ensure defunctionalisation is possible.
+exists to ensure defunctionalisation is possible. Restriction 4 exists due to
+unresolved questions about inference in the presence of size polymorphism. It
+may be lifted in the future.
 
 Recursion is monomorphic, meaning a recursive call uses the same instantiation
 of type parameters as the function definition. However, *size-polymorphic*

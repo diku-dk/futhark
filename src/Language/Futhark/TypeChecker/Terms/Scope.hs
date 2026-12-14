@@ -31,10 +31,9 @@ data ValBinding dim
   = BoundV [TypeParam] (TypeBase dim NoMode)
   | OverloadedF [PrimType] [Maybe PrimType] (Maybe PrimType)
   | EqualityF
-  | -- | A recursive function with no declared return type, currently being
-    -- checked and in scope of its own body. Each occurrence adopts the type
-    -- recorded for it by the unsized type checker, with fresh (unrelated) sizes.
-    -- See Note [Checking recursive functions] in
+  | -- | A function currently being checked, in scope of its own body, whose
+    -- type is not fully known before the body has been checked, so it may not
+    -- be used there. See Note [Checking recursive functions] in
     -- Language.Futhark.TypeChecker.Terms.
     RecursiveV
   deriving (Show)

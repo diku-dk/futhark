@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-repl(1):
 
 ============
@@ -38,20 +36,21 @@ transferring all of it.
 OPTIONS
 =======
 
---backend=name
+--backend=BACKEND
 
   Run the entry points of the loaded program with this backend
   (without leading ``futhark``, e.g. just ``opencl``), rather than
   interpreting them.
 
--h
+-h, --help
+
   Print help text to standard output and exit.
 
---pass-compiler-option=opt
+--pass-compiler-option=OPT
 
   Pass an extra option to the compiler when compiling the program.
 
--p, --pass-option=opt
+-p OPT, --pass-option=OPT
 
   Pass an option to the server-mode executable that is being run.
 
@@ -61,7 +60,8 @@ OPTIONS
   already been compiled into a server-mode executable.  Use with
   caution.
 
--V
+-V, --version
+
   Print version information on standard output and exit.
 
 SEE ALSO

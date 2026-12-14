@@ -42,7 +42,9 @@ dataDependencies' startdeps = foldl grow startdeps . bodyStms
           -- Input to lam is cert_1, ..., cert_n, acc_1, ..., acc_n.
           lam_deps = lambdaDependencies deps lam (input_deps <> input_deps)
           transitive = map (depsOfNames deps) lam_deps
-       in M.fromList (zip (patNames pat) transitive) `M.union` deps
+          pat_deps = map (depsOfNames deps . freeIn) (patElems pat)
+       in M.fromList (zip (patNames pat) (zipWith (<>) pat_deps transitive))
+            `M.union` deps
       where
         depsOfArrays' shape =
           map (\arr -> oneName arr <> depsOfShape shape)

@@ -549,7 +549,7 @@ commandLineOptions =
           (\prog -> Right $ \config -> config {optFuthark = Just prog})
           "PROGRAM"
       )
-      "The binary used for operations (defaults to 'futhark').",
+      "The binary used for operations (defaults to same binary as 'futhark autotune').",
     Option
       []
       ["pass-option"]

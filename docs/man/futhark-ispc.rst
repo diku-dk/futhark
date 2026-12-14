@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-ispc(1):
 
 ============
@@ -22,7 +20,7 @@ operates similarly to :ref:`futhark-multicore(1)`.  You need to have
 OPTIONS
 =======
 
-Accepts the same options as :ref:`futhark-multicore(1)`.
+Accepts the same options as :ref:`futhark-c(1)`.
 
 
 ENVIRONMENT VARIABLES
@@ -36,7 +34,7 @@ ENVIRONMENT VARIABLES
 ``CFLAGS``
 
   Space-separated list of options passed to the C compiler.  Defaults
-  to ``-O3 -std=c99 -pthread`` if unset.
+  to ``-O3 -std=c99`` if unset.
 
 ``ISPCFLAGS``
 

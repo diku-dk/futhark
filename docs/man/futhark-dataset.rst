@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-dataset(1):
 
 ===============
@@ -32,30 +30,44 @@ Returns a nonzero exit code if it fails to write the full output.
 OPTIONS
 =======
 
--b, --binary
-  Output data in binary Futhark format (must precede --generate).
+-g TYPE, --generate=TYPE
 
--g type, --generate type
   Generate a value of the indicated type, e.g. ``-g i32`` or ``-g [10]f32``.
 
   The type may also be a value, in which case that literal value is
   generated.
 
--s int
+-h, --help
+
+  Print help text to standard output and exit.
+
+-s SEED, --seed=SEED
+
   Set the seed used for the RNG.  1 by default.
 
---T-bounds=<min:max>
+--T-bounds=<MIN:MAX>
+
   Set inclusive lower and upper bounds on generated values of type
-  ``T``.  ``T`` is any primitive type, e.g. ``i32`` or ``f32``.  The
+  ``T``.  ``T`` is any numeric type, e.g. ``i32`` or ``f32``.  The
   bounds apply to any following uses of the ``-g`` option.
 
+-V, --version
+
+  Print version information on standard output and exit.
+
 You can alter the output format using the following flags. To use them, add them
-before data generation (--generate):
+before data generation (``--generate``):
+
+-b, --binary
+
+  Output data in binary Futhark format.
 
 --text
-  Output data in text format (must precede --generate). Default.
+
+  Output data in text format.  This is the default.
 
 -t, --type
+
   Output the types of values (textually) instead of the values
   themselves.  Mostly useful when reading values on stdin.
 

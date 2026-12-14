@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-benchcmp(1):
 
 ================
@@ -38,6 +36,24 @@ result.  The typical workflow is::
 OPTIONS
 =======
 
+-h, --help
+
+  Print help text to standard output and exit.
+
+--order=ORDER
+
+  Control the sort direction.  Only meaningful when ``--sort-by`` is
+  also given.
+
+  ``worst-first`` (default)
+    Surface the most regressed programs at the top.  For
+    ``significant`` this means the highest count first; for the geomean
+    metrics it means the lowest ratio first (since a ratio below 1
+    indicates a slowdown).
+
+  ``best-first``
+    Surface the most improved programs at the top.
+
 --sort-by=METRIC
 
   Sort program groups by the given metric.  The default is unsorted
@@ -60,19 +76,9 @@ OPTIONS
     group, regardless of significance.  Groups that are slowest on
     average appear first.
 
---order=ORDER
+-V, --version
 
-  Control the sort direction.  Only meaningful when ``--sort-by`` is
-  also given.
-
-  ``worst-first`` (default)
-    Surface the most regressed programs at the top.  For
-    ``significant`` this means the highest count first; for the geomean
-    metrics it means the lowest ratio first (since a ratio below 1
-    indicates a slowdown).
-
-  ``best-first``
-    Surface the most improved programs at the top.
+  Print version information on standard output and exit.
 
 EXAMPLES
 ========

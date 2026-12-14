@@ -692,6 +692,8 @@ inKernelOperations env mode body =
             _ -> pointerQuals "global"
       pure [C.cty|$tyquals:(volatile++quals) $ty:t|]
 
+    -- See pointerQuals for why "device" is "global".
+    atomicSpace (Space "device") = "global"
     atomicSpace (Space sid) = sid
     atomicSpace ScalarSpace {} = error "atomicSpace: cannot do atomics on ScalarSpace"
     atomicSpace DefaultSpace = "global"

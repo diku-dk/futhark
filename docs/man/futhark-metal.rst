@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-metal(1):
 
 =============
@@ -60,20 +58,34 @@ nomenclature (e.g. "thread block" instead of "threadgroup").
 
 The following additional options are accepted.
 
--d, --device=NAME
+--build-option=OPT
 
-  Use the first device whose name contains the given string.  The
-  special string ``#k``, where ``k`` is an integer, can be used to
-  pick the *k*-th device, numbered from zero.
+  Add a preprocessor definition, of the form ``-DNAME`` or
+  ``-DNAME=VALUE``, when compiling the Metal program.
+
+--default-cache=INT
+
+  The amount of L2 cache, in bytes, assumed when choosing code
+  versions and their parameters.  Defaults to 8 MiB.
+
+--default-grid-size=INT
+
+  The default number of thread blocks that are launched.
+
+--default-reg-tile-size=INT
+
+  The default register tile size used when performing
+  two-dimensional register tiling.
+
+--default-registers=INT
+
+  The number of registers available to a thread block, assumed when
+  choosing code versions and their parameters.
 
 --default-thread-block-size=INT
 
   The default size of thread blocks that are launched.  Capped to the
   hardware limit if necessary.
-
---default-grid-size=INT
-
-  The default number of thread blocks that are launched.
 
 --default-threshold=INT
 
@@ -84,7 +96,13 @@ The following additional options are accepted.
 --default-tile-size=INT
 
   The default tile size used when performing two-dimensional tiling
-  (the workgroup size will be the square of the tile size).
+  (the thread block size will be the square of the tile size).
+
+-d NAME, --device=NAME
+
+  Use the first device whose name contains the given string.  The
+  special string ``#k``, where ``k`` is an integer, can be used to
+  pick the *k*-th device, numbered from zero.
 
 --dump-metal=FILE
 
@@ -92,19 +110,19 @@ The following additional options are accepted.
   to the indicated file.  Useful if you want to see what is actually
   being executed.
 
+--list-devices
+
+  List all Metal devices available on the system.
+
 --load-metal=FILE
 
   Instead of using the embedded Metal program, load it from the
   indicated file.
 
---build-option=OPT
+--unified-memory=INT
 
-  Add a preprocessor definition, of the form ``-DNAME`` or
-  ``-DNAME=VALUE``, when compiling the Metal program.
-
---list-devices
-
-  List all Metal devices available on the system.
+  Accepted for compatibility with the other GPU backends, but has no
+  effect: memory is always shared between device and host.
 
 BUGS
 ====
@@ -151,4 +169,4 @@ programmer is most likely to notice.
 SEE ALSO
 ========
 
-:ref:`futhark(1)`, :ref:`futhark-opencl(1)`
+:ref:`futhark-test(1)`, :ref:`futhark-opencl(1)`, :ref:`futhark-c(1)`

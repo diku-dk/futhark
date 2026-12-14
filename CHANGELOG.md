@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   existential, that is now respected even when a non-existential size can be
   inferred from the function body.
 
+* Recursive functions must have full type annotations.
+
 ### Fixed
 
 * Incorrect hoisting of unsafe expressions out of SOACs. (#2612)
@@ -150,6 +152,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Various errors in the checking of range expressions.
 
 * `f16.f64` could be off by one bit.
+
+* Fix potential division-by-zero errors in generated code for GPU generalised
+  histograms, when various input sizes were empty.
 
 ## [0.29.1]
 

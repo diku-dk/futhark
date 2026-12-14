@@ -1,5 +1,3 @@
-.. role:: ref(emphasis)
-
 .. _futhark-doc(1):
 
 ===========
@@ -37,17 +35,21 @@ documentation.
 OPTIONS
 =======
 
--h
+-h, --help
+
   Print help text to standard output and exit.
 
--o outdir
+-o DIR, --output-directory=DIR
+
   The name of the directory that will contain the generated
   documentation.  This option is mandatory.
 
 -v, --verbose
+
   Print status messages to stderr while running.
 
--V
+-V, --version
+
   Print version information on standard output and exit.
 
 EXAMPLES

@@ -241,7 +241,7 @@ prepareIntraBlockSegHist ::
   Shape ->
   Count BlockSize SubExp ->
   [HistOp GPUMem] ->
-  InKernelGen [[Imp.TExp Int64] -> InKernelGen ()]
+  InKernelGen [[Imp.TExp Int64] -> [(SubExp, [Imp.TExp Int64])] -> InKernelGen ()]
 prepareIntraBlockSegHist segments tblock_size =
   fmap snd . mapAccumLM onOp Nothing
   where
@@ -872,20 +872,16 @@ compileBlockSegOp pat (SegHist lvl space _ kbody ops) = do
           vs_per_op = chunks (map (length . histDest) ops) red_vs
 
       forM_ (zip4 is_per_op vs_per_op ops' ops) $
-        \(bin, op_vs, do_op, HistOp dest_shape _ _ _ shape lam) -> do
+        \(bin, op_vs, do_op, HistOp dest_shape _ _ _ shape _) -> do
           let bin' = map pe64 bin
               dest_shape' = map pe64 $ shapeDims dest_shape
               bin_in_bounds = inBounds (Slice $ map DimFix bin') dest_shape'
               bin_is = map Imp.le64 (init ltids) ++ bin'
-              vs_params = takeLast (length op_vs) $ lambdaParams lam
 
           sComment "perform atomic updates" $
-            sWhen bin_in_bounds $ do
-              dLParams $ lambdaParams lam
-              sLoopNest shape $ \is -> do
-                forM_ (zip vs_params op_vs) $ \(p, v) ->
-                  copyDWIMFix (paramName p) [] v is
-                do_op (bin_is ++ is)
+            sWhen bin_in_bounds $
+              sLoopNest shape $ \is ->
+                do_op (bin_is ++ is) $ map (,is) op_vs
 
   sOp $ Imp.ErrorSync Imp.FenceLocal mempty
 
