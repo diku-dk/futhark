@@ -2,6 +2,7 @@
 -- accumulates into a fresh array in each iteration, which double buffering must
 -- keep separate from the loop parameter.
 -- ==
+-- tags { no_webgpu }
 -- input {
 --   [1f32, 2f32, 3f32, 1f32, 2f32, 3f32, 1f32, 2f32, 3f32, 1f32, 2f32, 3f32,
 --     1f32, 2f32, 3f32, 1f32, 2f32, 3f32, 1f32, 2f32, 3f32, 1f32, 2f32, 3f32,

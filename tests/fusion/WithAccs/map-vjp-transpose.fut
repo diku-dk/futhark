@@ -5,12 +5,12 @@
 -- SOAC as successful fusion.
 -- ==
 -- tags { autodiff }
--- input { [1f64, 2f64, 3f64, 4f64]
---         [[[1f64, 0f64], [0f64, 1f64]], [[1f64, 1f64], [1f64, 1f64]]] }
--- output { [[1f64, 1f64, 0f64, 1f64], [2f64, 2f64, 1f64, 1f64]] }
+-- input { [1f32, 2f32, 3f32, 4f32]
+--         [[[1f32, 0f32], [0f32, 1f32]], [[1f32, 1f32], [1f32, 1f32]]] }
+-- output { [[1f32, 1f32, 0f32, 1f32], [2f32, 2f32, 1f32, 1f32]] }
 
-def f [n] (xs: [n]f64) =
+def f [n] (xs: [n]f32) =
   scan (map2 (+)) [0, 0] (map (\i -> [xs[2 * i], xs[2 * i + 1]]) (iota (n / 2)))
 
-entry main [n] [k] (xs: [n]f64) (dyss: [k][n / 2][2]f64) =
+entry main [n] [k] (xs: [n]f32) (dyss: [k][n / 2][2]f32) =
   map (vjp f xs) dyss
