@@ -86,8 +86,14 @@ SCALAR_FUN_ATTR bool cmple16(f16 x, f16 y) { return x <= y; }
 #ifdef __OPENCL_VERSION__
 
 SCALAR_FUN_ATTR f16 fabs16(f16 x) { return fabs(x); }
+#ifdef FUTHARK_METAL
+// See fmax32.
+SCALAR_FUN_ATTR f16 fmax16(f16 x, f16 y) { return isnan(x) ? y : isnan(y) ? x : x == y ? as_half((short)(as_short(x) & as_short(y))) : fmax(x, y); }
+SCALAR_FUN_ATTR f16 fmin16(f16 x, f16 y) { return isnan(x) ? y : isnan(y) ? x : x == y ? as_half((short)(as_short(x) | as_short(y))) : fmin(x, y); }
+#else
 SCALAR_FUN_ATTR f16 fmax16(f16 x, f16 y) { return fmax(x, y); }
 SCALAR_FUN_ATTR f16 fmin16(f16 x, f16 y) { return fmin(x, y); }
+#endif
 SCALAR_FUN_ATTR f16 fpow16(f16 x, f16 y) { return pow(x, y); }
 
 #elif defined(ISPC)
