@@ -367,7 +367,7 @@ checkSegSpace (SegSpace _ dims) =
 -- type, with the shape of the t'SegSpace' prepended.
 data SegOp lvl rep
   = SegMap lvl SegSpace [Type] (KernelBody rep)
-  | -- | The KernelSpace must always have at least two dimensions,
+  | -- | The 'SegSpace' must always have at least two dimensions,
     -- implying that the result of a SegRed is always an array.
     SegRed lvl SegSpace [Type] (KernelBody rep) [SegBinOp rep]
   | SegScan lvl SegSpace [Type] (KernelBody rep) [SegBinOp rep] (SegPostOp rep)
