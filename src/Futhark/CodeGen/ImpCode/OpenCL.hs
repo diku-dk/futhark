@@ -33,7 +33,7 @@ data Program = Program
     hostDefinitions :: Definitions HostOp
   }
 
--- | The target platform when compiling imperative code to a 'Program'
+-- | The target platform when compiling imperative code to a t'Program'
 data KernelTarget
   = TargetOpenCL
   | TargetCUDA

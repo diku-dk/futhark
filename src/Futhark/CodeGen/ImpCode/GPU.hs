@@ -235,8 +235,8 @@ isBarrier ErrorSync {} = True
 isBarrier _ = False
 
 -- | Atomic operations return the value stored before the update. This
--- old value is stored in the first 'VName' (except for
--- 'AtomicWrite'). The second 'VName' is the memory block to update.
+-- old value is stored in the first t'VName' (except for
+-- 'AtomicWrite'). The second t'VName' is the memory block to update.
 -- The 'Exp' is the new value.
 data AtomicOp
   = AtomicAdd IntType VName VName (Count Elements (TExp Int64)) Exp

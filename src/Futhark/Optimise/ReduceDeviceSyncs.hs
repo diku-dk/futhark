@@ -304,7 +304,7 @@ optimizeStm out stm = do
       | n == dev = pure stms
       | otherwise = pe `migratedTo` (dev, stms)
 
--- | Optimize an accumulator input. The 'VName' is the accumulator token.
+-- | Optimize an accumulator input. The t'VName' is the accumulator token.
 optimizeWithAccInput :: VName -> WithAccInput GPU -> ReduceM (WithAccInput GPU)
 optimizeWithAccInput _ (shape, arrs, Nothing) = pure (shape, arrs, Nothing)
 optimizeWithAccInput acc (shape, arrs, Just (op, nes)) = do
@@ -379,9 +379,9 @@ instance MonadFreshNames ReduceM where
   getNameSource = gets stateNameSource
   putNameSource src = modify $ \s -> s {stateNameSource = src}
 
--- | The state used by a 'ReduceM' monad.
+-- | The state used by a t'ReduceM' monad.
 data State = State
-  { -- | A source to generate new 'VName's from.
+  { -- | A source to generate new t'VName's from.
     stateNameSource :: VNameSource,
     -- | A table of variables in the original program which have been migrated
     -- to device. Each variable maps to a tuple that describes:
@@ -399,7 +399,7 @@ data State = State
 --                           MIGRATION - PRIMITIVES                           --
 --------------------------------------------------------------------------------
 
--- | An initial state to use when running a 'ReduceM' monad.
+-- | An initial state to use when running a t'ReduceM' monad.
 initialState :: VNameSource -> State
 initialState ns =
   State
@@ -418,7 +418,7 @@ noGPUBody m = do
   modify $ \st -> st {stateGPUBodyOk = prev}
   pure res
 
--- | Create a 'PatElem' that binds the array of a migrated variable binding.
+-- | Create a t'PatElem' that binds the array of a migrated variable binding.
 arrayizePatElem :: PatElem Type -> ReduceM (PatElem Type)
 arrayizePatElem (PatElem n t) = do
   let name = baseName n `withSuffix` "_dev"
@@ -552,7 +552,7 @@ resolveSubExp :: SubExp -> ReduceM SubExp
 resolveSubExp (Var n) = Var <$> resolveName n
 resolveSubExp cnst = pure cnst
 
--- | Like 'resolveSubExp' but for a 'SubExpRes'.
+-- | Like 'resolveSubExp' but for a t'SubExpRes'.
 resolveSubExpRes :: SubExpRes -> ReduceM SubExpRes
 resolveSubExpRes (SubExpRes certs se) =
   -- Certificates are always read back to host.
@@ -641,19 +641,19 @@ initialRState =
       rewritePrologue = mempty
     }
 
--- | Rewrite 'SegBinOp' dependencies to scalars that have been migrated.
+-- | Rewrite t'SegBinOp' dependencies to scalars that have been migrated.
 addReadsToSegBinOp :: SegBinOp GPU -> ReduceM (SegBinOp GPU)
 addReadsToSegBinOp op = do
   f' <- addReadsToLambda (segBinOpLambda op)
   pure (op {segBinOpLambda = f'})
 
--- | Rewrite 'SegPostOp' dependencies to scalars that have been migrated.
+-- | Rewrite t'SegPostOp' dependencies to scalars that have been migrated.
 addReadsToSegPostOp :: SegPostOp GPU -> ReduceM (SegPostOp GPU)
 addReadsToSegPostOp op = do
   f' <- addReadsToLambda (segPostOpLambda op)
   pure (op {segPostOpLambda = f'})
 
--- | Rewrite 'HistOp' dependencies to scalars that have been migrated.
+-- | Rewrite t'HistOp' dependencies to scalars that have been migrated.
 addReadsToHistOp :: HistOp GPU -> ReduceM (HistOp GPU)
 addReadsToHistOp op = do
   f' <- addReadsToLambda (histOp op)
@@ -746,7 +746,7 @@ rewritePatElem (PatElem n t) = do
   t' <- renameType t
   pure (PatElem n' t')
 
--- | Fix any 'StmAux' certificate references that are broken as a result of
+-- | Fix any t'StmAux' certificate references that are broken as a result of
 -- migration or rewriting.
 rewriteStmAux :: StmAux () -> RewriteM (StmAux ())
 rewriteStmAux aux = do
@@ -807,7 +807,7 @@ rename n = do
 renameResult :: Result -> RewriteM Result
 renameResult = mapM renameSubExpRes
 
--- | Update the variable names within a 'SubExpRes' to account for migration and
+-- | Update the variable names within a t'SubExpRes' to account for migration and
 -- rewriting.
 renameSubExpRes :: SubExpRes -> RewriteM SubExpRes
 renameSubExpRes (SubExpRes certs se) = do

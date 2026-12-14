@@ -47,15 +47,15 @@ mergeGPUBodies =
 --                               COMMON - TYPES                               --
 --------------------------------------------------------------------------------
 
--- | A set of 'VName' tags that denote all variables that some group of
+-- | A set of t'VName' tags that denote all variables that some group of
 -- statements depend upon. Those must be computed before the group statements.
 type Dependencies = IS.IntSet
 
--- | A set of 'VName' tags that denote all variables that some group of
+-- | A set of t'VName' tags that denote all variables that some group of
 -- statements binds.
 type Bindings = IS.IntSet
 
--- | A set of 'VName' tags that denote the root aliases of all arrays that some
+-- | A set of t'VName' tags that denote the root aliases of all arrays that some
 -- statement consumes.
 type Consumption = IS.IntSet
 
@@ -267,7 +267,7 @@ data Entry = Entry
 type Blocks = SQ.Seq Group
 
 -- | A group is a subsequence of statements, usually either only GPUBody
--- statements or only non-GPUBody statements. The 'Usage' statistics of those
+-- statements or only non-GPUBody statements. The t'Usage' statistics of those
 -- statements are also stored.
 data Group = Group
   { -- | The statements of the group.

@@ -1,6 +1,6 @@
 {-# OPTIONS_GHC -fomit-interface-pragmas #-}
 
--- | All (almost) compiler pipelines end with an 'Action', which does
+-- | All (almost) compiler pipelines end with an t'Action', which does
 -- something with the result of the pipeline.
 module Futhark.Actions
   ( printAction,

@@ -51,9 +51,9 @@ import Futhark.Util.Pretty
 import Futhark.Util.Pretty qualified as PP
 
 -- | These dimensions (indexed from 0, outermost) of the corresponding
--- 'SegSpace' should not be parallelised, but instead iterated
--- sequentially.  For example, with a 'SegSeqDims' of @[0]@ and a
--- 'SegSpace' with dimensions @[n][m]@, there will be an outer loop
+-- t'SegSpace' should not be parallelised, but instead iterated
+-- sequentially.  For example, with a t'SegSeqDims' of @[0]@ and a
+-- t'SegSpace' with dimensions @[n][m]@, there will be an outer loop
 -- with @n@ iterations, while the @m@ dimension will be parallelised.
 --
 -- Semantically, this has no effect, but it may allow reductions in
@@ -85,7 +85,7 @@ data SegVirt
   deriving (Eq, Ord, Show)
 
 -- | The actual, physical grid dimensions used for the GPU kernel
--- running this 'SegOp'.
+-- running this t'SegOp'.
 data KernelGrid = KernelGrid
   { gridNumBlocks :: Count NumBlocks SubExp,
     gridBlockSize :: Count BlockSize SubExp
@@ -99,7 +99,7 @@ data SegLevel
   | SegThreadInBlock SegVirt
   deriving (Eq, Ord, Show)
 
--- | The 'SegVirt' of the 'SegLevel'.
+-- | The t'SegVirt' of the 'SegLevel'.
 segVirt :: SegLevel -> SegVirt
 segVirt (SegThread v _) = v
 segVirt (SegBlock v _) = v

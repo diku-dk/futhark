@@ -832,7 +832,7 @@ linkMissingSizes missing_sizes p v env =
 evalBinding :: Env -> [VName] -> [Pat ParamType] -> Exp -> ResType -> EvalM Value
 -- We treat zero-parameter lambdas as simply an expression to
 -- evaluate immediately.  Note that this is *not* the same as a lambda
--- that takes an empty tuple '()' as argument!  Zero-parameter lambdas
+-- that takes an empty tuple @()@ as argument!  Zero-parameter lambdas
 -- can never occur in a well-formed Futhark program, but they are
 -- convenient in the interpreter.
 evalBinding env missing_sizes [] body rettype =

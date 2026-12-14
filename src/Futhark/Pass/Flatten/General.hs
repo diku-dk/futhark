@@ -826,7 +826,7 @@ replicateForDims segments dims v = do
     letExp (baseName v <> "_reg_rep") . BasicOp $ Replicate dims (Var v)
   letExp (baseName v <> "_reg_rep_tr") . BasicOp $ Rearrange v_rep perm
 
--- | Flatten a single 'DistStm', producing an updated environment.
+-- | Flatten a single t'DistStm', producing an updated environment.
 flattenDistStm ::
   FlattenOps ->
   Segments ->
@@ -846,7 +846,7 @@ flattenScalarStm ::
   FlattenM DistEnv
 flattenScalarStm ops = flattenScalarStmAt ops (flattenSegLevel ops)
 
--- | 'distributeBody' with the settings in the given 'FlattenOps'.
+-- | 'distributeBody' with the settings in the given t'FlattenOps'.
 distributeBodyWith ::
   FlattenOps ->
   Scope rep ->
@@ -857,7 +857,7 @@ distributeBodyWith ::
 distributeBodyWith ops =
   distributeBody (flattenIrregularity ops) (flattenFunHasParallelism ops)
 
--- | 'distributeMap' with the settings in the given 'FlattenOps'.
+-- | 'distributeMap' with the settings in the given t'FlattenOps'.
 distributeMapWith ::
   FlattenOps ->
   Scope rep ->

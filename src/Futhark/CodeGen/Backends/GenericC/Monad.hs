@@ -214,7 +214,7 @@ type Copy op s =
   C.Exp ->
   CompilerM op s ()
 
--- | Perform an 'Copy'.  It is expected that these functions are
+-- | Perform an v'Copy'.  It is expected that these functions are
 -- each specialised on which spaces they operate on, so that is not part of their arguments.
 type DoCopy op s =
   CopyBarrier ->
@@ -383,7 +383,7 @@ provenanceExp = do
       then [C.cexp|NULL|]
       else [C.cexp|$string:(prettyString p)|]
 
--- | Used when we, inside an existing 'CompilerM' action, want to
+-- | Used when we, inside an existing t'CompilerM' action, want to
 -- generate code for a new function.  Use this so that the compiler
 -- understands that previously declared memory doesn't need to be
 -- freed inside this action.

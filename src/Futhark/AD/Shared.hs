@@ -63,7 +63,7 @@ mapNest shape x f = do
       Op . Screma w (toList x_v) <$> mapSOAC lam
 
 -- | Construct a map over the given arrays, which must have the provided outer
--- shape. The purpose of the 'Shape' argument is to handle the case where no
+-- shape. The purpose of the t'Shape' argument is to handle the case where no
 -- arrays are provided.
 mkMap ::
   (MonadBuilder m, Rep m ~ SOACS, Traversable f) =>

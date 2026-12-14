@@ -245,7 +245,7 @@ data VarEntry rep
 data ValueDestination
   = ScalarDestination VName
   | MemoryDestination VName
-  | -- | The 'MemLoc' is 'Just' if a copy if
+  | -- | The t'MemLoc' is 'Just' if a copy if
     -- required.  If it is 'Nothing', then a
     -- copy/assignment of a memory block somewhere
     -- takes care of this array.
@@ -1117,12 +1117,12 @@ dPrimS name t = do
   dPrim_ name' t
   pure name'
 
--- | Create 'TV' of some provided dynamic type. No guarantee that the
+-- | Create t'TV' of some provided dynamic type. No guarantee that the
 -- dynamic type matches the inferred type.
 dPrimSV :: Name -> PrimType -> ImpM rep r op (TV t)
 dPrimSV name t = TV <$> dPrimS name t <*> pure t
 
--- | Create 'TV' of some fixed type.
+-- | Create t'TV' of some fixed type.
 dPrim :: (MkTV t) => Name -> ImpM rep r op (TV t)
 dPrim name = do
   name' <- newVName name
@@ -1236,12 +1236,12 @@ funcallTargets dests =
 data TV t = TV VName PrimType
 
 -- | A type class that helps ensuring that the type annotation in a
--- 'TV' is correct.
+-- t'TV' is correct.
 class MkTV t where
   -- | Create a typed variable from a name and a dynamic type.
   mkTV :: VName -> TV t
 
-  -- | Extract type from a 'TV'.
+  -- | Extract type from a t'TV'.
   tvType :: TV t -> PrimType
 
 instance MkTV Bool where
@@ -1327,7 +1327,7 @@ localDefaultSpace space = local (\env -> env {envDefaultSpace = space})
 askFunction :: ImpM rep r op (Maybe Name)
 askFunction = asks envFunction
 
--- | Generate a 'VName', prefixed with 'askFunction' if it exists.
+-- | Generate a t'VName', prefixed with 'askFunction' if it exists.
 newVNameForFun :: Name -> ImpM rep r op VName
 newVNameForFun s = do
   fname <- askFunction
@@ -1360,7 +1360,7 @@ askProvenance = asks envProvenance
 
 -- | Can executing this body fail? This is the case if it contains an
 -- assertion, or calls a non-builtin function, which we conservatively assume
--- may fail. Assertions inside 'Op's are not considered.
+-- may fail. Assertions inside v'Op's are not considered.
 bodyMayFail :: (ASTRep rep) => Body rep -> Bool
 bodyMayFail = any (expMayFail . stmExp) . bodyStms
   where

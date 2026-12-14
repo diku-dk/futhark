@@ -4,7 +4,7 @@ module Futhark.Util.Loc (module Data.Loc, contains) where
 import Data.Loc
 
 -- | Does the location of the given thing contain the given position?
--- The end of a 'Loc' is exclusive: it is the position just after the
+-- The end of a t'Loc' is exclusive: it is the position just after the
 -- last character.
 contains :: (Located a) => a -> Pos -> Bool
 contains a pos =

@@ -149,7 +149,7 @@ computeMapping state (Just file_path) = do
     getMapping _ _ = Nothing
 computeMapping _ _ = pure Nothing
 
--- | Convert a Futhark 'Pos' to an LSP 'Uri'.
+-- | Convert a Futhark t'Pos' to an LSP 'Uri'.
 posToUri :: Pos -> Uri
 posToUri (Pos file _ _ _) = filePathToUri file
 
@@ -157,7 +157,7 @@ toLspPosition :: Pos -> Position
 toLspPosition (Pos _ l c _) =
   Position (toEnum l - 1) (toEnum c - 1)
 
--- | Create an LSP 'Range' from a Futhark 'Loc'.
+-- | Create an LSP t'Range' from a Futhark t'Loc'.
 rangeFromLoc :: Loc -> Range
 rangeFromLoc (Loc start end) = Range (toLspPosition start) (toLspPosition end)
 rangeFromLoc NoLoc = Range (Position 0 0) (Position 0 5) -- only when file not found, throw error after moving to vfs

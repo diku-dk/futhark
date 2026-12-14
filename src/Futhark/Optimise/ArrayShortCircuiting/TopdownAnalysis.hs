@@ -57,8 +57,8 @@ data TopdownEnv rep = TopdownEnv
     -- determine if a variable is non-negative.
     nonNegatives :: Names,
     scalarTable :: M.Map VName (PrimExp VName),
-    -- | A list of known relations of the form 'VName' @<@ 'SubExp', typically
-    -- gotten from 'LoopForm' and 'SegSpace'.
+    -- | A list of known relations of the form t'VName' @<@ t'SubExp', typically
+    -- gotten from 'LoopForm' and t'SegSpace'.
     knownLessThan :: [(VName, PrimExp VName)],
     -- | A list of the asserts encountered so far
     td_asserts :: [SubExp]
@@ -257,7 +257,7 @@ getDirAliasedIxfn' td_env coals_tab x =
           Nothing
     Nothing -> Nothing
 
--- | Given a 'VName', walk the 'VarAliasTab' until found in the 'Map'.
+-- | Given a t'VName', walk the 'VarAliasTab' until found in the 'Map'.
 walkAliasTab ::
   VarAliasTab ->
   M.Map VName Coalesced ->

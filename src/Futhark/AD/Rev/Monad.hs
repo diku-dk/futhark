@@ -98,7 +98,7 @@ oneExp (Array pt shape _) =
   BasicOp $ Replicate shape $ Constant $ onePrim pt
 oneExp t = error $ "oneExp: " ++ prettyString t
 
--- | Whether 'Sparse' should check bounds or assume they are correct.
+-- | Whether t'Sparse' should check bounds or assume they are correct.
 -- The latter results in simpler code.
 data InBounds
   = -- | If a SubExp is provided, it references a boolean that is true

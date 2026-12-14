@@ -20,7 +20,7 @@ import Futhark.Transform.Rename
 import Futhark.Util (splitAt3)
 
 -- | A classification of a free variable based on its adjoint.  The
--- 'VName' stored is *not* the adjoint, but the primal variable.
+-- t'VName' stored is *not* the adjoint, but the primal variable.
 data AdjVar
   = -- | Adjoint is already an accumulator.
     FreeAcc VName
@@ -113,7 +113,7 @@ withAccInput (v, (shape, pt)) = do
 -- free variables have been turned into accumulators, so that the contributions
 -- from each iteration of the SOAC are summed.  The action is passed the free
 -- variables that were given accumulator adjoints, and those that were not.  The
--- 'VName' list is the input arrays of the SOAC.
+-- t'VName' list is the input arrays of the SOAC.
 accAdjoints :: [VName] -> [VName] -> ([VName] -> Names -> ADM ()) -> ADM ()
 accAdjoints as free m = do
   (arr_free, acc_free, nonacc_free) <-
@@ -153,7 +153,7 @@ freeContrib w v contribs = do
           Screma w [contribs] reduce
       void $ updateAdj v contrib_sum
 
--- | Turn the 'ExtLambda' of a 'FlatMap' into an ordinary 'Lambda', by dropping
+-- | Turn the 'ExtLambda' of a 'FlatMap' into an ordinary t'Lambda', by dropping
 -- the size result and coercing each nonuniform result to the given size, which
 -- must be dynamically equal to the size the lambda computes.  See Note
 -- [Adjoints of FlatMap].

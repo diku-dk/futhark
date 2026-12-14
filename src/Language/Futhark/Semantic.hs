@@ -50,17 +50,17 @@ mkImportFrom (ImportName includer) includee
     resolveDotDot (_ : parts) ("../" : todo) = resolveDotDot parts todo
     resolveDotDot parts (p : todo) = resolveDotDot (p : parts) todo
 
--- | Create a @.fut@ file corresponding to an 'ImportName'.
+-- | Create a @.fut@ file corresponding to an t'ImportName'.
 includeToFilePath :: ImportName -> Native.FilePath
 includeToFilePath (ImportName s) = fromPOSIX $ Posix.normalise s Posix.<.> "fut"
 
 -- | Produce a human-readable canonicalized string from an
--- 'ImportName'.
+-- t'ImportName'.
 includeToString :: ImportName -> String
 includeToString (ImportName s) = Posix.normalise s
 
 -- | Produce a human-readable canonicalized text from an
--- 'ImportName'.
+-- t'ImportName'.
 includeToText :: ImportName -> T.Text
 includeToText (ImportName s) = T.pack $ Posix.normalise s
 

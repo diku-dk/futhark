@@ -1,11 +1,11 @@
 -- | Definition of the core compiler driver building blocks.  The
--- spine of the compiler is the 'FutharkM' monad, although note that
--- individual passes are pure functions, and do not use the 'FutharkM'
+-- spine of the compiler is the t'FutharkM' monad, although note that
+-- individual passes are pure functions, and do not use the t'FutharkM'
 -- monad (see "Futhark.Pass").
 --
 -- Running the compiler involves producing an initial IR program (see
--- "Futhark.Compiler.Program"), running a 'Pipeline' to produce a
--- final program (still in IR), then running an 'Action', which is
+-- "Futhark.Compiler.Program"), running a t'Pipeline' to produce a
+-- final program (still in IR), then running an t'Action', which is
 -- usually a code generator.
 module Futhark.Pipeline
   ( Pipeline,
@@ -103,7 +103,7 @@ runFutharkM' ::
 runFutharkM' (FutharkM m) s =
   runReaderT (runStateT (runExceptT m) s)
 
--- | Run a 'FutharkM' action.
+-- | Run a t'FutharkM' action.
 runFutharkM :: FutharkM a -> Verbosity -> IO (Either CompilerError a)
 runFutharkM m verbose = do
   s <- FutharkState <$> getCurrentTime <*> pure blankNameSource

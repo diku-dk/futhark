@@ -58,8 +58,8 @@ scalarF16 :: T.Text
 scalarF16 = $(embedStringFile "rts/wgsl/scalar_f16.wgsl")
 {-# NOINLINE scalarF16 #-}
 
--- | The given atomic operations on storage buffers ('_global'), followed by
--- the same operations on workgroup memory ('_shared'). WGSL functions cannot
+-- | The given atomic operations on storage buffers (@_global@), followed by
+-- the same operations on workgroup memory (@_shared@). WGSL functions cannot
 -- be polymorphic in the address space of a pointer, so the latter are copies
 -- of the former with a different pointer type.
 withSharedAtomics :: T.Text -> T.Text

@@ -96,7 +96,7 @@ import Futhark.Util.Pretty (pretty)
 import Futhark.Util.Pretty qualified as PP
 
 -- | A single, simple transformation.  If you want several, don't just
--- create a list, use 'ArrayTransforms' instead.
+-- create a list, use t'ArrayTransforms' instead.
 data ArrayTransform
   = -- | A permutation of an otherwise valid input.
     Rearrange (StmAux ()) [Int]
@@ -278,7 +278,7 @@ varInput v = withType <$> lookupType v
   where
     withType = Input (ArrayTransforms Seq.empty) v
 
--- | Create a plain array variable input with no transformations, from an 'Ident'.
+-- | Create a plain array variable input with no transformations, from an t'Ident'.
 identInput :: Ident -> Input
 identInput v = Input (ArrayTransforms Seq.empty) (identName v) (identType v)
 

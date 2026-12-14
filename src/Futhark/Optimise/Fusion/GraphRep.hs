@@ -1,5 +1,5 @@
 -- | A graph representation of a sequence of Futhark statements
--- (i.e. a 'Body'), built to handle fusion.  Could perhaps be made
+-- (i.e. a t'Body'), built to handle fusion.  Could perhaps be made
 -- more general.  An important property is that it does not handle
 -- "nested bodies" (e.g. 'Match'); these are represented as single
 -- nodes.
@@ -82,7 +82,7 @@ data EdgeT
 data NodeT
   = StmNode (Stm SOACS)
   | SoacNode H.ArrayTransforms (Pat Type) (H.SOAC SOACS) (StmAux (ExpDec SOACS))
-  | -- | First 'VName' is result; last is input.
+  | -- | First t'VName' is result; last is input.
     TransNode VName H.ArrayTransform VName
   | -- | Node corresponding to a result of the entire computation
     -- (i.e. the 'Result' of a body).  Any node that is not
@@ -331,7 +331,7 @@ getStmRes _ = []
 addResEdges :: (Monad m) => DepGraphAug m
 addResEdges = augWithFun getStmRes
 
--- | Make a dependency graph corresponding to a 'Body'.
+-- | Make a dependency graph corresponding to a t'Body'.
 mkDepGraph :: (HasScope SOACS m, Monad m) => Body SOACS -> m DepGraph
 mkDepGraph body = applyAugs augs $ emptyGraph body
   where

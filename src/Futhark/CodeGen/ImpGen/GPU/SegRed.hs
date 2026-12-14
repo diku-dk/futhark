@@ -645,7 +645,7 @@ largeSegmentsReduction (Pat segred_pes) num_tblocks tblock_size strategy (chunk_
 
       sIf (blocks_per_segment .==. 1) one_block_per_segment multiple_blocks_per_segment
 
--- | Auxiliary information for a single reduction. A slug holds the `SegBinOp`
+-- | Auxiliary information for a single reduction. A slug holds the t'SegBinOp'
 -- operator for a single reduction, the different arrays required throughout
 -- stages one and two, and a global mem destination for the final result of the
 -- particular reduction.

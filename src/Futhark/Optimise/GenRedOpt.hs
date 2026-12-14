@@ -308,7 +308,7 @@ matchCodeAccumCode kstms =
 -- | Checks that there exist a parallel dimension (among @kids@),
 --     to which all the indices (@acc_inds@) are invariant to.
 --   It returns the innermost such parallel dimension, as a tuple
---     of the pardim gid ('VName') and its index ('Int') in the
+--     of the pardim gid, a t'VName', and its index, an 'Int', in the
 --     parallel space.
 isInvarToParDim ::
   Names ->

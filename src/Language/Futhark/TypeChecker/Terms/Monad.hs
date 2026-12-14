@@ -171,7 +171,7 @@ instance Pretty Checking where
       <+> pretty t2
 
 -- | Type checking happens with access to this environment.  The
--- 'TermScope' will be extended during type-checking as bindings come into
+-- t'TermScope' will be extended during type-checking as bindings come into
 -- scope.
 data TermEnv = TermEnv
   { termScope :: TermScope Size,

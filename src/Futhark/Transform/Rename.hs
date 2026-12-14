@@ -157,7 +157,7 @@ substituteRename x = do
 -- | Members of class 'Rename' can be uniquely renamed.
 class Rename a where
   -- | Rename the given value such that it does not contain shadowing,
-  -- and has incorporated any substitutions present in the 'RenameM'
+  -- and has incorporated any substitutions present in the t'RenameM'
   -- environment.
   rename :: a -> RenameM a
 

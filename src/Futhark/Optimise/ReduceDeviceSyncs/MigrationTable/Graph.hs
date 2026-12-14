@@ -6,8 +6,8 @@
 --
 -- = Overview
 --
--- The 'Graph' type is a data flow dependency graph of program variables, each
--- variable represented by a 'Vertex'. A vertex may have edges to other vertices
+-- The t'Graph' type is a data flow dependency graph of program variables, each
+-- variable represented by a t'Vertex'. A vertex may have edges to other vertices
 -- or to a sink, which is a special vertex with no graph representation. Each
 -- edge to a vertex is either from another vertex or from a source, which also
 -- is a special vertex with no graph representation.
@@ -93,10 +93,10 @@ import Prelude hiding (lookup)
 --------------------------------------------------------------------------------
 
 -- | A data flow dependency graph of program variables, each variable
--- represented by a 'Vertex'.
+-- represented by a t'Vertex'.
 newtype Graph m = Graph (IM.IntMap (Vertex m))
 
--- | A handle that identifies a specific 'Vertex'.
+-- | A handle that identifies a specific t'Vertex'.
 type Id = Int
 
 -- | A set of 'Id's.
@@ -198,7 +198,7 @@ instance (Semigroup a) => Semigroup (Result a) where
 empty :: Graph m
 empty = Graph IM.empty
 
--- | Constructs a 'Vertex' without any edges.
+-- | Constructs a t'Vertex' without any edges.
 vertex :: Id -> m -> Vertex m
 vertex i m =
   Vertex
@@ -216,7 +216,7 @@ declareEdges is = ToNodes (IS.fromList is) Nothing
 oneEdge :: Id -> Edges
 oneEdge i = ToNodes (IS.singleton i) Nothing
 
--- | Initial 'Visited' state before any vertex has been visited.
+-- | Initial t'Visited' state before any vertex has been visited.
 none :: Visited a
 none = Visited M.empty
 
@@ -302,7 +302,7 @@ routeMany srcs graph =
 -- @e@ pointing to it, and each time @f a e v@ is evaluated to produce an
 -- updated @a@ value to be used in future @f@ evaluations or to be returned.
 -- The @vs@ set records which @f a e v@ evaluations already have taken place.
--- The function returns an updated 'Visited' set recording the evaluations it
+-- The function returns an updated t'Visited' set recording the evaluations it
 -- has performed.
 fold ::
   Graph m ->

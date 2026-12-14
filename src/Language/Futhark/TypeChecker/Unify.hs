@@ -49,11 +49,11 @@ import Language.Futhark.TypeChecker.Types
 data Usage = Usage (Maybe T.Text) Loc
   deriving (Show)
 
--- | Construct a 'Usage' from a location and a description.
+-- | Construct a t'Usage' from a location and a description.
 mkUsage :: (Located a) => a -> T.Text -> Usage
 mkUsage = flip (Usage . Just) . locOf
 
--- | Construct a 'Usage' that has just a location, but no particular
+-- | Construct a t'Usage' that has just a location, but no particular
 -- description.
 mkUsage' :: (Located a) => a -> Usage
 mkUsage' = Usage Nothing . locOf
@@ -83,7 +83,7 @@ data Constraint
     UnknownSize Loc RigidSource
   | -- | A size arising from instantiating a type parameter with a type whose
     -- sizes are not yet known, or from instantiating a size parameter. In
-    -- contrast to an ordinary 'Size', unification may determine that this size
+    -- contrast to an ordinary t'Size', unification may determine that this size
     -- is actually existential (if it is 'absorbable'), in which case the
     -- constraint is replaced with 'ExistentialSize'. See Note [Size Inference]
     -- in Language.Futhark.TypeChecker.Terms.

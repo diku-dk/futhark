@@ -233,7 +233,7 @@ unOccur to_be_removed = filter (not . nullOccurence) . map unOccur'
           consumed = consumed occ `namesSubtract` to_be_removed
         }
 
--- | The 'Consumption' data structure is used to keep track of which
+-- | The t'Consumption' data structure is used to keep track of which
 -- variables have been consumed, as well as whether a violation has been detected.
 data Consumption
   = ConsumptionError T.Text

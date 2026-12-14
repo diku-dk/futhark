@@ -79,7 +79,7 @@ instance (BuilderOps rep) => MonadBuilder (RuleM rep) where
   addStms = RuleM . addStms
   collectStms (RuleM m) = RuleM $ collectStms m
 
--- | Execute a 'RuleM' action.  If succesful, returns the result and a
+-- | Execute a t'RuleM' action.  If succesful, returns the result and a
 -- list of new bindings.
 simplify ::
   Scope rep ->

@@ -20,10 +20,10 @@ import Futhark.Analysis.MemAlias qualified as MemAlias
 import Futhark.IR.GPUMem
 import Futhark.Util (cartesian, invertMap)
 
--- | The set of 'VName' currently in use.
+-- | The set of t'VName' currently in use.
 type InUse = Names
 
--- | The set of 'VName' that are no longer in use.
+-- | The set of t'VName' that are no longer in use.
 type LastUsed = Names
 
 -- | An interference graph. An element @(x, y)@ in the set means that there is
@@ -352,7 +352,7 @@ memInfo vname = do
       pure Nothing
 
 -- | Returns a mapping from memory block to element size. The input is the
--- `VName` of a variable (supposedly an array), and the result is a mapping from
+-- t'VName' of a variable (supposedly an array), and the result is a mapping from
 -- the memory block of that array to element size of the array.
 memElemSize :: (LocalScope GPUMem m) => VName -> m (Map VName Int)
 memElemSize vname = do

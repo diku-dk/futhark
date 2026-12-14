@@ -219,7 +219,7 @@ mapOnLambda tv (Lambda params ret body) = do
     <$> mapM (mapOnType (mapOnSubExp tv)) ret
     <*> mapOnBody tv (scopeOfLParams params') body
 
--- | Like 'mapExpM', but in the 'Identity' monad.
+-- | Like 'mapExpM', but in the t'Identity' monad.
 mapExp :: Mapper frep trep Identity -> Exp frep -> Exp trep
 mapExp m = runIdentity . mapExpM m
 

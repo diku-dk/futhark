@@ -179,9 +179,9 @@ type AllocTab = M.Map VName Space
 -- | maps a variable name to its PrimExp scalar expression
 type ScalarTab = M.Map VName (PrimExp VName)
 
--- | maps a memory-block name to a 'CoalsEntry'. Among other things, it contains
+-- | maps a memory-block name to a t'CoalsEntry'. Among other things, it contains
 --   @vartab@, a map in which each variable associated to that memory block is
---   bound to its 'Coalesced' info.
+--   bound to its t'Coalesced' info.
 type CoalsTab = M.Map VName CoalsEntry
 
 -- | inhibited memory-block mergings from the key (memory block)
@@ -248,9 +248,9 @@ instance Pretty CoalsEntry where
         <+> "}"
         <+> "\n"
 
--- | Compute the union of two 'CoalsEntry'. If two 'CoalsEntry' do not refer to
+-- | Compute the union of two t'CoalsEntry'. If two t'CoalsEntry' do not refer to
 -- the same destination memory and use the same index function, the first
--- 'CoalsEntry' is returned.
+-- t'CoalsEntry' is returned.
 unionCoalsEntry :: CoalsEntry -> CoalsEntry -> CoalsEntry
 unionCoalsEntry etry1 etry2 =
   if dstmem etry1 /= dstmem etry2 || dstind etry1 /= dstind etry2
@@ -264,7 +264,7 @@ unionCoalsEntry etry1 etry2 =
           certs = certs etry1 <> certs etry2
         }
 
--- | Get the names of array 'PatElem's in a 'Pat' and the corresponding
+-- | Get the names of array t'PatElem's in a t'Pat' and the corresponding
 -- 'ArrayMemBound' information for each array.
 getArrMemAssoc :: Pat (aliases, LetDecMem) -> [(VName, ArrayMemBound)]
 getArrMemAssoc pat =
@@ -305,7 +305,7 @@ getConsumingMemFParam params =
     justArrayMem _ = Nothing
 
 class HasMemBlock rep where
-  -- | Looks up 'VName' in the given scope. If it is a 'MemArray', return the
+  -- | Looks up t'VName' in the given scope. If it is a 'MemArray', return the
   -- 'ArrayMemBound' information for the array.
   getScopeMemInfo :: VName -> Scope rep -> Maybe ArrayMemBound
 
@@ -383,7 +383,7 @@ appendCoalsInfo mb info_new coalstab =
     Nothing -> M.insert mb info_new coalstab
     Just info_old -> M.insert mb (unionCoalsEntry info_old info_new) coalstab
 
--- | Attempt to convert a 'VName' to a PrimExp.
+-- | Attempt to convert a t'VName' to a PrimExp.
 --
 -- First look in 'ScalarTab' to see if we have recorded the scalar value of the
 -- argument. Otherwise look up the type of the argument and return a 'LeafExp'

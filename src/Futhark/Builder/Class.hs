@@ -147,7 +147,7 @@ mkLet ids e =
    in Let pat (defAux dec) e
 
 -- | Like mkLet, but also take attributes and certificates from the
--- given 'StmAux'.
+-- given t'StmAux'.
 mkLet' :: (Buildable rep) => [Ident] -> StmAux a -> Exp rep -> Stm rep
 mkLet' ids (StmAux cs attrs loc _) e =
   let pat = mkExpPat ids e

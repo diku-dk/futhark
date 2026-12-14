@@ -40,11 +40,11 @@ import Futhark.Util (focusNth, mapAccumLM, takeLast)
 import Futhark.Util.IntegralExp
 import Prelude hiding (product, quot, sum)
 
--- | Construct a 'NewShape' that completely reshapes the initial shape.
+-- | Construct a t'NewShape' that completely reshapes the initial shape.
 reshapeAll :: (ArrayShape old) => old -> ShapeBase new -> NewShape new
 reshapeAll old new = NewShape [DimSplice 0 (shapeRank old) new] new
 
--- | Construct a 'NewShape' that coerces the shape.
+-- | Construct a t'NewShape' that coerces the shape.
 reshapeCoerce :: ShapeBase new -> NewShape new
 reshapeCoerce shape = NewShape (zipWith dim (shapeDims shape) [0 ..]) shape
   where
@@ -385,7 +385,7 @@ improveOne _ [] = Nothing
 improveOne shape (s : ss) =
   move (shape, s) ss `mplus` ((s :) <$> improveOne (applySplice shape s) ss)
 
--- | Try to simplify the given 'NewShape'. Returns 'Nothing' if no improvement
+-- | Try to simplify the given t'NewShape'. Returns 'Nothing' if no improvement
 -- is possible.
 simplifyNewShape :: (Eq d) => ShapeBase d -> NewShape d -> Maybe (NewShape d)
 simplifyNewShape shape_bef (NewShape ss shape) =

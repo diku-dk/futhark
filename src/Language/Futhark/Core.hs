@@ -183,15 +183,15 @@ prettyStacktrace cur = T.unlines . zipWith f [(0 :: Int) ..]
 data VName = VName !Name !Int
   deriving (Show)
 
--- | Return the tag contained in the 'VName'.
+-- | Return the tag contained in the t'VName'.
 baseTag :: VName -> Int
 baseTag (VName _ tag) = tag
 
--- | Return the name contained in the 'VName'.
+-- | Return the name contained in the t'VName'.
 baseName :: VName -> Name
 baseName (VName vn _) = vn
 
--- | Return the base 'Name' converted to a text.
+-- | Return the base t'Name' converted to a text.
 baseText :: VName -> T.Text
 baseText = nameToText . baseName
 

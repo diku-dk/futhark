@@ -170,7 +170,7 @@ compileSetStructValues struct = zipWith field
 -- type (see 'compileRetvalStructFields'). When that differs from the
 -- representation of the variable itself, the field instead points to a
 -- temporary in storage representation, which is converted back after the task
--- has run. This happens for 'Float16' when it is emulated with 'float'.
+-- has run. This happens for 'Float16' when it is emulated with @float@.
 compileSetRetvalStructValues ::
   (C.ToIdent a) =>
   a ->

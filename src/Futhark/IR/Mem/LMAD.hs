@@ -76,7 +76,7 @@ type Indices num = [num]
 -- | A complete permutation.
 type Permutation = [Int]
 
--- | A single dimension in an 'LMAD'.
+-- | A single dimension in an t'LMAD'.
 data LMADDim num = LMADDim
   { ldStride :: num,
     ldShape :: num
@@ -318,8 +318,8 @@ permute :: LMAD num -> Permutation -> LMAD num
 permute lmad perm =
   lmad {dims = rearrangeShape perm $ dims lmad}
 
--- | Computes the maximum span of an 'LMAD'. The result is the lowest and
--- highest flat values representable by that 'LMAD'.
+-- | Computes the maximum span of an t'LMAD'. The result is the lowest and
+-- highest flat values representable by that t'LMAD'.
 flatSpan :: LMAD (TPrimExp Int64 VName) -> TPrimExp Int64 VName
 flatSpan (LMAD _ dims) =
   foldr
@@ -363,7 +363,7 @@ gcd x y = gcd' (abs x) (abs y)
     gcd' a 0 = Just a
     gcd' _ _ = Nothing -- gcd' b (a `Futhark.Util.IntegralExp.rem` b)
 
--- | Returns @True@ if the two 'LMAD's could be proven disjoint.
+-- | Returns @True@ if the two t'LMAD's could be proven disjoint.
 --
 -- Uses some best-approximation heuristics to determine disjointness. For two
 -- 1-dimensional arrays, we can guarantee whether or not they are disjoint, but
@@ -537,16 +537,16 @@ lmadToIntervals (LMAD offset dims0) =
     helper (LMADDim strd shp) = do
       Interval 0 (AlgSimplify.simplify' shp) (AlgSimplify.simplify' strd)
 
--- | Dynamically determine if two 'LMADDim' are equal.
+-- | Dynamically determine if two t'LMADDim' are equal.
 --
 -- True if the dynamic values of their constituents are equal.
 dynamicEqualsLMADDim :: (Eq num) => LMADDim (TPrimExp t num) -> LMADDim (TPrimExp t num) -> TPrimExp Bool num
 dynamicEqualsLMADDim dim1 dim2 =
   ldStride dim1 .==. ldStride dim2 .&&. ldShape dim1 .==. ldShape dim2
 
--- | Dynamically determine if two 'LMAD' are equal.
+-- | Dynamically determine if two t'LMAD' are equal.
 --
--- True if offset and constituent 'LMADDim' are equal.
+-- True if offset and constituent t'LMADDim' are equal.
 dynamicEqualsLMAD :: (Eq num) => LMAD (TPrimExp t num) -> LMAD (TPrimExp t num) -> TPrimExp Bool num
 dynamicEqualsLMAD lmad1 lmad2 =
   offset lmad1 .==. offset lmad2
@@ -556,7 +556,7 @@ dynamicEqualsLMAD lmad1 lmad2 =
       (zip (dims lmad1) (dims lmad2))
 {-# NOINLINE dynamicEqualsLMAD #-}
 
--- | Returns true if two 'LMAD's are equivalent.
+-- | Returns true if two t'LMAD's are equivalent.
 --
 -- Equivalence in this case is matching in offsets and strides.
 equivalent :: (Eq num) => LMAD num -> LMAD num -> Bool
@@ -602,7 +602,7 @@ closeEnough lmad1 lmad2 =
   length (dims lmad1) == length (dims lmad2)
 {-# NOINLINE closeEnough #-}
 
--- | Turn all the leaves of the LMAD into 'Ext's, except for
+-- | Turn all the leaves of the LMAD into t'Ext's, except for
 --  the shape, which where the leaves are simply made 'Free'.
 existentialize ::
   Int ->

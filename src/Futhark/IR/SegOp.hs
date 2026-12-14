@@ -115,7 +115,7 @@ data HistOp rep = HistOp
   }
   deriving (Eq, Ord, Show)
 
--- | The type of a histogram produced by a 'HistOp'.  This can be
+-- | The type of a histogram produced by a t'HistOp'.  This can be
 -- different from the type of the 'histDest's in case we are
 -- dealing with a segmented histogram.
 histType :: HistOp rep -> [Type]
@@ -125,7 +125,7 @@ histType op =
       histOp op
 
 -- | Split reduction results returned by a 'KernelBody' into those
--- that correspond to indexes for the 'HistOp's, and those that
+-- that correspond to indexes for the t'HistOp's, and those that
 -- correspond to value.
 splitHistResults :: [HistOp rep] -> [SubExp] -> [([SubExp], [SubExp])]
 splitHistResults ops res =
@@ -155,12 +155,12 @@ newtype SegPostOp rep = SegPostOp
   }
   deriving (Eq, Ord, Show)
 
--- | How many reduction results are produced by these 'SegBinOp's?
+-- | How many reduction results are produced by these t'SegBinOp's?
 segBinOpResults :: [SegBinOp rep] -> Int
 segBinOpResults = sum . map (length . segBinOpNeutral)
 
 -- | Split some list into chunks equal to the number of values
--- returned by each 'SegBinOp'
+-- returned by each t'SegBinOp'
 segBinOpChunks :: [SegBinOp rep] -> [a] -> [[a]]
 segBinOpChunks = chunks . map (length . segBinOpNeutral)
 
@@ -337,12 +337,12 @@ data SegSpace = SegSpace
   }
   deriving (Eq, Ord, Show)
 
--- | The sizes spanned by the indexes of the 'SegSpace'.
+-- | The sizes spanned by the indexes of the t'SegSpace'.
 segSpaceDims :: SegSpace -> [SubExp]
 segSpaceDims (SegSpace _ space) = map snd space
 
 -- | A 'Scope' containing all the identifiers brought into scope by
--- this 'SegSpace'.
+-- this t'SegSpace'.
 scopeOfSegSpace :: SegSpace -> Scope rep
 scopeOfSegSpace (SegSpace phys space) =
   M.fromList $ map (,IndexName Int64) (phys : map fst space)
@@ -353,7 +353,7 @@ checkSegSpace (SegSpace _ dims) =
 
 -- | A 'SegOp' is semantically a perfectly nested stack of maps, on
 -- top of some bottommost computation (scalar computation, reduction,
--- scan, or histogram).  The 'SegSpace' encodes the original map
+-- scan, or histogram).  The t'SegSpace' encodes the original map
 -- structure.
 --
 -- All 'SegOp's are parameterised by the representation of their body,
@@ -364,7 +364,7 @@ checkSegSpace (SegSpace _ dims) =
 --
 -- The type list is usually the type of the element returned by a
 -- single thread. The result of the SegOp is then an array of that
--- type, with the shape of the 'SegSpace' prepended.
+-- type, with the shape of the t'SegSpace' prepended.
 data SegOp lvl rep
   = SegMap lvl SegSpace [Type] (KernelBody rep)
   | -- | The KernelSpace must always have at least two dimensions,
@@ -595,7 +595,7 @@ checkScanRed ops ts kbody = do
 
   checkKernelBody ts kbody
 
--- | Like 'Mapper', but just for 'SegOp's.
+-- | Like t'Mapper', but just for 'SegOp's.
 data SegOpMapper lvl frep trep m = SegOpMapper
   { mapOnSegOpSubExp :: SubExp -> m SubExp,
     mapOnSegBinOpLambda :: Lambda frep -> m (Lambda trep),
@@ -643,7 +643,7 @@ mapSegPostOp ::
 mapSegPostOp tv (SegPostOp lam) =
   SegPostOp <$> mapOnSegPostOpLambda tv lam
 
--- | Apply a 'SegOpMapper' to the given 'SegOp'.
+-- | Apply a t'SegOpMapper' to the given 'SegOp'.
 mapSegOpM ::
   (Monad m) =>
   SegOpMapper lvl frep trep m ->

@@ -213,7 +213,7 @@ type SpaceId = String
 
 -- | The type of a value. When comparing types for equality with '==', shapes
 -- must match. The @o@ parameter is the /mode/; denoting based on context how
--- the values of the type may be used. In the IR it is 'Diet' or 'NoMode',
+-- the values of the type may be used. In the IR it is 'Diet' or t'NoMode',
 -- although we still use the term "fresh" to denote a value with no aliases.
 data TypeBase shape o
   = Prim PrimType
@@ -355,7 +355,7 @@ instance Traversable DimIndex where
   traverse f (DimSlice i j s) = DimSlice <$> f i <*> f j <*> f s
 
 -- | A list of 'DimIndex's, indicating how an array should be sliced.
--- Whenever a function accepts a 'Slice', that slice should be total,
+-- Whenever a function accepts a t'Slice', that slice should be total,
 -- i.e, cover all dimensions of the array.  Deviators should be
 -- indicated by taking a list of 'DimIndex'es instead.
 newtype Slice d = Slice {unSlice :: [DimIndex d]}
@@ -418,7 +418,7 @@ sliceSlice (Slice jslice) (Slice islice) = Slice $ sliceSlice' jslice islice
       DimSlice (j + (s0 * i)) n (s0 * s1) : sliceSlice' js' is'
     sliceSlice' _ _ = []
 
--- | A dimension in a 'FlatSlice'.
+-- | A dimension in a t'FlatSlice'.
 data FlatDimIndex d
   = FlatDimIndex
       -- | Number of elements in dimension
@@ -438,7 +438,7 @@ instance Foldable FlatDimIndex where
 
 -- | A flat slice is a way of viewing a one-dimensional array as a
 -- multi-dimensional array, using a more compressed mechanism than
--- reshaping and using 'Slice'.  The initial @d@ is an offset, and the
+-- reshaping and using t'Slice'.  The initial @d@ is an offset, and the
 -- list then specifies the shape of the resulting array.
 data FlatSlice d = FlatSlice d [FlatDimIndex d]
   deriving (Eq, Ord, Show)
@@ -553,7 +553,7 @@ instance IsString Attr where
 newtype Attrs = Attrs {unAttrs :: S.Set Attr}
   deriving (Ord, Show, Eq, Monoid, Semigroup)
 
--- | Construct 'Attrs' from a single 'Attr'.
+-- | Construct t'Attrs' from a single 'Attr'.
 oneAttr :: Attr -> Attrs
 oneAttr = Attrs . S.singleton
 
@@ -604,7 +604,7 @@ data OpaqueType
     -- index of the constructor is the identifying number.
     --
     -- The total values used to represent a sum values is the
-    -- 'ValueType' list. The 'Int's associated with each
+    -- t'ValueType' list. The 'Int's associated with each
     -- 'EntryPointType' are the indexes of the values used to
     -- represent that constructor payload. This is necessary because
     -- we deduplicate payloads across constructors.

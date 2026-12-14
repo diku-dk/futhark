@@ -30,7 +30,7 @@ compileSegHist pat space histops kbody nsubtasks
       segmentedHist pat space histops kbody
 
 -- | Split some list into chunks equal to the number of values
--- returned by each 'SegBinOp'
+-- returned by each t'SegBinOp'
 segHistOpChunks :: [HistOp rep] -> [a] -> [[a]]
 segHistOpChunks = chunks . map (length . histNeutral)
 

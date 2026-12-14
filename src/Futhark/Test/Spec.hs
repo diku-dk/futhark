@@ -148,7 +148,7 @@ data GenValue
   deriving (Show)
 
 -- | A prettyprinted representation of type of value produced by a
--- 'GenValue'.
+-- t'GenValue'.
 genValueType :: GenValue -> T.Text
 genValueType (GenValue (V.ValueType ds t)) =
   foldMap (\d -> "[" <> showText d <> "]") ds <> V.primTypeText t

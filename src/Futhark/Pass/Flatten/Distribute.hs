@@ -63,9 +63,9 @@ data DistIrregularity
     -- of distributing them. Used when generating intrablock code, where the
     -- machinery for flattening nonuniform nested parallelism would produce
     -- SegOps whose sizes are bound inside the kernel body, which makes the
-    -- enclosing intrablock kernel infeasible ('noNonuniformPar' would reject
-    -- it). Irregularity that escapes the enclosing map must still be
-    -- distributed; if it occurs, the intrablock version is correctly rejected.
+    -- enclosing intrablock kernel infeasible. Irregularity that escapes the
+    -- enclosing map must still be distributed; if it occurs, the intrablock
+    -- version is correctly rejected.
     SequentialiseIrregularBasicOps
   | -- | Sequentialise /any/ statement whose nonuniformity stays internal.
     SequentialiseIrregularAll
@@ -98,7 +98,7 @@ type DistInputs = [(VName, DistInput)]
 nubInputs :: DistInputs -> DistInputs
 nubInputs = L.nubBy (\a b -> fst a == fst b)
 
--- | The type of a 'DistInput'.  This corresponds to the parameter
+-- | The type of a t'DistInput'.  This corresponds to the parameter
 -- type of the original map-nest.
 distInputType :: DistInput -> Type
 distInputType (DistInputFree _ t) = t
@@ -142,7 +142,7 @@ data DistStm = DistStm
 distStmStms :: DistStm -> Stms SOACS
 distStmStms = distBodyStms . distStmBody
 
--- | An efficient sequence of 'DistStm's.
+-- | An efficient sequence of t'DistStm's.
 type DistStms = Seq.Seq DistStm
 
 -- | First element of tuple are certificates for this result.
@@ -372,8 +372,8 @@ isRegularDistResult (DistResult _ (DistType _ (Rank r) _) _) = r == 0
 -- enclosing map-nest are fine, as memory expansion can compute those via
 -- slicing. This is essentially a heuristic where we bet that slicing is
 -- efficient; the fully principled stance would be to not allow any
--- nonuniformity. This is one of the criteria of 'mustDistribute' in
--- 'classifyStms'. See Note [Meaningful Parallelism].
+-- nonuniformity. This is one of the criteria of 'classifyStms'. See Note
+-- [Meaningful Parallelism].
 stmHasNonuniformInside :: Stm SOACS -> Bool
 stmHasNonuniformInside = inExp mempty . stmExp
   where
@@ -397,7 +397,7 @@ stmHasNonuniformInside = inExp mempty . stmExp
       any (nonuniform bound) (patTypes (stmPat stm))
         || inExp bound (stmExp stm)
 
--- | Merge a group of scalar 'DistStm's into a single one.
+-- | Merge a group of scalar t'DistStm's into a single one.
 mergeGroup :: Result -> DistStms -> DistStms -> DistStm
 mergeGroup bodyRes ds rest =
   let resTags =
@@ -536,7 +536,7 @@ classifyStms irreg_mode funHasParallelism body_res = classify
           let forced' = seed <> S.fromList (filter (isForced forced) $ toList ds)
            in if forced' == forced then forced else fixpoint forced'
 
--- | A result is external if it is used by a subsequent 'DistStm' or by the body
+-- | A result is external if it is used by a subsequent t'DistStm' or by the body
 -- result.
 isExternal :: Result -> DistStms -> DistResult -> Bool
 isExternal bodyRes rest (DistResult rt _ rn) =
@@ -561,7 +561,7 @@ isExternal bodyRes rest (DistResult rt _ rn) =
 data MapArray t
   = -- | A straightforward array passed in to a top-level map.
     MapArray VName Type
-  | -- | Something more exotic - distribution will assign it a 'ResTag', but not
+  | -- | Something more exotic - distribution will assign it a t'ResTag', but not
     -- do anything else. This is used to distributed nested maps whose inputs
     -- are produced in the outer nests.
     MapOther t Type

@@ -226,7 +226,7 @@ data KeySV
   | KeySum Name [KeySV] (M.Map Name [TypeBase KeySize Freshness])
   deriving (Eq, Ord, Show)
 
--- | A 'Fun' as part of a specialisation key: its identity, and the types and
+-- | A t'Fun' as part of a specialisation key: its identity, and the types and
 -- closure that are not determined by the identity.
 data KeyFun
   = KeyFun FunId [TypeBase KeySize Diet] (TypeBase KeySize Freshness) (M.Map VName KeySV)
@@ -1238,15 +1238,15 @@ transformProg decs = modifyNameSource $ \namesrc ->
 
 -- Note [Specialisation keys]
 --
--- A function value ('LambdaSV') is a 'Fun' and the sizes of the current scope
--- that the free sizes of the 'Fun' stand for. These are the free sizes of its
+-- A function value ('LambdaSV') is a t'Fun' and the sizes of the current scope
+-- that the free sizes of the t'Fun' stand for. These are the free sizes of its
 -- definition (parameters, return type and body) and of its closure environment,
 -- and can be seen as size parameters. Moving a function value to another scope
 -- - instantiating a polymorphic top-level binding ('instStaticVal'), or
 -- translating the result of a lifted function to its call site - renames the
 -- sizes they stand for, or replaces them by constants.
 --
--- 'defuncFun' constructs the 'Fun' when it constructs the closure. The closure
+-- 'defuncFun' constructs the t'Fun' when it constructs the closure. The closure
 -- environment is expressed in fresh sizes, so its free sizes are not those of
 -- the current scope. A size whose value cannot be recovered from the shape of
 -- an array in the closure or the parameter is captured as a value in the
@@ -1257,11 +1257,11 @@ transformProg decs = modifyNameSource $ \namesrc ->
 -- its parameters have been applied. Two eta-expansions of the same variable
 -- share an identity, while every lambda gets a fresh one. The parameter and
 -- return types are part of the key, as the identity of an eta-expansion does
--- not determine them. Free sizes are identified by position: those of a 'Fun'
+-- not determine them. Free sizes are identified by position: those of a t'Fun'
 -- in its list, and those of the key in order of occurrence. Two equal keys thus
 -- differ only in a renaming of their free sizes.
 --
 -- The lifted function ('liftSpecialisation') refers to the free sizes of the
 -- key by fresh names, which each call site renames to its own sizes. Its body
--- is the body of the 'Fun' with its free sizes replaced by these fresh names,
+-- is the body of the t'Fun' with its free sizes replaced by these fresh names,
 -- which cannot capture a name.

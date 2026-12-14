@@ -176,7 +176,7 @@ inferAliases all_param_ts all_res_ts =
         ralss = infer aliasable_res_ts
 
 -- | The mode of the source-level return type is used to compute the
--- 'RetAls', and then discarded: an IR return type says nothing about
+-- t'RetAls', and then discarded: an IR return type says nothing about
 -- aliasing on its own.
 internaliseReturnType ::
   [Tree (I.TypeBase Shape I.Diet)] ->
@@ -252,7 +252,7 @@ internaliseDim exts d =
 -- monad.
 --
 -- The important thing is that we use it to represent the original
--- structure of arrayss, as this matters for aliasing.  Each 'Free'
+-- structure of arrayss, as this matters for aliasing.  Each t'Free'
 -- constructor corresponds to an array dimension.  Only non-arrays
 -- have a 'Pure' at the top level.  See Note [Alias Inference].
 type Tree = Free []

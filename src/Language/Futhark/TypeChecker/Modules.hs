@@ -67,7 +67,7 @@ substituteTypesInBoundV loc substs v (BoundV tps t) = do
   when (any (`S.member` witnessed) dims) $ topLevelSize loc v
   pure $ BoundV (tps <> map (`TypeParamDim` mempty) dims) t'
 
--- | All names defined in the 'Env', not counting those defined inside the
+-- | All names defined in the t'Env', not counting those defined inside the
 -- types of parametric modules.
 allNamesInEnv :: Env -> S.Set VName
 allNamesInEnv (Env vtable ttable stable modtable _names) =
@@ -85,12 +85,12 @@ allNamesInEnv (Env vtable ttable stable modtable _names) =
     allNamesInType (TypeAbbr _ ps _) = S.fromList $ map typeParamName ps
     allNamesInVal (BoundV ps _) = S.fromList $ map typeParamName ps
 
--- | As 'allNamesInEnv', but for 'Mod's.
+-- | As 'allNamesInEnv', but for t'Mod's.
 allNamesInMod :: Mod -> S.Set VName
 allNamesInMod (ModEnv env) = allNamesInEnv env
 allNamesInMod ModFun {} = mempty
 
--- | As 'allNamesInEnv', but for 'MTy's.
+-- | As 'allNamesInEnv', but for t'MTy's.
 allNamesInMTy :: MTy -> S.Set VName
 allNamesInMTy (MTy abs mod) =
   S.fromList (map qualLeaf $ M.keys abs) <> allNamesInMod mod

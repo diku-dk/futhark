@@ -52,15 +52,12 @@ import Prelude hiding (mod)
 
 type Type = CtType ()
 
--- | The unsized checker ignores sizes entirely, so we erase them. (The
--- constraint solver never inspects sizes; see '()' for the shape
--- representation this could use if size-aware rank inference were ever
--- wired up.)
+-- | The unsized checker ignores sizes entirely, so we erase them.
 toType :: TypeBase Size o -> TypeBase () o
 toType = first (const ())
 
 -- | Type checking happens with access to this environment.  The
--- 'TermScope' will be extended during type-checking as bindings come into
+-- t'TermScope' will be extended during type-checking as bindings come into
 -- scope.
 data TermEnv = TermEnv
   { termScope :: TermScope (),

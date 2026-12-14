@@ -119,7 +119,7 @@ emptyEnv rules blockers =
     }
 
 -- | A function that protects a hoisted operation (if possible).  The
--- first operand is the condition of the 'Case' we have hoisted out of
+-- first operand is the condition of the t'Case' we have hoisted out of
 -- (or equivalently, a boolean indicating whether a loop has nonzero
 -- trip count).
 type Protect m = SubExp -> Pat (LetDec (Rep m)) -> Op (Rep m) -> Maybe (m ())
@@ -374,7 +374,7 @@ protectLoopHoisted merge form m = do
             BasicOp $
               CmpOp (CmpSlt it) (intConst it 0) bound
 
--- Produces a true subexpression if the pattern (as in a 'Case')
+-- Produces a true subexpression if the pattern (as in a t'Case')
 -- matches the subexpression.
 matching ::
   (BuilderOps rep) =>

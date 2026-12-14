@@ -162,7 +162,7 @@ underscoreUse loc name =
       <+> dquotes (pretty name)
       <> ": variables prefixed with underscore may not be accessed."
 
--- | A mapping from import import names to 'Env's.  This is used to
+-- | A mapping from import import names to t'Env's.  This is used to
 -- resolve @import@ declarations.
 type ImportTable = M.Map ImportName (TySet, Env)
 
@@ -213,7 +213,7 @@ instance MonadError TypeError TypeM where
         let TypeM m' = f e
          in m'
 
--- | Run a 'TypeM' computation.
+-- | Run a t'TypeM' computation.
 runTypeM ::
   Env ->
   ImportTable ->
@@ -228,7 +228,7 @@ runTypeM env imports fpath src (TypeM m) = do
     Left (ws, e) -> (ws, Left e)
     Right (x, s') -> (stateWarnings s', Right (x, stateNameSource s'))
 
--- | Retrieve the current 'Env'.
+-- | Retrieve the current t'Env'.
 askEnv :: TypeM Env
 askEnv = asks contextEnv
 
@@ -291,7 +291,7 @@ lookupImport loc file = do
       addTySet abs
       pure (canonical_import, scope)
 
--- | Evaluate a 'TypeM' computation within an extended (/not/
+-- | Evaluate a t'TypeM' computation within an extended (/not/
 -- replaced) environment.
 localEnv :: Env -> TypeM a -> TypeM a
 localEnv env = local $ \ctx ->
@@ -438,7 +438,7 @@ checkQualNameWithEnv space qn@(QualName quals name) loc = do
           unknownVariable space qn loc
 
 -- | Elaborate the given qualified name in the given namespace at the
--- given location, producing the corresponding unique 'QualName'.
+-- given location, producing the corresponding unique t'QualName'.
 -- Fails if the name is a module.
 checkValName :: QualName Name -> SrcLoc -> TypeM (QualName VName)
 checkValName name loc = do
@@ -448,12 +448,12 @@ checkValName name loc = do
     Nothing -> pure name'
 
 -- | Elaborate the given qualified name in the given namespace at the
--- given location, producing the corresponding unique 'QualName'.
+-- given location, producing the corresponding unique t'QualName'.
 checkQualName :: Namespace -> QualName Name -> SrcLoc -> TypeM (QualName VName)
 checkQualName space name loc = snd <$> checkQualNameWithEnv space name loc
 
 -- | Elaborate the given name in the given namespace at the given
--- location, producing the corresponding unique 'VName'.
+-- location, producing the corresponding unique t'VName'.
 checkName :: Namespace -> Name -> SrcLoc -> TypeM VName
 checkName space name loc = qualLeaf <$> checkQualName space (qualName name) loc
 
@@ -563,7 +563,7 @@ qualifyTypeVarsWith onDim outer_env orig_except ref_qs
           reachable qs' name env'
       | otherwise = False
 
--- | Turn a 'Left' 'TypeError' into an actual error.
+-- | Turn a 'Left' t'TypeError' into an actual error.
 badOnLeft :: Either TypeError a -> TypeM a
 badOnLeft = either throwError pure
 

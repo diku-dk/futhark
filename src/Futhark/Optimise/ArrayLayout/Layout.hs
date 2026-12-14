@@ -36,7 +36,7 @@ class Layout rep where
   -- manifest of the array. Returns Nothing if the array is already in
   -- the optimal layout or if the array access is too complex to
   -- confidently determine the optimal layout. Map each list of
-  -- 'DimAccess' in the IndexTable to a permutation in a generic way
+  -- t'DimAccess' in the IndexTable to a permutation in a generic way
   -- that can be handled uniquely by each backend.
   permutationFromDimAccess ::
     PrimExpTable ->
@@ -254,7 +254,7 @@ tableMapMaybe f =
 
     mapToMaybe g = maybeMap . M.mapMaybeWithKey g
 
--- | Given an ordering function for `DimAccess`, and an IndexTable,
+-- | Given an ordering function for t'DimAccess', and an IndexTable,
 -- return a LayoutTable. We remove entries with no results after
 -- `permutationFromDimAccess`
 layoutTableFromIndexTable ::

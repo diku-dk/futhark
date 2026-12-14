@@ -43,7 +43,7 @@ subExpType :: (HasScope t m) => SubExp -> m Type
 subExpType (Constant val) = pure $ Prim $ primValueType val
 subExpType (Var name) = lookupType name
 
--- | Type type of a 'SubExpRes' - not that this might refer to names
+-- | Type type of a t'SubExpRes' - not that this might refer to names
 -- bound in the body containing the result.
 subExpResType :: (HasScope t m) => SubExpRes -> m Type
 subExpResType = subExpType . resSubExp

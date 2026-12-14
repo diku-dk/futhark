@@ -28,7 +28,6 @@ module Futhark.Optimise.CSE
   ( performCSE,
     performCSEOnFunDef,
     performCSEOnStms,
-    CSEInOp,
   )
 where
 

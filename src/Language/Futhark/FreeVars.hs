@@ -19,7 +19,7 @@ import Language.Futhark.Syntax
 newtype FV = FV {unFV :: S.Set VName}
   deriving (Show)
 
--- | The set of names in an 'FV'.
+-- | The set of names in an t'FV'.
 fvVars :: FV -> S.Set VName
 fvVars = unFV
 

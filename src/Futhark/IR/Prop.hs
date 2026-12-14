@@ -192,7 +192,7 @@ commutativeLambda lam =
         && n2 == length (bodyResult body)
         && all okComponent (zip3 xps yps $ bodyResult body)
 
--- | A 'StmAux' with empty 'Certs'.
+-- | A t'StmAux' with empty t'Certs'.
 defAux :: dec -> StmAux dec
 defAux = StmAux mempty mempty mempty
 
@@ -341,7 +341,7 @@ type OpBodyTraverser m op rep =
 -- | This representation supports an 'OpBodyTraverser' for its t'Op'.
 -- This is used for some simplification rules.
 class TraverseOpBodies rep where
-  -- | Transform every sub-'Body' of this op.
+  -- | Transform every t'Body' nested in this op.
   traverseOpBodies :: (Monad m) => OpBodyTraverser m (Op rep) rep
 
 -- | A helper for defining 'traverseOpBodies'.

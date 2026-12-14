@@ -75,7 +75,7 @@ data PkgRevInfo m = PkgRevInfo
   }
   deriving (Eq, Show)
 
--- | Create memoisation around a 'GetManifest' action to ensure that
+-- | Create memoisation around a t'GetManifest' action to ensure that
 -- multiple inspections of the same revisions will not result in
 -- potentially expensive IO operations.
 memoiseGetManifest :: (MonadIO m) => GetManifest m -> m (GetManifest m)

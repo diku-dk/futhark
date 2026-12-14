@@ -676,11 +676,11 @@ matchBranchReturnType rettype (Body _ stms res) = do
 -- | Helper function for index function unification.
 --
 -- The first return value maps a VName (wrapped in 'Free') to its Int
--- (wrapped in 'Ext').  In case of duplicates, it is mapped to the
+-- (wrapped in t'Ext').  In case of duplicates, it is mapped to the
 -- *first* Int that occurs.
 --
--- The second return value maps each Int (wrapped in an 'Ext') to a
--- 'LeafExp' 'Ext' with the Int at which its associated VName first
+-- The second return value maps each Int (wrapped in an t'Ext') to a
+-- 'LeafExp' t'Ext' with the Int at which its associated VName first
 -- occurs.
 getExtMaps ::
   [(VName, Int)] ->

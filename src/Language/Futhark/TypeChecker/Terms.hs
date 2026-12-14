@@ -64,7 +64,7 @@ import Prelude hiding (mod)
 
 -- | Determine if the two types are identical, ignoring annotations.
 -- Mismatched dimensions are turned into fresh rigid type variables.
--- Causes a 'TypeError' if they fail to match, and otherwise returns
+-- Causes a t'TypeError' if they fail to match, and otherwise returns
 -- one of them.
 unifyBranchTypes :: SrcLoc -> StructType -> StructType -> TermTypeM (StructType, [VName])
 unifyBranchTypes loc t1 t2 =
@@ -1394,10 +1394,8 @@ localChecks tparams orig_body = void $ check orig_body
 
 -- | Check restrictions on recursive functions: the result must be first-order,
 -- and any recursive applications must be invariant with respect to the
--- higher-order arguments. These are syntactic checks.
---
--- 'fname', 'params' and 'ret' describe the function whose body this is; if the
--- function is not recursive, this is a no-op.
+-- higher-order arguments. These are syntactic checks. If the function is not
+-- recursive, then this is a no-op.
 recursionCheck ::
   [TypeParam] -> VName -> [Pat ParamType] -> ResType -> SrcLoc -> Exp -> TermTypeM ()
 recursionCheck tparams fname params ret fun_loc body =

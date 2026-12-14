@@ -315,7 +315,7 @@ data FlattenOps = FlattenOps
     -- | How to treat irregularity when distributing the bodies we encounter.
     flattenIrregularity :: DistIrregularity,
     flattenFunHasParallelism :: FunHasParallelism,
-    -- | Flatten a 'DistStm' using the given ops, which need not be the ones
+    -- | Flatten a t'DistStm' using the given ops, which need not be the ones
     -- this record belongs to - see 'atSegLevel'. Use 'flattenDistStm' to
     -- continue with the current ops.
     flattenDistStmWith :: FlattenOps -> Segments -> DistEnv -> DistStm -> FlattenM DistEnv,

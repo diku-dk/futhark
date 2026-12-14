@@ -239,7 +239,7 @@ lookupBasicOp name vtable = case lookupExp name vtable of
 lookupType :: (ASTRep rep) => VName -> SymbolTable rep -> Maybe Type
 lookupType name vtable = typeOf <$> lookup name vtable
 
--- | Look up the type of a 'SubExp'.
+-- | Look up the type of a t'SubExp'.
 lookupSubExpType :: (ASTRep rep) => SubExp -> SymbolTable rep -> Maybe Type
 lookupSubExpType (Var v) = lookupType v
 lookupSubExpType (Constant v) = const $ Just $ Prim $ primValueType v

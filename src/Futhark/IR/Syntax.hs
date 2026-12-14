@@ -38,14 +38,14 @@
 -- top level.  Notably, the IR does /not/ use continuation-passing
 -- style (CPS) at any time.  Instead it uses Administrative Normal
 -- Form (ANF), where all subexpressions t'SubExp' are either
--- constants 'PrimValue' or variables 'VName'.  Variables are
+-- constants 'PrimValue' or variables t'VName'.  Variables are
 -- represented as a human-readable t'Name' (which doesn't matter to
 -- the compiler) as well as a numeric /tag/, which is what the
 -- compiler actually looks at.  All variable names when prettyprinted
 -- are of the form @foo_123@.  Function names are just t'Name's,
 -- though.
 --
--- The body of a function ('FunDef') is a t'Body', which consists of
+-- The body of a function, a t'FunDef', is a t'Body', which consists of
 -- a sequence of statements ('Stms') and a t'Result'.  Execution of a
 -- t'Body' consists of executing all of the statements, then returning
 -- the values of the variables indicated by the result.
@@ -86,7 +86,7 @@
 -- the different forms of decorations that we desire (it would easily
 -- become a type with a dozen type parameters).
 --
--- Some AST elements (such as 'Pat') do not take a @rep@ type
+-- Some AST elements (such as t'Pat') do not take a @rep@ type
 -- parameter, but instead immediately the single type of decoration
 -- that they contain.  We only use the more complicated machinery when
 -- needed.
@@ -278,11 +278,11 @@ data SubExpRes = SubExpRes
   }
   deriving (Eq, Ord, Show)
 
--- | Construct a 'SubExpRes' with no certificates.
+-- | Construct a t'SubExpRes' with no certificates.
 subExpRes :: SubExp -> SubExpRes
 subExpRes = SubExpRes mempty
 
--- | Construct a 'SubExpRes' from a variable name.
+-- | Construct a t'SubExpRes' from a variable name.
 varRes :: VName -> SubExpRes
 varRes = subExpRes . Var
 
@@ -294,7 +294,7 @@ subExpsRes = map subExpRes
 varsRes :: [VName] -> Result
 varsRes = map varRes
 
--- | The 'VName' of a 'SubExpRes', if it exists.
+-- | The t'VName' of a t'SubExpRes', if it exists.
 subExpResVName :: SubExpRes -> Maybe VName
 subExpResVName (SubExpRes _ (Var v)) = Just v
 subExpResVName _ = Nothing
@@ -407,7 +407,7 @@ data BasicOp
   | FlatUpdate VName (FlatSlice SubExp) VName
   | -- | @concat(0, [1] :| [[2, 3, 4], [5, 6]], 6) = [1, 2, 3, 4, 5, 6]@
     --
-    -- Concatenates the non-empty list of 'VName' resulting in an
+    -- Concatenates the non-empty list of t'VName' resulting in an
     -- array of length t'SubExp'. The 'Int' argument is used to
     -- specify the dimension along which the arrays are
     -- concatenated. For instance:

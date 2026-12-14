@@ -140,7 +140,7 @@ instance Foldable NoInfo where
 instance Traversable NoInfo where
   traverse _ NoInfo = pure NoInfo
 
--- | Some information.  The dual to 'NoInfo'
+-- | Some information.  The dual to t'NoInfo'
 newtype Info a = Info {unInfo :: a}
   deriving (Eq, Ord, Show)
 
@@ -353,7 +353,7 @@ instance Bifoldable ScalarTypeBase where
 -- out arrays-of-arrays.
 -- The @o@ parameter is the /mode/: what the type says about how the
 -- value may be used, beyond its structure.  It is 'Diet' for
--- parameters, 'Freshness' for return types, and 'NoMode' where nothing
+-- parameters, 'Freshness' for return types, and t'NoMode' where nothing
 -- is said.  Note that these are unrelated to each other - a mode is
 -- whatever the position calls for, not a single property.
 data TypeBase dim o
@@ -716,7 +716,7 @@ instance Located (SizeBinder vn) where
 -- meaning that they can return existential sizes.  In our type
 -- theory, these are all thought to be bound to names (*Administrative
 -- Normal Form*), but as this is not practical in a real language, we
--- instead use an annotation ('AppRes') that stores the information we
+-- instead use an annotation, t'AppRes', that stores the information we
 -- need, so we can pretend that an application expression was really
 -- bound to a name.
 data AppExpBase f vn
@@ -833,8 +833,8 @@ data AppRes = AppRes
 --
 -- This allows us to encode whether or not the expression has been
 -- type-checked in the Haskell type of the expression.  Specifically,
--- the parser will produce expressions of type @Exp 'NoInfo' 'Name'@,
--- and the type checker will convert these to @Exp 'Info' 'VName'@, in
+-- the parser will produce expressions of type @Exp t'NoInfo' 'Name'@,
+-- and the type checker will convert these to @Exp t'Info' t'VName'@, in
 -- which type information is always present and all names are unique.
 data ExpBase f vn
   = Literal PrimValue SrcLoc

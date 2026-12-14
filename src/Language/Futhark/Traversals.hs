@@ -43,7 +43,7 @@ data ASTMapper m = ASTMapper
     mapOnResRetType :: ResRetType -> m ResRetType
   }
 
--- | An 'ASTMapper' that just leaves its input unchanged.
+-- | An t'ASTMapper' that just leaves its input unchanged.
 identityMapper :: (Monad m) => ASTMapper m
 identityMapper =
   ASTMapper
@@ -54,7 +54,7 @@ identityMapper =
       mapOnResRetType = pure
     }
 
--- | The class of things that we can map an 'ASTMapper' across.
+-- | The class of things that we can map an t'ASTMapper' across.
 class ASTMappable x where
   -- | Map a monadic action across the immediate children of an
   -- object.  Importantly, the 'astMap' action is not invoked for

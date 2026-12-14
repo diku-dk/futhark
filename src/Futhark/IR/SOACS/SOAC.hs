@@ -81,7 +81,7 @@ data SOAC rep
   = Stream SubExp [VName] [SubExp] (Lambda rep)
   | -- | @Hist <length> <input arrays> <dest-arrays-and-ops> <bucket fun>@
     --
-    -- The final lambda produces indexes and values for the 'HistOp's.
+    -- The final lambda produces indexes and values for the t'HistOp's.
     Hist SubExp [VName] [HistOp rep] (Lambda rep)
   | -- FIXME: this should not be here
     JVP Shape [SubExp] [SubExp] (Lambda rep)
@@ -166,11 +166,11 @@ data Scan rep = Scan
   }
   deriving (Eq, Ord, Show)
 
--- | What are the sizes of reduction results produced by these 'Scan's?
+-- | What are the sizes of reduction results produced by these t'Scan's?
 scanSizes :: [Scan rep] -> [Int]
 scanSizes = map (length . scanNeutral)
 
--- | How many reduction results are produced by these 'Scan's?
+-- | How many reduction results are produced by these t'Scan's?
 scanResults :: [Scan rep] -> Int
 scanResults = sum . scanSizes
 
@@ -189,11 +189,11 @@ data Reduce rep = Reduce
   }
   deriving (Eq, Ord, Show)
 
--- | What are the sizes of reduction results produced by these 'Reduce's?
+-- | What are the sizes of reduction results produced by these t'Reduce's?
 redSizes :: [Reduce rep] -> [Int]
 redSizes = map (length . redNeutral)
 
--- | How many reduction results are produced by these 'Reduce's?
+-- | How many reduction results are produced by these t'Reduce's?
 redResults :: [Reduce rep] -> Int
 redResults = sum . redSizes
 
@@ -400,7 +400,7 @@ isMapSOAC (ScremaForm map_lam scans reds post_lam) = do
   guard $ isIdentityLambda post_lam
   pure map_lam
 
--- | Like 'Mapper', but just for 'SOAC's.
+-- | Like t'Mapper', but just for 'SOAC's.
 data SOACMapper frep trep m = SOACMapper
   { mapOnSOACSubExp :: SubExp -> m SubExp,
     mapOnSOACLambda :: Lambda frep -> m (Lambda trep),

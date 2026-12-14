@@ -237,7 +237,7 @@ requiredInManifest p =
 
 -- | Remove a required package from the manifest.  Returns 'Nothing'
 -- if the package was not found in the manifest, and otherwise the new
--- manifest and the 'Required' that was present.
+-- manifest and the t'Required' that was present.
 removeRequiredFromManifest :: PkgPath -> PkgManifest -> Maybe (PkgManifest, Required)
 removeRequiredFromManifest p pm = do
   r <- requiredInManifest p pm
@@ -305,7 +305,7 @@ pPkgManifest = do
         comment = Just <$> pComment
         blankLine = some spaceChar >> pure Nothing
 
--- | Parse a pretty as a 'PkgManifest'.  The 'FilePath' is used for any error messages.
+-- | Parse a pretty as a t'PkgManifest'.  The 'FilePath' is used for any error messages.
 parsePkgManifest :: FilePath -> T.Text -> Either (ParseErrorBundle T.Text Void) PkgManifest
 parsePkgManifest = parse pPkgManifest
 

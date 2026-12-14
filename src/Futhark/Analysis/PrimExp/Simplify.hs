@@ -20,7 +20,7 @@ simplifyPrimExp = simplifyAnyPrimExp onLeaf
         Var v' -> pure $ LeafExp v' pt
         Constant pv -> pure $ ValueExp pv
 
--- | Like 'simplifyPrimExp', but where leaves may be 'Ext's.
+-- | Like 'simplifyPrimExp', but where leaves may be t'Ext's.
 simplifyExtPrimExp ::
   (SimplifiableRep rep) =>
   PrimExp (Ext VName) ->

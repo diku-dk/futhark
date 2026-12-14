@@ -258,7 +258,7 @@ constFoldCmpExp (CmpOpExp (CmpEq _) (ValueExp x) (ValueExp y))
 constFoldCmpExp e = constFoldPrimExp e
 
 -- | The class of numeric types that can be used for constructing
--- 'TPrimExp's.
+-- t'TPrimExp's.
 class NumExp t where
   -- | Construct a typed expression from an integer.
   fromInteger' :: Integer -> TPrimExp t v
@@ -268,7 +268,7 @@ class NumExp t where
   fromBoolExp :: TPrimExp Bool v -> TPrimExp t v
 
 -- | The class of integer types that can be used for constructing
--- 'TPrimExp's.
+-- t'TPrimExp's.
 class (NumExp t) => IntExp t where
   -- | The type of an expression, known to be an integer type.
   expIntType :: TPrimExp t v -> IntType
@@ -302,7 +302,7 @@ instance IntExp Int64 where
   expIntType = const Int64
 
 -- | The class of floating-point types that can be used for
--- constructing 'TPrimExp's.
+-- constructing t'TPrimExp's.
 class (NumExp t) => FloatExp t where
   -- | Construct a typed expression from a rational.
   fromRational' :: Rational -> TPrimExp t v
@@ -638,7 +638,7 @@ true, false :: TPrimExp Bool v
 true = TPrimExp $ ValueExp $ BoolValue True
 false = TPrimExp $ ValueExp $ BoolValue False
 
--- | Conversion from Bool to 'TPrimExp'
+-- | Conversion from Bool to t'TPrimExp'
 fromBool :: Bool -> TPrimExp Bool v
 fromBool b = if b then true else false
 

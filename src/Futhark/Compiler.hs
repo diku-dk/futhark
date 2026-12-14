@@ -44,7 +44,7 @@ import Language.Futhark.Warnings
 import System.Exit (ExitCode (..), exitWith)
 import System.IO
 
--- | Print a compiler error to stdout.  The 'FutharkConfig' controls
+-- | Print a compiler error to stdout.  The t'FutharkConfig' controls
 -- to which degree auxiliary information (e.g. the failing program) is
 -- also printed.
 dumpError :: FutharkConfig -> CompilerError -> IO ()
@@ -74,7 +74,7 @@ dumpError config err =
         $ info <> "\n"
 
 -- | Read a program from the given 'FilePath', run the given
--- 'Pipeline', and finish up with the given 'Action'.
+-- 'Pipeline', and finish up with the given t'Action'.
 runCompilerOnProgram ::
   FutharkConfig ->
   Pipeline I.SOACS rep ->

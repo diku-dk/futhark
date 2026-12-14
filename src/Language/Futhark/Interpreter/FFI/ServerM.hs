@@ -95,7 +95,7 @@ newtype ValueRef = ValueRef (IORef FS.VarName)
 
 data Server = Server
   { server :: FS.Server,
-    -- | Variables whose 'ValueRef' has been garbage collected.
+    -- | Variables whose t'ValueRef' has been garbage collected.
     queue :: AL.AtomicList FS.VarName,
     -- | Variables created by us that have not yet been freed.
     live :: IORef (S.Set FS.VarName)
@@ -162,10 +162,10 @@ freeVars vns = do
     >>= throwServerJust ("cmdFree failed on variables " ++ csList (map T.unpack vns) ++ ".")
   modifyLive (`S.difference` S.fromList vns)
 
--- | End the use of this 'Server'. The variables of the given values are
+-- | End the use of this t'Server'. The variables of the given values are
 -- adopted by the caller under the given names, and every other variable we
--- have created is freed, whether or not its 'ValueRef' is still reachable.
--- Neither the 'Server' nor any 'ValueRef' may be used afterwards. A variable
+-- have created is freed, whether or not its t'ValueRef' is still reachable.
+-- Neither the t'Server' nor any t'ValueRef' may be used afterwards. A variable
 -- may occur more than once, in which case it is adopted under the first of its
 -- names. Returns the name of the variable of each value.
 release :: [(ValueRef, FS.VarName)] -> ServerM [FS.VarName]

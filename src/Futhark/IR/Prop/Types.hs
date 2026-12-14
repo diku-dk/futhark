@@ -407,7 +407,7 @@ extractShapeContext ts shapes =
           pure $ Just v
     extract' (Free _) _ = pure Nothing
 
--- | The 'Ext' integers used for existential sizes in the given types.
+-- | The t'Ext' integers used for existential sizes in the given types.
 shapeContext :: [TypeBase ExtShape o] -> S.Set Int
 shapeContext = S.fromList . concatMap (mapMaybe isExt . shapeDims . arrayShape)
 
@@ -451,7 +451,7 @@ generaliseExtTypes rt1 rt2 =
       pure n
 
 -- | Given a list of 'ExtType's and a list of "forbidden" names,
--- modify the dimensions of the 'ExtType's such that they are 'Ext'
+-- modify the dimensions of the 'ExtType's such that they are t'Ext'
 -- where they were previously 'Free' with a variable in the set of
 -- forbidden names.
 existentialiseExtTypes :: [VName] -> [ExtType] -> [ExtType]

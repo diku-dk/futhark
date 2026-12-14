@@ -3,7 +3,7 @@
 {-# LANGUAGE UndecidableInstances #-}
 
 -- | This module defines a convenience monad/typeclass for building
--- ASTs.  The fundamental building block is 'BuilderT' and its
+-- ASTs.  The fundamental building block is t'BuilderT' and its
 -- execution functions, but it is usually easier to use 'Builder'.
 --
 -- See "Futhark.Construct" for a high-level description.
@@ -35,7 +35,7 @@ import Data.Map.Strict qualified as M
 import Futhark.Builder.Class
 import Futhark.IR
 
--- | A 'BuilderT' (and by extension, a 'Builder') is only an instance of
+-- | A t'BuilderT' (and by extension, a 'Builder') is only an instance of
 -- 'MonadBuilder' for representations that implement this type class,
 -- which contains methods for constructing statements.
 class (ASTRep rep) => BuilderOps rep where

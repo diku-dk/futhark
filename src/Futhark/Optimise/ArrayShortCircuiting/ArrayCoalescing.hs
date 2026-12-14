@@ -114,7 +114,7 @@ emptyBotUpEnv =
 --- Main Coalescing Transformation computes a successful coalescing table    ---
 --------------------------------------------------------------------------------
 
--- | Given a 'Prog' in 'SegMem' representation, compute the coalescing table
+-- | Given a t'Prog' in 'SegMem' representation, compute the coalescing table
 -- by folding over each function.
 mkCoalsTab :: (MonadFreshNames m) => Prog (Aliases SeqMem) -> m (M.Map Name CoalsTab)
 mkCoalsTab prog =
@@ -124,7 +124,7 @@ mkCoalsTab prog =
     (ComputeScalarTableOnOp $ const $ const $ pure mempty)
     prog
 
--- | Given a 'Prog' in 'GPUMem' representation, compute the coalescing table
+-- | Given a t'Prog' in 'GPUMem' representation, compute the coalescing table
 -- by folding over each function.
 mkCoalsTabGPU :: (MonadFreshNames m) => Prog (Aliases GPUMem) -> m (M.Map Name CoalsTab)
 mkCoalsTabGPU prog =
@@ -134,7 +134,7 @@ mkCoalsTabGPU prog =
     (ComputeScalarTableOnOp (computeScalarTableMemOp computeScalarTableGPUMem))
     prog
 
--- | Given a 'Prog' in 'MCMem' representation, compute the coalescing table
+-- | Given a t'Prog' in 'MCMem' representation, compute the coalescing table
 -- by folding over each function.
 mkCoalsTabMC :: (MonadFreshNames m) => Prog (Aliases MCMem) -> m (M.Map Name CoalsTab)
 mkCoalsTabMC prog =
@@ -185,10 +185,10 @@ paramSizes :: Param FParamMem -> Names
 paramSizes (Param _ _ (MemArray _ shp _ _)) = freeIn shp
 paramSizes _ = mempty
 
--- | Short-circuit handler for a 'SeqMem' 'Op'.
+-- | Short-circuit handler for a 'SeqMem' t'Op'.
 --
 -- Because 'SeqMem' don't have any special operation, simply return the input
--- 'BotUpEnv'.
+-- t'BotUpEnv'.
 shortCircuitSeqMem :: LUTabFun -> Pat (VarAliases, LetDecMem) -> Certs -> Op (Aliases SeqMem) -> TopdownEnv SeqMem -> BotUpEnv -> ShortCircuitM SeqMem BotUpEnv
 shortCircuitSeqMem _ _ _ _ _ = pure
 
@@ -329,7 +329,7 @@ isSegThread :: GPU.SegLevel -> Bool
 isSegThread GPU.SegThread {} = True
 isSegThread _ = False
 
--- | Computes the slice written at the end of a thread in a 'SegOp'.
+-- | Computes the slice written at the end of a thread in a t'SegOp'.
 threadSlice :: SegSpace -> KernelResult -> Maybe (Slice (TPrimExp Int64 VName))
 threadSlice space Returns {} =
   Just $
@@ -354,7 +354,7 @@ bodyToKernelBody :: Body (Aliases GPUMem) -> KernelBody (Aliases GPUMem)
 bodyToKernelBody (Body dec stms res) =
   Body dec stms $ map (\(SubExpRes cert subexps) -> Returns ResultNoSimplify cert subexps) res
 
--- | A helper for all the different kinds of 'SegOp'.
+-- | A helper for all the different kinds of t'SegOp'.
 --
 -- Consists of four parts:
 --
@@ -365,7 +365,7 @@ bodyToKernelBody (Body dec stms res) =
 --
 -- 3. Check the overlap between the different threads.
 --
--- 4. Mark active coalescings as finished, since a 'SegOp' is an array creation
+-- 4. Mark active coalescings as finished, since a t'SegOp' is an array creation
 -- point.
 shortCircuitSegOpHelper ::
   (Coalesceable rep inner) =>
@@ -383,7 +383,7 @@ shortCircuitSegOpHelper ::
   BotUpEnv ->
   ShortCircuitM rep BotUpEnv
 shortCircuitSegOpHelper num_reds lvlOK lvl lutab pat@(Pat ps0) pat_certs space0 kernel_body td_env bu_env = do
-  -- We need to drop the last element of the 'SegSpace' for pattern elements
+  -- We need to drop the last element of the t'SegSpace' for pattern elements
   -- that correspond to reductions.
   let ps_space_and_res =
         zip3 ps0 (replicate num_reds (dropLastSegSpace space0) <> repeat space0) $
@@ -1475,13 +1475,13 @@ genSSPointInfoSeqMem ::
 genSSPointInfoSeqMem _ _ _ _ _ _ =
   Nothing
 
--- | For 'SegOp', we currently only handle 'SegMap', and only under the following
+-- | For t'SegOp', we currently only handle 'SegMap', and only under the following
 -- circumstances:
 --
 --  1. The 'SegMap' has only one return/pattern value, which is a 'Returns'.
 --
 --  2. The 'KernelBody' contains an 'Index' statement that is indexing an array
---  with exactly the indices of the 'SegSpace', in order.
+--  with exactly the indices of the t'SegSpace', in order.
 --
 --  3. The array being indexed is last-used in that statement, is free in the
 --  'SegMap', is consumed or has been recently allocated (specifically, it should

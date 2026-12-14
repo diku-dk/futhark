@@ -43,7 +43,7 @@ type LUTabProg = (LUTabFun, M.Map Name LUTabFun)
 
 type LastUseOp rep = Op (Aliases rep) -> Names -> LastUseM rep (LUTabFun, Names, Names)
 
--- | 'LastUseReader' allows us to abstract over representations by supplying the
+-- | t'LastUseReader' allows us to abstract over representations by supplying the
 -- 'onOp' function.
 data LastUseReader rep = LastUseReader
   { onOp :: LastUseOp rep,
@@ -107,15 +107,15 @@ lastUseFun ::
 lastUseFun bound_in_consts f =
   inScopeOf f $ fst <$> lastUseBody (funDefBody f) (mempty, bound_in_consts)
 
--- | Perform last-use analysis on a 'Prog' in 'SeqMem'
+-- | Perform last-use analysis on a t'Prog' in 'SeqMem'
 lastUseSeqMem :: Prog (Aliases SeqMem) -> LUTabProg
 lastUseSeqMem = runLastUseM lastUseSeqOp . lastUseProg
 
--- | Perform last-use analysis on a 'Prog' in 'GPUMem'
+-- | Perform last-use analysis on a t'Prog' in 'GPUMem'
 lastUseGPUMem :: Prog (Aliases GPUMem) -> LUTabProg
 lastUseGPUMem = runLastUseM (lastUseMemOp lastUseGPUOp) . lastUseProg
 
--- | Perform last-use analysis on a 'Prog' in 'MCMem'
+-- | Perform last-use analysis on a t'Prog' in 'MCMem'
 lastUseMCMem :: Prog (Aliases MCMem) -> LUTabProg
 lastUseMCMem = runLastUseM (lastUseMemOp lastUseMCOp) . lastUseProg
 
@@ -448,11 +448,11 @@ aliasTransitiveClosure args = do
     then pure res
     else aliasTransitiveClosure res
 
--- | For each 'PatElem' in the 'Pat', add its aliases to the 'AliasTab' in
--- 'LastUseM'. Additionally, 'Names' are added as aliases of all the 'PatElem'.
+-- | For each t'PatElem' in the t'Pat', add its aliases to the 'AliasTab' in
+-- t'LastUseM'. Additionally, 'Names' are added as aliases of all the t'PatElem'.
 updateAliasing ::
   (AliasesOf dec) =>
-  -- | Extra names that all 'PatElem' should alias.
+  -- | Extra names that all t'PatElem' should alias.
   Names ->
   -- | Pattern to process
   Pat dec ->

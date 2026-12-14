@@ -33,11 +33,11 @@ paramType = typeOf
 paramDeclType :: (DeclTyped dec) => Param dec -> DeclType
 paramDeclType = declTypeOf
 
--- | An 'Ident' corresponding to a parameter.
+-- | An t'Ident' corresponding to a parameter.
 paramIdent :: (Typed dec) => Param dec -> Ident
 paramIdent param = Ident (paramName param) (typeOf param)
 
--- | An 'Ident' corresponding to a pattern element.
+-- | An t'Ident' corresponding to a pattern element.
 patElemIdent :: (Typed dec) => PatElem dec -> Ident
 patElemIdent pelem = Ident (patElemName pelem) (typeOf pelem)
 
@@ -49,7 +49,7 @@ patElemType = typeOf
 setPatElemDec :: PatElem oldattr -> newattr -> PatElem newattr
 setPatElemDec pe x = fmap (const x) pe
 
--- | Return a list of the 'Ident's bound by the t'Pat'.
+-- | Return a list of the t'Ident's bound by the t'Pat'.
 patIdents :: (Typed dec) => Pat dec -> [Ident]
 patIdents = map patElemIdent . patElems
 

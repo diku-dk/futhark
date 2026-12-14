@@ -693,7 +693,7 @@ isAccType (Scalar (TypeVar _ (QualName [] v) [TypeArgType t]))
       Just t
 isAccType _ = Nothing
 
--- | Find the 'VName' corresponding to a builtin.  Crashes if that
+-- | Find the t'VName' corresponding to a builtin.  Crashes if that
 -- name cannot be found.
 intrinsicVar :: Name -> VName
 intrinsicVar v =
@@ -1327,7 +1327,7 @@ intrinsics =
       tupleRecord $ replicate x $ Scalar $ Prim $ Signed Int64
 
 -- | The largest tag used by an intrinsic - this can be used to
--- determine whether a 'VName' refers to an intrinsic or a user-defined name.
+-- determine whether a t'VName' refers to an intrinsic or a user-defined name.
 maxIntrinsicTag :: Int
 maxIntrinsicTag = maxinum $ map baseTag $ M.keys intrinsics
 

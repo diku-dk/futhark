@@ -99,7 +99,7 @@ valuesFromByteString :: String -> BS.ByteString -> Either String [V.Value]
 valuesFromByteString srcname =
   maybe (Left $ "Cannot parse values from '" ++ srcname ++ "'") Right . V.readValues
 
--- | Get the actual core Futhark values corresponding to a 'Values'
+-- | Get the actual core Futhark values corresponding to a t'Values'
 -- specification.  The first 'FilePath' is the path of the @futhark@
 -- executable, and the second is the directory which file paths are
 -- read relative to.
@@ -122,7 +122,7 @@ readAndDecompress file = E.try $ do
   s <- BS.readFile file
   E.evaluate $ decompress s
 
--- | Extract a text representation of some 'Values'.  In the IO monad
+-- | Extract a text representation of some t'Values'.  In the IO monad
 -- because this might involve reading from a file.  There is no
 -- guarantee that the resulting byte string yields a readable value.
 getValuesBS :: (MonadFail m, MonadIO m) => FutharkExe -> FilePath -> Values -> m BS.ByteString
@@ -250,7 +250,7 @@ scriptValuesAsVars server entry names prog e = do
   released <- liftIO . onServer . FFI.release $ zip (fromRight [] r) names
   liftEither $ r *> released
 
--- | Make the provided 'Values' available as server-side variables, for use
+-- | Make the provided t'Values' available as server-side variables, for use
 -- as the inputs of the given entry point, and return the variable of each
 -- input. These are the given names, except that several inputs may share a
 -- variable (see 'scriptValuesAsVars').  This may involve arbitrary

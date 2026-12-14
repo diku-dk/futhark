@@ -343,21 +343,21 @@ prependRoots roots (E.Prog doc ds) =
 -- reloads.
 data LoadedProg = LoadedProg
   { lpRoots :: [FilePath],
-    -- | The 'VNameSource' is the name source just *before* the module
+    -- | The t'VNameSource' is the name source just *before* the module
     -- was type checked.
     lpFiles :: [LoadedFile CheckedFile],
     -- | Final name source.
     lpNameSource :: VNameSource
   }
 
--- | The 'Imports' of a 'LoadedProg', as expected by e.g. type
+-- | The 'Imports' of a t'LoadedProg', as expected by e.g. type
 -- checking functions.
 lpImports :: LoadedProg -> Imports
 lpImports = map f . lpFiles
   where
     f lf = (lfImportName lf, cfMod $ lfMod lf)
 
--- | All warnings of a 'LoadedProg'.
+-- | All warnings of a t'LoadedProg'.
 lpWarnings :: LoadedProg -> Warnings
 lpWarnings = foldMap (cfWarnings . lfMod) . lpFiles
 

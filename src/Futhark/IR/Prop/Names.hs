@@ -139,7 +139,7 @@ instance Monoid FV where
 instance Semigroup FV where
   FV fv1 <> FV fv2 = FV $ fv1 <> fv2
 
--- | Consider a variable to be bound in the given 'FV' computation.
+-- | Consider a variable to be bound in the given t'FV' computation.
 fvBind :: Names -> FV -> FV
 fvBind vs (FV fv) = FV $ fv `namesSubtract` vs
 

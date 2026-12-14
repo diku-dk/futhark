@@ -2,7 +2,7 @@
 -- This module implements program analysis to determine which program statements
 -- the "Futhark.Optimise.ReduceDeviceSyncs" pass should move into 'GPUBody' kernels
 -- to reduce blocking memory transfers between host and device. The results of
--- the analysis is encoded into a 'MigrationTable' which can be queried.
+-- the analysis is encoded into a t'MigrationTable' which can be queried.
 --
 -- To reduce blocking scalar reads the module constructs a data flow
 -- dependency graph of program variables (see
@@ -44,7 +44,7 @@ module Futhark.Optimise.ReduceDeviceSyncs.MigrationTable
 
     -- | These functions all assume that no parent statement should be migrated.
     -- That is @shouldMoveStm stm mt@ should return @False@ for every statement
-    -- @stm@ with a body that a queried 'VName' or 'Stm' is nested within,
+    -- @stm@ with a body that a queried t'VName' or 'Stm' is nested within,
     -- otherwise the query result may be invalid.
     shouldMoveStm,
     shouldMove,
@@ -1489,7 +1489,7 @@ onlyGraphedScalars vs = do
   let is = foldl' (\s n -> IS.insert (nameToId n) s) IS.empty vs
   IS.intersection is <$> getGraphedScalars
 
--- | Like 'onlyGraphedScalars' but for a single 'VName'.
+-- | Like 'onlyGraphedScalars' but for a single t'VName'.
 onlyGraphedScalar :: VName -> Grapher IdSet
 onlyGraphedScalar n = do
   let i = nameToId n
@@ -1569,7 +1569,7 @@ captureBodyStats m = do
 isHostOnlyFun :: Name -> Grapher Bool
 isHostOnlyFun fn = asks $ S.member fn . envHostOnlyFuns
 
--- | Get the 'Meta' corresponding to the current body.
+-- | Get the t'Meta' corresponding to the current body.
 getMeta :: Grapher Meta
 getMeta = asks envMeta
 

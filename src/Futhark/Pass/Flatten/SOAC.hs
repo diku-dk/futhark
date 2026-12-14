@@ -469,7 +469,7 @@ prepareSegOpInputs lvl segments env inps w reps names hasNoFreeVariant
       pure (irregularF rep0, irregularO rep0, irregularS rep0, map getData reps, Replicated)
   | otherwise = do
       -- The segment descriptor must count SOAC *elements* per segment, but an
-      -- 'IrregularRep' stores primitive data whose structure arrays count
+      -- t'IrregularRep' stores primitive data whose structure arrays count
       -- _scalars_ - @c@ per element for a non-scalar element type @b=[c]t@. We
       -- take a dense input rep as the descriptor and convert its scalar-unit
       -- structure to element units: sizes and offsets divided by that input's
@@ -1528,7 +1528,7 @@ flattenScrema ops segments env inps res (pat, aux) (w, arrs, form)
 -- counts of @b@-elements, and the flag array has one entry per @b@-element.
 --
 -- The flattening pass, however, represents irregular data with an
--- 'IrregularRep' whose 'irregularD' is primitive (a flat array of scalars), so
+-- t'IrregularRep' whose 'irregularD' is primitive (a flat array of scalars), so
 -- its segment sizes and flags count *scalars*. When @b@ is itself a @c@-element
 -- array there are @c@ scalars per @b@-element ('flatMapElemsPer'), so the two
 -- notions of "size" differ by a factor of @c@.
@@ -1536,7 +1536,7 @@ flattenScrema ops segments env inps res (pat, aux) (w, arrs, form)
 -- The flattening rules therefore convert between the two: the metadata that
 -- 'FlatMap' surfaces directly (the total @m@, and the shape, flag, and offset
 -- arrays) is put in @b@-units by dividing scalar-unit sizes by @c@. The data
--- arrays themselves, however, keep their natural primitive 'IrregularRep' with
+-- arrays themselves, however, keep their natural primitive t'IrregularRep' with
 -- scalar-unit structure - the "'irregularD' is always primitive" invariant is
 -- preserved. A consumer of such a data array reconstructs the @b@-element rows
 -- from the primitive rep: 'onMapIrregularInputArr' does so for a plain map, and
@@ -1604,7 +1604,7 @@ subsampleFlags lvl elems_per arr = do
 -- | Flattening rule for a top-level 'FlatMap', which is a very thin wrapper
 -- over just flattening the lambda. The result produced by 'FlatMap' corresponds
 -- exactly to the internal irregular representation, so we simply distribute the
--- lambda over the @w@ segments and obtain an 'IrregularRep' for each result
+-- lambda over the @w@ segments and obtain an t'IrregularRep' for each result
 -- (they share the same segment structure, as required by the type of
 -- 'FlatMap').
 flattenFlatMap ::
@@ -1696,7 +1696,7 @@ flattenFlatMap ops pat w arrs lam = do
 -- | Flattening rule for a 'FlatMap' nested inside an enclosing map-nest. A
 -- 'FlatMap' is just a nonuniform map with implicit concatenation, so we run it
 -- through the ordinary inner-map machinery, which already produces - for a
--- variably-sized result - an 'IrregularRep' whose segment sizes are the
+-- variably-sized result - an t'IrregularRep' whose segment sizes are the
 -- per-enclosing-segment concatenated lengths and whose data is the
 -- concatenation. That directly gives the data arrays (results 4..) and, as
 -- their per-enclosing segment sizes, the total sizes @m@ (result 0).
@@ -1732,7 +1732,7 @@ flattenFlatMapNested ops segments env inps res aux w arrs lam = do
     case reps of
       shape_rep : data_reps
         | Just first_data <- firstIrregular data_reps -> do
-            -- An 'IrregularRep' always stores primitive data, so for a
+            -- An t'IrregularRep' always stores primitive data, so for a
             -- non-scalar element type @b@ the data result's segment sizes are
             -- in units of scalars, of which there are 'elems_per' per
             -- b-element. The source 'flatmap' counts b-elements, so we scale
@@ -1782,13 +1782,13 @@ flattenFlatMapNested ops segments env inps res aux w arrs lam = do
             -- for all enclosing segments at once. Its per-enclosing segment sizes
             -- are @s_flag@ (in b-element units); we build the enclosing flag/offset
             -- structure from those, respecting the invariant that in an
-            -- 'IrregularRep' the flag and data arrays share their shape (rather than
+            -- t'IrregularRep' the flag and data arrays share their shape (rather than
             -- borrowing the scalar-unit structure of the data rep).
             (flag_F, flag_O, _) <- doRepIota lvl s_flag
             (flag_D0, _, _) <- doRepIota lvl shape_flat
             -- 'flag_D0' and 'flag_F' both have the total number of b-elements as
             -- their size, but computed by different means; coerce so the rep's flag
-            -- and data arrays share a size (the 'IrregularRep' invariant).
+            -- and data arrays share a size (the t'IrregularRep' invariant).
             m_flag <- arraySize 0 <$> lookupType flag_F
             flag_D0_t <- lookupType flag_D0
             flag_D <-
@@ -1797,7 +1797,7 @@ flattenFlatMapNested ops segments env inps res aux w arrs lam = do
             let flag_rep = Irregular $ IrregularRep s_flag flag_F flag_O flag_D Dense
 
             -- The data arrays (results 4..). The inner-map machinery already
-            -- produced, for each, an 'IrregularRep' with primitive
+            -- produced, for each, an t'IrregularRep' with primitive
             -- (scalar-unit) data and matching scalar-unit structure arrays.
             -- These are exactly the reps for the source @[m]b@ data arrays, so
             -- we pass them through unchanged; any consumer reconstructs the

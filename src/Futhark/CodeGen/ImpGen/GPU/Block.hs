@@ -916,7 +916,7 @@ sKernelBlock ::
 sKernelBlock = sKernel blockOperations $ sExt64 . kernelBlockId
 
 -- | Generate code for writing this result of a block-level kernel. The
--- 'PatElem' and 'KernelResult' must be matched as in the original segop.
+-- t'PatElem' and 'KernelResult' must be matched as in the original segop.
 compileBlockResult ::
   SegSpace ->
   PatElem LetDecMem ->

@@ -90,7 +90,7 @@ envToTermScopeNoVals env =
       scopeModTable = envModTable env
     }
 
--- | Look up a single value binding in an 'Env' and convert it, using
+-- | Look up a single value binding in an t'Env' and convert it, using
 -- the given size conversion. The fallback for names not found in the
 -- (value-free) term scope built by 'envToTermScopeNoVals'.
 lookupOuterVal ::

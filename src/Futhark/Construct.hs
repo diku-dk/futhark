@@ -160,7 +160,7 @@ letExp desc e = do
     [v] -> pure v
     _ -> error $ "letExp: tuple-typed expression given:\n" ++ prettyString e
 
--- | Like 'letExp', but the 'VName' and 'Slice' denote an array that
+-- | Like 'letExp', but the t'VName' and t'Slice' denote an array that
 -- is 'Update'd with the result of the expression.  The name of the
 -- updated array is returned.
 letInPlace ::
@@ -188,7 +188,7 @@ letTupExp name e = do
   letBindNames names e
   pure names
 
--- | Like 'letTupExp', but returns t'SubExp's instead of 'VName's.
+-- | Like 'letTupExp', but returns t'SubExp's instead of t'VName's.
 letTupExp' ::
   (MonadBuilder m) =>
   Name ->
@@ -584,7 +584,7 @@ sliceAt :: Type -> Int -> [DimIndex SubExp] -> Slice SubExp
 sliceAt t n slice =
   fullSlice t $ map sliceDim (take n $ arrayDims t) ++ slice
 
--- | Produce a straightforward `Int64` `Iota` of the given length with offset 0
+-- | Produce a straightforward v'Int64' `Iota` of the given length with offset 0
 -- and stride 1.
 iota64 :: SubExp -> Exp rep
 iota64 n = BasicOp $ Iota n (intConst Int64 0) (intConst Int64 1) Int64
@@ -681,7 +681,7 @@ instantiateShapes f ts = evalStateT (mapM instantiate ts) M.empty
     instantiate' (Free se) = pure se
 
 -- | Like 'instantiateShapes', but obtains names from the provided
--- list.  If an 'Ext' is out of bounds of this list, the function
+-- list.  If an t'Ext' is out of bounds of this list, the function
 -- fails with 'error'.
 instantiateShapes' :: [VName] -> [TypeBase ExtShape o] -> [TypeBase Shape o]
 instantiateShapes' names ts =

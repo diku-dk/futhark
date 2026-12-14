@@ -45,7 +45,7 @@ importTable = M.map (\f -> (fileAbs f, fileEnv f)) . M.fromList
 -- | Type check a program containing no type information, yielding
 -- either a type error or a program with complete type information.
 -- Accepts a mapping from file names (excluding extension) to
--- previously type checked results.  The 'ImportName' is used to resolve
+-- previously type checked results.  The t'ImportName' is used to resolve
 -- relative @import@s.
 checkProg ::
   Imports ->

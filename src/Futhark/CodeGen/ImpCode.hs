@@ -319,19 +319,19 @@ data Code a
       )
   | -- | @Write mem i t space vol v@ writes the value @v@ to
     -- @mem@ offset by @i@ elements of type @t@.  The
-    -- 'Space' argument is the memory space of @mem@
+    -- t'Space' argument is the memory space of @mem@
     -- (technically redundant, but convenient).
     Write VName (Count Elements (TExp Int64)) PrimType Space Volatility Exp
   | -- | Set a scalar variable.
     SetScalar VName Exp
-  | -- | Read a scalar from memory from memory.  The first 'VName' is
+  | -- | Read a scalar from memory from memory.  The first t'VName' is
     -- the target scalar variable, and the remaining arguments have
     -- the same meaning as with 'Write'.
     Read VName VName (Count Elements (TExp Int64)) PrimType Space Volatility
   | -- | Must be in same space.
     SetMem VName VName Space
   | -- | Function call.  The results are written to the
-    -- provided 'VName' variables.
+    -- provided t'VName' variables.
     Call [VName] Name [Arg]
   | -- | Assert that something must be true.  Should it turn
     -- out not to be true, then report a failure along with
@@ -500,7 +500,7 @@ bytes = Count
 withElemType :: Count Elements (TExp Int64) -> PrimType -> Count Bytes (TExp Int64)
 withElemType (Count e) t = bytes $ sExt64 e * primByteSize t
 
--- | Turn a 'VName' into a 'Exp'.
+-- | Turn a t'VName' into a 'Exp'.
 var :: VName -> PrimType -> Exp
 var = LeafExp
 

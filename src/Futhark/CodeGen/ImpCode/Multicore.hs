@@ -53,7 +53,7 @@ data Multicore
 type MCCode = Code Multicore
 
 -- | Atomic operations return the value stored before the update.
--- This old value is stored in the first 'VName'.  The second 'VName'
+-- This old value is stored in the first t'VName'.  The second t'VName'
 -- is the memory block to update.  The 'Exp' is the new value.
 data AtomicOp
   = AtomicAdd IntType VName VName (Count Elements (TExp Int32)) Exp

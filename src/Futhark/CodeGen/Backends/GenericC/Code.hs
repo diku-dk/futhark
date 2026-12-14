@@ -445,7 +445,7 @@ compileCode (GetUserParam v name def) = do
   (val, set) <- asks (opsGetParam . envOperations) <*> pure name
   stm [C.cstm|$id:v = $exp:set ? $exp:val : $exp:def;|]
 
--- | Compile an 'Copy' using sequential nested loops, but
+-- | Compile an v'Copy' using sequential nested loops, but
 -- parameterised over how to do the reads and writes.
 compileCopyWith ::
   [Count Elements (TExp Int64)] ->
@@ -481,7 +481,7 @@ compileCopyWith shape doWrite dst_lmad doRead src_lmad = do
       [C.citems|for (typename int64_t $id:i = 0; $id:i < $exp:n; $id:i++)
                   { $items:(loops ins body) }|]
 
--- | Compile an 'Copy' using sequential nested loops and
+-- | Compile an v'Copy' using sequential nested loops and
 -- t'Read'/t'Write' of individual scalars.  This always works, but can
 -- be pretty slow if those reads and writes are costly.
 compileCopy ::

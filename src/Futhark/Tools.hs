@@ -80,7 +80,7 @@ splitScanOrRedomap pes w map_lam nes = do
 -- @map@ binding and a @reduce@ binding (returned in that order).
 --
 -- Reuses the original pattern for the @reduce@, and creates a new
--- pattern with new 'Ident's for the result of the @map@.
+-- pattern with new t'Ident's for the result of the @map@.
 redomapToMapAndReduce ::
   ( MonadFreshNames m,
     LetDec rep ~ Type,

@@ -79,16 +79,16 @@ modifyNameSource m = do
 newName :: (MonadFreshNames m) => VName -> m VName
 newName = modifyNameSource . flip FreshNames.newName
 
--- | Produce a fresh 'VName', using the given base name as a template.
+-- | Produce a fresh t'VName', using the given base name as a template.
 newVName :: (MonadFreshNames m) => Name -> m VName
 newVName s = newName $ VName s 0
 
--- | Produce a fresh 'Ident', using the given name as a template.
+-- | Produce a fresh t'Ident', using the given name as a template.
 newIdent ::
   (MonadFreshNames m) => Name -> Type -> m Ident
 newIdent s t = Ident <$> newVName s <*> pure t
 
--- | Produce a fresh 'Ident', using the given 'Ident' as a template,
+-- | Produce a fresh t'Ident', using the given t'Ident' as a template,
 -- but possibly modifying the name.
 newIdent' ::
   (MonadFreshNames m) =>
@@ -100,7 +100,7 @@ newIdent' f ident =
     (f $ baseName $ identName ident)
     (identType ident)
 
--- | Produce a fresh 'Param', using the given name as a template.
+-- | Produce a fresh t'Param', using the given name as a template.
 newParam ::
   (MonadFreshNames m) =>
   Name ->

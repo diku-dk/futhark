@@ -64,7 +64,7 @@ funAllParams :: FunParams -> [I.FParam I.SOACS]
 funAllParams fps =
   funShapeParams fps ++ foldMap (foldMap toList) (funValueParams fps)
 
--- | Internalise a function's parameters (see 'FunParams').
+-- | Internalise a function's parameters (see t'FunParams').
 internaliseFParams ::
   [E.TypeParam] ->
   [E.Pat E.ParamType] ->

@@ -71,7 +71,7 @@ import Futhark.Util.Pretty qualified as PP
 -- | The rep for the basic representation.
 data Aliases (rep :: Data.Kind.Type)
 
--- | A wrapper around 'AliasDec' to get around the fact that we need an
+-- | A wrapper around t'AliasDec' to get around the fact that we need an
 -- 'Ord' instance, which 'AliasDec does not have.
 newtype AliasDec = AliasDec {unAliases :: Names}
   deriving (Show)
@@ -250,7 +250,7 @@ instance (MonadFreshNames m) => MonadFreshNames (WithoutAliases rep m) where
   getNameSource = WithoutAliases $ lift getNameSource
   putNameSource = WithoutAliases . lift . putNameSource
 
--- | Run a 'WithoutAliases' computation in the given aliased scope.
+-- | Run a t'WithoutAliases' computation in the given aliased scope.
 runWithoutAliases :: WithoutAliases rep m a -> Scope (Aliases rep) -> m a
 runWithoutAliases (WithoutAliases m) scope = runReaderT m (mempty, scope)
 

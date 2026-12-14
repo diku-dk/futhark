@@ -453,7 +453,7 @@ aggSummaryMapTotal scalars segspace (Set lmads0) =
 -- dimension. The stride of the outer dimension is computed by taking the
 -- difference between two points in the index function.
 --
--- The function returns 'Underterminable' if the iterator is free in the output
+-- The function returns 'Undeterminable' if the iterator is free in the output
 -- LMAD or the dimensions of the input LMAD .
 aggSummaryOne :: (MonadFreshNames m) => VName -> TPrimExp Int64 VName -> TPrimExp Int64 VName -> LmadRef -> m AccessSummary
 aggSummaryOne iterator_var lower_bound spn lmad@(LMAD.LMAD offset0 dims0)
@@ -473,6 +473,6 @@ aggSummaryOne iterator_var lower_bound spn lmad@(LMAD.LMAD offset0 dims0)
   where
     replaceIteratorWith se = TPrimExp . substituteInPrimExp (M.singleton iterator_var $ untyped se) . untyped
 
--- | Takes a 'VName' and converts it into a 'TPrimExp' with type 'Int64'.
+-- | Takes a t'VName' and converts it into a t'TPrimExp' with type t'Int64'.
 typedLeafExp :: VName -> TPrimExp Int64 VName
 typedLeafExp vname = isInt64 $ LeafExp vname (IntType Int64)
