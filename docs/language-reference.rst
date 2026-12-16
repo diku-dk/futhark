@@ -495,7 +495,7 @@ literals and variables, but also more complicated forms.
       : | "let" `size`* `pat` "=" `exp` "in" `exp`
       : | "let" `name` (`slice` | "." `fieldid`)+ "=" `exp` "in" `exp`
       : | "let" `name` `type_param`* `pat`+ [":" `type`] "=" `exp` "in" `exp`
-      : | "(" "\" `pat`+ [":" `type`] "->" `exp` ")"
+      : | "\" `pat`+ [":" `type`] "->" `exp`
       : | "loop" `pat` ["=" `exp`] `loopform` "do" `exp`
       : | "#[" `attr` "]" `exp`
       : | "assert" `atom` `exp`
@@ -584,8 +584,12 @@ in natural text.
   ``t``.  To pass a single array-typed parameter, enclose it in
   parens.
 
-* The bodies of ``let``, ``if``, and ``loop`` extend as far to the right as
-  possible, as does the expression guarded by an ``assert``.
+* The bodies of ``let``, ``if``, ``loop``, and lambdas extend as far to the
+  right as possible, as does the expression guarded by an ``assert``.
+
+* A lambda can be passed as the last argument of a function application
+  without parentheses, as in ``f x \y -> e``.  Anywhere else in an
+  application, it must be enclosed in parentheses.
 
 * The following table describes the precedence and associativity of
   infix operators in both expressions and type expressions.  All
