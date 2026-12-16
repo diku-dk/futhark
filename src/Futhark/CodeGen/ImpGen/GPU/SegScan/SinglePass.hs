@@ -326,7 +326,7 @@ compileSegScan pat lvl space ts scan_op map_kbody post_op = do
       (early_write_pats, res_flags) = earlyReturn pat scan_op post_op
 
   let chunk_const = getScanChunkSize scan_tys'
-  chunk_v <- dPrim "chunk_size"
+  chunk_v <- dPrim "scan_chunk_size"
   let chunk_name = nameFromText $ prettyText $ tvVar chunk_v
   addTuningParam chunk_name Nothing
   emit . Imp.GetUserParam (tvVar chunk_v) chunk_name . isInt64
