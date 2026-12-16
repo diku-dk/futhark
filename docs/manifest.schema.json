@@ -53,15 +53,13 @@
         },
         "types": {
             "type": "object",
-            "doc": {
-                "type": "string"
-            },
             "additionalProperties": {
                 "oneOf": [
                     { "type": "object",
                       "properties": {
                           "kind": {"const": "opaque"},
                           "ctype": {"type": "string"},
+                          "doc": {"type": "string"},
                           "ops": {
                               "type": "object",
                               "properties": {
