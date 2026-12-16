@@ -216,15 +216,13 @@ import a file ``lib/github.com/athas/foo-fut/foo.fut`` from
 Releasing a Package
 ~~~~~~~~~~~~~~~~~~~
 
-Currently, a package corresponds exactly to a GitHub repository
-mirroring the package path.  A release is done by tagging an
-appropriate commit with ``git tag vX.Y.Z`` and then pushing the tag to
-GitHub with ``git push --tags``.  In the future, this will be
-generalised to other code hosting sites and version control systems
-(and possibly self-hosted tarballs).  Remember to take semantic
-versioning into account - unless you bump the major version number (or
-the major version is 0), the new version must be *fully compatible*
-with the old.
+Currently, a package is a Git repository, available as a URL resembling the
+package path. A release is done by tagging an appropriate commit with ``git tag
+vX.Y.Z`` and then pushing the tag with ``git push --tags``. In the
+future, this may be generalised to other version control
+systems (and possibly self-hosted tarballs). Remember to take semantic
+versioning into account - unless you bump the major version number (or the major
+version is 0), the new version must be *fully compatible* with the old.
 
 When releasing a new package, consider getting it added to the
 `central package list <https://futhark-lang.org/pkgs>`_.  See `this
@@ -280,7 +278,7 @@ is unavoidable, unfortunately.
 
 However, the old tagged versions, which contain a ``futhark.pkg`` that
 uses the old package path, will continue to work.  This is because the
-package path indicated in ``package.pkg`` merely defines the
+package path indicated in ``futhark.pkg`` merely defines the
 subdirectory of ``lib/`` where the package files are to be found,
 while the package path used by dependents in the ``require`` section
 defines where the package files are located after ``futhark pkg
@@ -353,10 +351,10 @@ effects, such as `infecting all of your own packages with a worm
 is loop infinitely, consume arbitrarily large amounts of memory, or
 produce wrong results.
 
-The exception is packages that uses ``unsafe``.  With some cleverness,
-``unsafe`` can be combined with in-place updates to perform arbitrary
+The exception is packages that use ``#[unsafe]``.  With some cleverness,
+``#[unsafe]`` can be combined with in-place updates to perform arbitrary
 memory reads and writes, which can trivially lead to exploitable
-behaviour.  You should not use untrusted code that employs ``unsafe``
+behaviour.  You should not use untrusted code that employs ``#[unsafe]``
 (but the ``--safe`` compiler option may help).  However, this is not
 any worse than calling external code in a conventional impure
 language, which generally can perform any conceivable harmful action.
