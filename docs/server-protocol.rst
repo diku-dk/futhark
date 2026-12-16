@@ -249,7 +249,7 @@ type of the field.  Note that the type name can contain spaces.  The order of
 fields is significant, as it is the one expected by the ``new_record`` command.
 
 ``new_record`` *v0* *type* *v1* ... *vN*
-.................................
+........................................
 
 Create a new variable *v0* of type *type*, which must be a record type with *N*
 fields, where *v1* to *vN* are variables with the corresponding field types (the
