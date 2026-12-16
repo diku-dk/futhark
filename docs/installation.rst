@@ -241,7 +241,8 @@ have installed otherwise.
 * On NixOS, for CUDA (and probably also OpenCL on NVIDIA GPUs), you
   need ``cudatoolkit``.
 
-* On macOS, for OpenCL, you need ``darwin.apple_sdk.frameworks.OpenCL``.
+* On macOS, OpenCL needs no extra packages, as the OpenCL framework
+  is part of the default Apple SDK that Nixpkgs provides.
 
 These can be easily made available with e.g::
 
