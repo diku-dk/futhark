@@ -245,8 +245,8 @@ into a ``let``-bound variable.
 
 .. _inaccessible-size:
 
-"Parameter *x* refers to size *y* which will not be accessible to the caller
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+"Parameter *x* refers to size *y* which will not be accessible to the caller"
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 This happens when the size of an array parameter depends on a name
 that cannot be expressed in the function type:
@@ -381,7 +381,7 @@ Caused by expressions like this:
 
 .. code-block:: futhark
 
-  def [n] (y: i32) = x
+  let [n] (y: i32) = x
 
 And functions like this:
 
@@ -570,8 +570,8 @@ which is erroneous, but with workarounds, as explained in
 
 .. _unify-consuming-param:
 
-"Parameter types *x* and *y* are incompatible regarding consuming their arguments
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+"Parameter types *x* and *y* are incompatible regarding consuming their arguments"
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 This error occurs when you provide a function that *does* consume its
 argument in a context that expects a function that *does not* allow a
@@ -676,8 +676,8 @@ Module errors
 
 .. _module-is-parametric:
 
-"Module *x* is a parametric module
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+"Module *x* is a parametric module"
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A parametric module is a module-level function:
 
@@ -700,14 +700,14 @@ Now we can say ``M.y``.  See :ref:`module-system` for more.
 .. _refine-liftedness:
 
 "Cannot refine unlifted *x* with lifted *y*."
----------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 This occurs when we have a module type with an abstract type such as the
 following:
 
 .. code-block:: futhark
 
-   module MT = {
+   module type MT = {
      type t
      val v : t
    }
@@ -721,7 +721,7 @@ In many cases, the right solution is to make the type in the module type lifted:
 
 .. code-block:: futhark
 
-   module MT = {
+   module type MT = {
      type~ t
      val v : t
    }
@@ -813,7 +813,7 @@ possible.  We fix it with a type annotation on the return type:
 
 .. code-block:: futhark
 
-  def f (x: bool) : (#some bool | #none) = #just x
+  def f (x: bool) : (#some bool | #none) = #some x
 
 See :ref:`typeabbrevs` for how to avoid typing long types in several
 places.
@@ -952,7 +952,7 @@ This is an invalid entry point because it uses a type parameter
 ``'t``.  This error occurs frequently when we want to test a
 polymorphic function.  In such cases, the solution is to define one or
 more *monomorphic* entry points, each for a distinct type.  For
-example, to we can define a variety of monomorphic entry points that
+example, we can define a variety of monomorphic entry points that
 call the built-in function ``scan``:
 
 .. code-block:: futhark
@@ -990,7 +990,7 @@ that the only functions that would ever be passed are ``(+y)`` or
    entry apply (f: function) (x: i32) =
      match f
      case #add y -> x + y
-     case #mul y -> x + y
+     case #mul y -> x * y
 
 Although in many cases, the best solution is simply to define a
 handful of simpler entry points instead of a single complicated one.
@@ -1030,7 +1030,7 @@ ordinary parameter:
 "Entry point size parameter [n] only used non-constructively."
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-This error occurs for programs such as the following::
+This error occurs for programs such as the following:
 
 .. code-block:: futhark
 
