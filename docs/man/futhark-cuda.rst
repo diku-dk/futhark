@@ -129,12 +129,6 @@ The following additional options are accepted.
   for no, ``1`` for yes, and ``2`` to use it if the device supports
   it.  Defaults to ``2``.
 
---use-primary-context
-
-  Use the device's primary context instead of creating a new one.
-  This makes it possible to share device pointers with other
-  libraries, such as XLA.
-
 ENVIRONMENT
 ===========
 
