@@ -1263,8 +1263,8 @@ The type of ``replicate c 0`` is ``[c]i32``, but since ``c`` is
 locally bound, the type of the entire expression is ``[k]i32`` for
 some fresh ``k``.
 
-Consuming expression passed as function argument
-................................................
+Expression not valid as a size
+..............................
 
 The type of ``replicate e 0`` should be ``[e]i32``, but if ``e`` is an
 expression that is not valid as a size, this is not expressible.
@@ -1543,9 +1543,12 @@ exceptions are ``if``, ``loop``, function calls, and variable literals.
   aliases that the merge parameters may assume at the end of an
   iteration, computed to a fixed point.
 
+* The result of a slice aliases the source array. Note that an incomplete
+  indexing of a mult-dimensional array is equivalent to a slice.
+
 * The aliases of a value returned from a function is the most interesting case,
   and depends on whether the return value is declared *fresh* (with an asterisk
-  ``*``) or not. If it is declared alias-free, then it has no aliases.
+  ``*``) or not. If it is declared fresh, then it has no aliases.
   Otherwise, it aliases all arguments passed for *non-consumed* parameters.
 
 In-place Updates and Higher-Order Functions
