@@ -326,7 +326,7 @@ mkRecord tn vrm = do
       )
       fns
   dst <- uniqueName
-  liftIO (FS.cmdNewRecord s dst tn vns) >>= throwServerJust ("cmdNew failed on type " ++ T.unpack tn ++ " with variables " ++ csList (map T.unpack vns) ++ ".")
+  liftIO (FS.cmdNewRecord s dst tn vns) >>= throwServerJust ("cmdNewRecord failed on type " ++ T.unpack tn ++ " with variables " ++ csList (map T.unpack vns) ++ ".")
   mkValueRef dst
 
 project :: ValueRef -> Name -> ServerM ValueRef
