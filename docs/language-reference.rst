@@ -36,8 +36,10 @@ Identifiers and Keywords
 ------------------------
 
 .. productionlist::
-   name: `letter` `constituent`* | "_" `constituent`*
+   letter:  [a-zA-Z]
+   digit: [0-9]
    constituent: `letter` | `digit` | "_" | "'"
+   name: `letter` `constituent`* | "_" `constituent`*
    quals: (`name` ".")+
    qualname: `name` | `quals` `name`
    symbol: `symstartchar` `symchar`*
