@@ -6,7 +6,7 @@ Installation
 There are two main ways to install the Futhark compiler: using a
 precompiled tarball or compiling from source.  Both methods are
 discussed below.  If you are using Linux, see
-:ref:`linux-installation`.  If you are using Windows, see read
+:ref:`linux-installation`.  If you are using Windows, see
 :ref:`windows-installation`.  If you are using macOS, see
 :ref:`macos-installation`.
 
@@ -100,7 +100,7 @@ We build such binary snapshots for the following operating systems:
   `futhark-nightly-linux-aarch64.tar.xz <https://futhark-lang.org/releases/futhark-nightly-linux-aarch64.tar.xz>`_
 
 **macOS (Apple Silicon)**
-  `futhark-nightly-macos-aarch64.zip <https://futhark-lang.org/releases/futhark-nightly-macos-aarch64.tar.xz>`_
+  `futhark-nightly-macos-aarch64.tar.xz <https://futhark-lang.org/releases/futhark-nightly-macos-aarch64.tar.xz>`_
 
 **Windows (x86_64)**
   `futhark-nightly-windows-x86_64.zip <https://futhark-lang.org/releases/futhark-nightly-windows-x86_64.zip>`_
@@ -129,8 +129,6 @@ Installing Futhark on Linux
 Otherwise (or if the version in the package system is too old), your
 best bet is to install from source or use a tarball, as described
 above.
-
-.. _`Linuxbrew`: http://linuxbrew.sh/
 
 Using OpenCL or CUDA
 ~~~~~~~~~~~~~~~~~~~~
@@ -210,7 +208,7 @@ The SDK installation will create a ``HIP_PATH`` environment variable on
 your system pointing to the installed SDK. It is advised to check that
 this variable has indeed been created.
 
-In order for ```futhark hip``` to work you need to setup 3 environment
+In order for ``futhark hip`` to work you need to setup 3 environment
 variables in your PowerShell::
 
   # CPATH creation so that the compiler can find the HIP headers
@@ -221,7 +219,7 @@ variables in your PowerShell::
   $env:PATH = $env:PATH + ";" + $env:HIP_PATH + "bin"
 
 
-.. _`ROCm/HIP SDK`: https://www.amd.com/fr/developer/resources/rocm-hub/hip-sdk.html
+.. _`ROCm/HIP SDK`: https://www.amd.com/en/developer/resources/rocm-hub/hip-sdk.html
 .. _`w64devkit`: https://github.com/skeeto/w64devkit
 .. _`scoop` : https://scoop.sh/
 

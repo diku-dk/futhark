@@ -58,7 +58,7 @@ to standard output.
 Only a subset of all Futhark values can be passed to an executable.
 Specifically, only primitives and arrays of primitive types are
 supported.  In particular, nested tuples and arrays of tuples are not
-permitted.  Non-nested tuples are supported are supported as simply
+permitted.  Non-nested tuples are supported as simply
 flat values.  This restriction is not present for Futhark programs
 compiled to libraries.  If an entry point *returns* any such value,
 its printed representation is unspecified.  As a special case, an
@@ -73,6 +73,10 @@ that the interpreter runs code very slowly.
 
 Executable Options
 ^^^^^^^^^^^^^^^^^^
+
+The manual page for each compiler backend documents the options accepted by its
+generated executables. The following describes the most generally available
+ones.
 
 All generated executables support the following options.
 
@@ -120,8 +124,8 @@ All generated executables support the following options.
     integer.  Extraneous spaces or blank lines are not allowed.  A zero
     means to use the default size, whatever it may be.  In case of
     duplicate assignments to the same size, the last one takes
-    predecence.  This is equivalent to passing each size setting on
-    the command line using the ``--params`` option, but more convenient.
+    precedence.  This is equivalent to passing each size setting on
+    the command line using the ``--param`` option, but more convenient.
 
 Non-Server Executable Options
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -174,13 +178,6 @@ GPU backends (``opencl``, ``pyopencl``, ``hip``, and ``cuda``).
   ``--default-grid-size INT``
 
     The default number of GPU thread blocks that are launched.
-
-  ``-P/--profile``
-
-    Measure the time taken by various GPU operations (such as kernels)
-    and print a summary at the end.  Unfortunately, it is currently
-    nontrivial (and manual) to relate these operations back to source
-    Futhark code.
 
   ``--unified-memory INT``
 
@@ -352,9 +349,9 @@ Consumption and Aliasing
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 Futhark's support for :ref:`in-place-updates` has implications for the
-generated API.  Unfortunately, The type system of most languages
+generated API.  Unfortunately, the type system of most languages
 (e.g. C) is not rich enough to express the rules, so they are not
-statically (or currently even dynamically checked).  Since Futhark
+statically (or currently even dynamically) checked.  Since Futhark
 will never infer a consuming type for an entry point parameter,
 this section can be ignored unless annotations have been
 manually added to the entry points parameter types.  The rules are

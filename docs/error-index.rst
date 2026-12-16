@@ -968,7 +968,7 @@ call the built-in function ``scan``:
 
 Entry points are Futhark functions that can be called from other
 languages, and are therefore limited how advanced their types can be.
-In this case, the problem is that an entry point may use functions as
+In this case, the problem is that an entry point may not use functions as
 input or output.  For example:
 
 .. code-block:: futhark

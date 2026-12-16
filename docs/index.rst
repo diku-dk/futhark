@@ -8,7 +8,7 @@ Futhark User's Guide
 
 Welcome to the documentation for the Futhark compiler and language.
 For a basic introduction, please see `the Futhark website
-<http://futhark-lang.org>`_.  To get started, read the page on
+<https://futhark-lang.org>`_.  To get started, read the page on
 :ref:`installation`.  Once the compiler has been installed, you might
 want to take a look at :ref:`usage`.  This User's Guide contains a
 :ref:`language-reference`, but new Futhark programmers are probably

@@ -15,7 +15,7 @@ conveniences (built-in array types) and one complicated and unusual feature
 programmer familiar with a common functional language should be able to
 understand the meaning of a Futhark program and quickly begin writing their own
 programs. To speed up this process, we describe here some of the various quirks
-and unexpected limitations imposed by Futhark. We also recommended reading some
+and unexpected limitations imposed by Futhark. We also recommend reading some
 of the `example programs`_ along with this guide. The guide does *not* cover all
 Futhark features worth knowing, so do also skim :ref:`language-reference` and
 the :ref:`glossary`.
@@ -101,8 +101,8 @@ This only works for built-in numeric types.
 
 Arrays are a built-in type.  The type of an array containing elements
 of type ``t`` is written ``[]t`` (not ``[t]`` as in Haskell), and we
-may optionally annotate it with a size as ``[n]t`` (see `Shape
-Declarations`).  Array values are written as ``[1,2,3]``.  Array
+may optionally annotate it with a size as ``[n]t`` (see
+:ref:`size-types`).  Array values are written as ``[1,2,3]``.  Array
 indexing is written ``a[i]`` with *no* space allowed between the array
 name and the brace.  Indexing of multi-dimensional arrays is written
 ``a[i,j]``.  Arrays are 0-indexed.

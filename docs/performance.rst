@@ -229,7 +229,7 @@ the following:
    (u8, i32, bool)
 
 The types must be the *same* for deduplication to take place - despite
-`i32` and `f32` being of the same size, they cannot be assigned the
+``i32`` and ``f32`` being of the same size, they cannot be assigned the
 same tuple element.  This means that the type
 
 .. code-block:: futhark
@@ -289,7 +289,7 @@ of arrays", and this is indeed a convenient aspect of its programming
 model, but at runtime multi-dimensional arrays are stored in flattened
 form.  A value of type ``[x][y]i32`` is laid out in memory simply as
 one array containing *x\*y* integers.  This means that constructing an
-array ``[x,y,x]`` can be (relatively) expensive if ``x``, ``y``, ``z``
+array ``[x,y,z]`` can be (relatively) expensive if ``x``, ``y``, ``z``
 are themselves large arrays, as they must be copied in their entirety.
 
 Since arrays cannot contain other arrays, memory management only has
@@ -310,7 +310,7 @@ the tuple ``([n]a,[n]b,[n]c)``.  This means that the final memory
 representation always consists of arrays of scalars.
 
 This has some significant implications.  For example, ``zip`` and
-``unzip`` are very cheap, as the actual runtime representation is in
+``unzip`` are very cheap, as the actual runtime representation is
 always "unzipped", so these functions don't actually have to do
 anything.
 

@@ -68,7 +68,7 @@ Reserved names and symbols
 A reserved name or symbol may be used only when explicitly present in
 the grammar.  In particular, they cannot be bound in definitions.
 
-The following identifier are reserved: ``true``, ``false``, ``if``,
+The following identifiers are reserved: ``true``, ``false``, ``if``,
 ``then``, ``else``, ``def``, ``let``, ``loop``, ``in``, ``val``,
 ``for``, ``do``, ``with``, ``local``, ``open``, ``include``,
 ``import``, ``type``, ``entry``, ``module``, ``while``, ``assert``,
@@ -532,7 +532,7 @@ Some of the built-in expression forms have parallel semantics, but it
 is not guaranteed that the parallel constructs in Futhark are
 evaluated in parallel, especially if they are nested in complicated
 ways.  Their purpose is to give the compiler as much freedom and
-information is possible, in order to enable it to maximise the
+information as possible, in order to enable it to maximise the
 efficiency of the generated code.
 
 Resolving Ambiguities
@@ -990,7 +990,7 @@ If ``e`` is of type ``i64`` and ``pat`` binds only a single name
 
 As above, but bind sizes (here ``n``) used in the pattern (here to the
 size of the array being bound).  All sizes must be used in the
-pattern.  Roughly Equivalent to ``let f [n] pat = body in f e``.
+pattern.  Roughly equivalent to ``let f [n] pat = body in f e``.
 
 ``let a[i] = v in body``
 ........................
@@ -998,7 +998,7 @@ pattern.  Roughly Equivalent to ``let f [n] pat = body in f e``.
 Write ``v`` to ``a[i]`` and evaluate ``body``.  The given index need
 not be complete and can also be a slice, but in these cases, the value
 of ``v`` must be an array of the proper size.  This notation is
-Syntactic sugar for ``let a = a with [i] = v in a``.
+syntactic sugar for ``let a = a with [i] = v in a``.
 
 ``let r.f = v in body``
 .......................
@@ -1135,7 +1135,7 @@ types, as Futhark cannot assume that a given constructor only belongs
 to a single type.  Further, consumed parameters (see `In-place updates`_)
 must be explicitly annotated.
 
-Type inference processes top-level declared in top-down order, and the
+Type inference processes top-level declarations in top-down order, and the
 type of a top-level function must be completely inferred at its
 definition site.  Specifically, if a top-level function uses
 overloaded arithmetic operators, the resolution of those overloads
@@ -1231,7 +1231,7 @@ is::
 
   val filter [n] 'a : (a -> bool) -> [n]a -> ?[m].[m]a
 
-The function returns of an array of *some existential size* ``m``, but
+The function returns an array of *some existential size* ``m``, but
 it cannot be known in advance.
 
 When an application ``filter p xs`` is found, the result will be of
@@ -1247,7 +1247,7 @@ sizes.
 Size going out of scope
 .......................
 
-An unknown size is created in some cases when the a type references a
+An unknown size is created in some cases when a type references a
 name that has gone out of scope::
 
   match ...
@@ -1269,7 +1269,7 @@ Compound expression used as range bound
 .......................................
 
 While a simple range expression such as ``0..<n`` can be assigned type
-``[n]i64``, a range expression ``0..<(n+1)`` will give produce an
+``[n]i64``, a range expression ``0..<(n+1)`` will produce an
 unknown size.
 
 Complex slicing
@@ -1548,7 +1548,7 @@ In-place Updates and Higher-Order Functions
 Consumption generally interacts inflexibly with higher-order functions. The
 issue is that we cannot control how many times a function argument is applied,
 or to what, so it is not safe to pass a function that consumes its argument. The
-following two conservative rules govern the interaction between consumption and
+following three conservative rules govern the interaction between consumption and
 higher-order functions:
 
 1. In the expression ``let p = e1 in ...``, if *any* in-place update
@@ -1668,7 +1668,7 @@ type ``mt2``.  The latter is optional, but the parameter type is not.
 ``e1 e2``
 .........
 
-Apply the parametric module ``m1`` to the module ``m2``.
+Apply the parametric module ``e1`` to the module ``e2``.
 
 ``{ decs }``
 ............
@@ -1744,7 +1744,7 @@ You can refer to external files in a Futhark file like this::
   import "file"
 
 The above will include all non-``local`` top-level definitions from
-``file.fut`` is and make them available in the current file (but
+``file.fut`` and make them available in the current file (but
 will not export them).  The ``.fut`` extension is implied.
 
 You can also include files from subdirectories::
@@ -1999,7 +1999,7 @@ different results on different machines.
 
 Further, whilst floating-point arithmetic is not associative, it is fairly
 common to perform parallel reductions using floating-point summation or
-addition. Since the precise operation ordering can then vary between different
+multiplication. Since the precise operation ordering can then vary between different
 machines, this also means results may not be fully portable.
 
 When a system does not implement half-precision floating point numbers (``f16``)

@@ -771,11 +771,11 @@ advanced usage.
 .. c:function:: void futhark_context_config_add_build_option(struct futhark_context_config *cfg, const char *opt)
 
    Add a build option to the OpenCL kernel compiler.  See the OpenCL
-   specification for `clBuildProgram` for available options.
+   specification for ``clBuildProgram`` for available options.
 
 .. c:function:: void futhark_context_config_dump_binary_to(struct futhark_context_config *cfg, const char *s);
 
-   During :c:func:`futhark_context_new`,, after the embedded program has been
+   During :c:func:`futhark_context_new`, after the embedded program has been
    compiled, write it to this file. Do not free the string until the context has
    been created.
 
@@ -833,7 +833,7 @@ advanced usage.
 .. c:function:: void futhark_context_config_add_build_option(struct futhark_context_config *cfg, const char *opt)
 
    Add a build option to the HIP kernel compiler. See the HIP documentation for
-   `hiprtcCompileProgram()` for available options.
+   ``hiprtcCompileProgram()`` for available options.
 
 
 Multicore
@@ -942,7 +942,7 @@ the compiled Futhark program. Specifically, the manifest contains:
      * The operations ``index``, ``shape``, ``zip``.
 
      * The fields, which will be the fields of the element type, but
-       with the dimensions preprended. These are the types of the
+       with the dimensions prepended. These are the types of the
        arrays that should be passed to the ``zip`` function.
 
    * For other opaques that are actually arrays:
