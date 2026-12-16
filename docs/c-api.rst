@@ -930,6 +930,18 @@ the compiled Futhark program. Specifically, the manifest contains:
     * The name of the C *new* function for creating a record from
       field values.
 
+  * For opaques that are actually sum types (see :ref:`sums`):
+
+    * The name of the C function that returns the number of the variant of a
+      value (see :c:func:`futhark_variant_opaque_t`).
+
+    * The list of variants, each with its name, the types of its payload, and
+      the names of its *construct* and *destruct* functions (see
+      :c:func:`futhark_new_opaque_t_foo` and
+      :c:func:`futhark_destruct_opaque_t_foo`). The variants are numbered by
+      their position in this list, and the payload ordering is the one expected
+      by the *construct* function.
+
   * For opaques that are actually arrays of records:
 
     * The element type and rank.

@@ -98,6 +98,7 @@
                                       "items": {
                                           "type": "object",
                                           "properties": {
+                                              "name": {"type": "string"},
                                               "construct": {"type": "string"},
                                               "destruct": {"type": "string"},
                                               "payload": {"type": "array",
