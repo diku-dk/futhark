@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   backends. Similar, the command line option `--nvrtc-option` is now
   ``--build-option`.
 
+* The server command `new` is now `new_record`.
+
 ### Fixed
 
 ## [0.30.1]

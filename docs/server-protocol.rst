@@ -248,7 +248,7 @@ line will contain the name of the field, followed by a space, followed by the
 type of the field.  Note that the type name can contain spaces.  The order of
 fields is significant, as it is the one expected by the ``new_record`` command.
 
-``new`` *v0* *type* *v1* ... *vN*
+``new_record`` *v0* *type* *v1* ... *vN*
 .................................
 
 Create a new variable *v0* of type *type*, which must be a record type with *N*

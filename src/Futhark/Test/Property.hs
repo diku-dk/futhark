@@ -335,7 +335,7 @@ automaticGenerator srv candidate genTy size rng = do
             Nothing -> do
               freeVars srv [candidate]
               cmdErrorHandlerM ("Failed to pack record " <> candidate <> ": ") $
-                cmdNew srv candidate genTy fieldVarNames
+                cmdNewRecord srv candidate genTy fieldVarNames
 
               freeVars srv fieldVarNames
               pure Nothing

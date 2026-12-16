@@ -1275,7 +1275,7 @@ void cmd_project(struct server_state *s, const char *args[]) {
   }
 }
 
-void cmd_new(struct server_state *s, const char *args[]) {
+void cmd_new_record(struct server_state *s, const char *args[]) {
   const char *to_name = get_arg(args, 0);
   const char *type_name = get_arg(args, 1);
   const struct type *type = get_type(s, type_name);
@@ -1602,8 +1602,8 @@ void process_line(struct server_state *s, char *line) {
     cmd_variants(s, tokens+1);
   } else if (strcmp(command, "variant") == 0) {
     cmd_variant(s, tokens+1);
-  } else if (strcmp(command, "new") == 0) {
-    cmd_new(s, tokens+1);
+  } else if (strcmp(command, "new_record") == 0) {
+    cmd_new_record(s, tokens+1);
   } else if (strcmp(command, "construct") == 0) {
     cmd_construct(s, tokens+1);
   } else if (strcmp(command, "destruct") == 0) {

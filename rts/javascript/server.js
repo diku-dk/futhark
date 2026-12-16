@@ -607,7 +607,7 @@ class Server {
     }
   }
 
-  async _cmd_new(args) {
+  async _cmd_new_record(args) {
     var dst = this._get_arg(args, 0);
     var tname = this._get_arg(args, 1);
     this._check_new_var(dst);
@@ -720,7 +720,7 @@ class Server {
     case 'zip': return this._cmd_zip(args);
     case 'unzip': return this._cmd_unzip(args);
     case 'fields': return this._cmd_fields(args);
-    case 'new': return this._cmd_new(args);
+    case 'new_record': return this._cmd_new_record(args);
     case 'project': return this._cmd_project(args);
     case 'variants': return this._cmd_variants(args);
     case 'construct': return this._cmd_construct(args);

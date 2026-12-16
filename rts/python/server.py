@@ -424,7 +424,7 @@ class Server:
         for f, t in self._record_fields(self._get_arg(args, 0)):
             print(f, t)
 
-    def _cmd_new(self, args):
+    def _cmd_new_record(self, args):
         dst = self._get_arg(args, 0)
         tname = self._get_arg(args, 1)
         self._check_new_var(dst)
@@ -545,7 +545,7 @@ class Server:
         "zip": _cmd_zip,
         "unzip": _cmd_unzip,
         "fields": _cmd_fields,
-        "new": _cmd_new,
+        "new_record": _cmd_new_record,
         "project": _cmd_project,
         "variants": _cmd_variants,
         "construct": _cmd_construct,
