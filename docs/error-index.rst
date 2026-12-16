@@ -184,31 +184,41 @@ Alternatively, we could duplicate the expression producing the array:
 "Argument of functional type ... contains consumption"
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-This error occurs when we have a higher-order function that expects a
-function that does *not* consume its arguments, and we pass it one
-that does:
+This error occurs when an argument of functional type performs
+consumption when it is evaluated.  The most common case is partial
+application of a function that consumes its argument:
 
 .. code-block:: futhark
 
   def apply 'a 'b (f: a -> b) (x: a) = f x
 
-  def consume (xs: *[]i32) = xs with [0] = 0
+  def update (xs: *[]i32) (i: i64) = xs with [i] = 0
 
-  def f (arr: *[]i32) = apply consume arr
+  def f (xs: *[]i32) = apply (update xs) 0
 
-We can fix this by changing ``consume`` so that it does not have to
-consume its argument, by adding a ``copy``:
+Evaluating ``update xs`` consumes ``xs`` and produces a function.
+Defunctionalisation would cause every application of that function
+inside ``apply`` to consume ``xs``, which is a violation of the safety
+requirements for :ref:`in-place updates <in-place-updates>`.
 
-.. code-block:: futhark
-
-  def consume (xs: []i32) = copy xs with [0] = 0
-
-Or we can create a variant of ``apply`` that accepts a consuming
-function:
+We can fix this by passing the consumed array as an ordinary argument,
+and using a variant of ``apply`` that accepts a consuming function:
 
 .. code-block:: futhark
 
   def apply 'a 'b (f: *a -> b) (x: *a) = f x
+
+  def update (i: i64) (xs: *[]i32) = xs with [i] = 0
+
+  def f (xs: *[]i32) = apply (update 0) xs
+
+Or we can move the consumption inside the function by adding a
+``copy``, at the cost of copying the array whenever the function is
+applied:
+
+.. code-block:: futhark
+
+  def f (xs: []i32) = apply (\i -> update (copy xs) i) 0
 
 .. _size-expression-bind:
 
@@ -429,30 +439,30 @@ an :term:`unknown size`.  Somewhat contrived example:
 
 .. code-block:: futhark
 
-  def f (x: bool) =
-    let n = if x then 10 else 20
-    in \(y: [n]bool) -> ...
+  def f (xs: []i32) =
+    let ys = filter (>0) xs
+    in \(y: [length ys]bool) -> true
 
-The above constructs a function that accepts an array of size 10 or
-20, based on the value of ``x`` argument.  But the type of ``f true``
-by itself would be ``?[n].[n]bool -> bool``, where the ``n`` is
-unknown.  There is no way to construct an array of the right size, so
-the type checker rejects this program. (In a fully dependently typed
-language, the type would have been ``[10]bool -> bool``, but Futhark
-does not do any type-level computation.)
+The above constructs a function that accepts an array whose size is the
+number of positive elements in ``xs``.  But ``ys`` is bound inside
+``f``, so the size ``length ys`` cannot be expressed in the type of
+``f``, and becomes unknown.  The type of ``f xs`` by itself would be
+``?[n].[n]bool -> bool``, where the ``n`` is unknown.  There is no way
+to construct an array of the right size, so the type checker rejects
+this program.
 
 In most cases, this error means you have done something you didn't
-actually mean to.  However, in the case that that the above really is
-what you intend, the workaround is to make the function fully
-polymorphic, and then perform a size coercion to the desired size
-inside the function body itself:
+actually mean to.  However, in the case that the above really is what
+you intend, the workaround is to make the function fully polymorphic,
+and then perform a size coercion to the desired size inside the
+function body itself:
 
 .. code-block:: futhark
 
-  def f (x: bool) =
-    let n = if x then 10 else 20
+  def f (xs: []i32) =
+    let ys = filter (>0) xs
     in \(y_any: []bool) ->
-         let y = y_any :> [n]bool
+         let y = y_any :> [length ys]bool
          in true
 
 This requires a check at run-time, but it is the only way to
