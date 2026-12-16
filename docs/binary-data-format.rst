@@ -77,3 +77,17 @@ representation.
 
 Values of type ``bool`` are encoded with a byte each.  The results are
 undefined if this byte is not either 0 or 1.
+
+Multiple values
+~~~~~~~~~~~~~~~
+
+A file (or stream) can contain multiple values, simply by concatenating their
+byte representations. Any (ASCII) whitespace characters in between are ignored.
+
+Opaque values
+~~~~~~~~~~~~~
+
+Futhark values, such as tuples or sum types, that do not directly correspond to
+any of the above types are stored as multiple values. Their exact format is
+unspecified, although their stored representation can be read as a sequence of
+binary values.

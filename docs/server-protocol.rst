@@ -95,7 +95,8 @@ types *t1* to *tN*, which must not already exist.
 ``store`` *file* *v1* ... *vN*
 ..............................
 
-Store the *N* values in variables *v1* to *vN* in *file*.
+Store the *N* values in variables *v1* to *vN* in *file*, using the binary data
+format.
 
 ``free`` *v1* ... *vN*
 ......................
