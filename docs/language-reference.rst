@@ -354,14 +354,6 @@ A built-in operator can be shadowed (i.e. a new ``+`` can be defined).
 This will result in the built-in polymorphic operator becoming
 inaccessible, except through the ``intrinsics`` module.
 
-An infix operator can also be defined with prefix notation, like an
-ordinary function, by enclosing it in parentheses::
-
-  def (+) (x: i32) (y: i32) = x - y
-
-This is necessary when defining operators that take type or shape
-parameters.
-
 .. _entry-points:
 
 Entry Points
