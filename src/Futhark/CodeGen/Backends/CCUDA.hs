@@ -44,7 +44,7 @@ mkBoilerplate cuda_program macros kernels types failures = do
     types
     failures
 
-  GC.headerDecl GC.InitDecl [C.cedecl|void futhark_context_config_add_nvrtc_option(struct futhark_context_config *cfg, const char* opt);|]
+  GC.headerDecl GC.InitDecl [C.cedecl|void futhark_context_config_add_build_option(struct futhark_context_config *cfg, const char* opt);|]
   GC.headerDecl GC.InitDecl [C.cedecl|void futhark_context_config_set_device(struct futhark_context_config *cfg, const char* s);|]
   GC.headerDecl GC.InitDecl [C.cedecl|const char* futhark_context_config_get_program(struct futhark_context_config *cfg);|]
   GC.headerDecl GC.InitDecl [C.cedecl|void futhark_context_config_set_program(struct futhark_context_config *cfg, const char* s);|]
@@ -96,11 +96,11 @@ cliOptions =
              optionAction = [C.cstm|futhark_context_config_load_ptx_from(cfg, optarg);|]
            },
          Option
-           { optionLongName = "nvrtc-option",
+           { optionLongName = "build-option",
              optionShortName = Nothing,
              optionArgument = RequiredArgument "OPT",
              optionDescription = "Add an additional build option to the string passed to NVRTC.",
-             optionAction = [C.cstm|futhark_context_config_add_nvrtc_option(cfg, optarg);|]
+             optionAction = [C.cstm|futhark_context_config_add_build_option(cfg, optarg);|]
            }
        ]
 

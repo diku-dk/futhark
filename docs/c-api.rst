@@ -676,6 +676,13 @@ Exotic
 
 The following functions are not interesting to most users.
 
+.. c:function:: void futhark_context_config_add_build_option(struct futhark_context_config *cfg, const char *opt)
+
+   Add a build option to the kernel compiler. The options are passed to
+   ``clBuildProgram`` for ``opencl``, ``nvrtcCompileProgram`` for ``cuda``, and
+   ``hiprtcCompileProgram`` for ``hip``. See the documentation for these
+   functions for the available options.
+
 .. c:function:: void futhark_context_config_set_default_thread_block_size(struct futhark_context_config *cfg, int size)
 
    Set the default number of work-items in a thread block.
@@ -768,11 +775,6 @@ Exotic
 The following functions are used for debugging generated code or
 advanced usage.
 
-.. c:function:: void futhark_context_config_add_build_option(struct futhark_context_config *cfg, const char *opt)
-
-   Add a build option to the OpenCL kernel compiler.  See the OpenCL
-   specification for ``clBuildProgram`` for available options.
-
 .. c:function:: void futhark_context_config_dump_binary_to(struct futhark_context_config *cfg, const char *s);
 
    During :c:func:`futhark_context_new`, after the embedded program has been
@@ -811,11 +813,6 @@ Exotic
 The following functions are used for debugging generated code or
 advanced usage.
 
-.. c:function:: void futhark_context_config_add_nvrtc_option(struct futhark_context_config *cfg, const char *opt)
-
-   Add a build option to the NVRTC compiler.  See the CUDA
-   documentation for ``nvrtcCompileProgram`` for available options.
-
 .. c:function:: void futhark_context_config_dump_ptx_to(struct futhark_context_config *cfg, const char *path)
 
    During :c:func:`futhark_context_new`, dump the generated PTX code
@@ -829,19 +826,8 @@ advanced usage.
 HIP
 ---
 
-The following API functions are available when using the ``hip``
-backend.
-
-Exotic
-~~~~~~
-
-The following functions are used for debugging generated code or
-advanced usage.
-
-.. c:function:: void futhark_context_config_add_build_option(struct futhark_context_config *cfg, const char *opt)
-
-   Add a build option to the HIP kernel compiler. See the HIP documentation for
-   ``hiprtcCompileProgram()`` for available options.
+No functions beyond the general GPU backend functions are available when using
+the ``hip`` backend.
 
 
 Multicore

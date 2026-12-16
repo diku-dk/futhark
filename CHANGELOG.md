@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 
+* `cuda` backend: `futhark_context_config_add_nvrtc_option()` has been renamed
+  to `futhark_context_config_add_build_option()`, in consistency with other GPU
+  backends. Similar, the command line option `--nvrtc-option` is now
+  ``--build-option`.
+
 ### Fixed
 
 ## [0.30.1]

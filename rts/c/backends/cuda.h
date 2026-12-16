@@ -84,8 +84,8 @@ struct futhark_context_config {
   // Uniform fields above.
 
   char* program;
-  int num_nvrtc_opts;
-  char* *nvrtc_opts;
+  int num_build_opts;
+  char* *build_opts;
 
   char* preferred_device;
   int preferred_device_num;
@@ -100,9 +100,9 @@ struct futhark_context_config {
 };
 
 static void backend_context_config_setup(struct futhark_context_config *cfg) {
-  cfg->num_nvrtc_opts = 0;
-  cfg->nvrtc_opts = (char**) malloc(sizeof(char*));
-  cfg->nvrtc_opts[0] = NULL;
+  cfg->num_build_opts = 0;
+  cfg->build_opts = (char**) malloc(sizeof(char*));
+  cfg->build_opts[0] = NULL;
 
   cfg->program = strconcat(gpu_program);
 
@@ -123,21 +123,21 @@ static void backend_context_config_setup(struct futhark_context_config *cfg) {
 }
 
 static void backend_context_config_teardown(struct futhark_context_config* cfg) {
-  for (int i = 0; i < cfg->num_nvrtc_opts; i++) {
-    free(cfg->nvrtc_opts[i]);
+  for (int i = 0; i < cfg->num_build_opts; i++) {
+    free(cfg->build_opts[i]);
   }
-  free(cfg->nvrtc_opts);
+  free(cfg->build_opts);
   free(cfg->dump_ptx_to);
   free(cfg->load_ptx_from);
   free(cfg->preferred_device);
   free(cfg->program);
 }
 
-void futhark_context_config_add_nvrtc_option(struct futhark_context_config *cfg, const char *opt) {
-  cfg->nvrtc_opts[cfg->num_nvrtc_opts] = strdup(opt);
-  cfg->num_nvrtc_opts++;
-  cfg->nvrtc_opts = (char **) realloc(cfg->nvrtc_opts, (cfg->num_nvrtc_opts + 1) * sizeof(char *));
-  cfg->nvrtc_opts[cfg->num_nvrtc_opts] = NULL;
+void futhark_context_config_add_build_option(struct futhark_context_config *cfg, const char *opt) {
+  cfg->build_opts[cfg->num_build_opts] = strdup(opt);
+  cfg->num_build_opts++;
+  cfg->build_opts = (char **) realloc(cfg->build_opts, (cfg->num_build_opts + 1) * sizeof(char *));
+  cfg->build_opts[cfg->num_build_opts] = NULL;
 }
 
 void futhark_context_config_set_device(struct futhark_context_config *cfg, const char *s) {
@@ -861,7 +861,7 @@ int backend_context_setup(struct futhark_context* ctx) {
 
   ctx->error = cuda_module_setup(ctx,
                                  ctx->cfg->program,
-                                 (const char**)ctx->cfg->nvrtc_opts,
+                                 (const char**)ctx->cfg->build_opts,
                                  ctx->cfg->cache_fname);
 
   if (ctx->error != NULL) {
