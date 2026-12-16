@@ -889,7 +889,7 @@ the compiled Futhark program. Specifically, the manifest contains:
   * A list of all *inputs*, including their type (as a name) and
     *whether they are consuming*.
 
-  * The *outputs*, including its type (as a name) and whether it is *fresh*.
+  * The *output*, including its type (as a name) and whether it is *fresh*.
 
   * A list of all *tuning parameters* that can influence the execution
     of this entry point.  These are not necessarily unique to the
