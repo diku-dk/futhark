@@ -497,12 +497,10 @@ construct a Futhark array from a ``cl_mem``::
 
   struct futhark_i32_1d *futhark_new_raw_i32_1d(struct futhark_context *ctx,
                                                 cl_mem data,
-                                                int offset,
-                                                int dim0);
+                                                int64_t dim0);
 
-This function *does* copy the provided memory into fresh internally
-allocated memory.  The array is assumed to be stored in row-major form
-``offset`` bytes into the memory region.
+This function does *not* copy the provided memory into fresh internally
+allocated memory. The array is assumed to be stored in row-major form.
 
 See also :ref:`futhark-opencl(1)`.
 

@@ -336,7 +336,7 @@ parentheses and suffixing the parameters, as an ordinary function::
 This is necessary when defining a polymorphic operator.
 
 A valid operator name is a non-empty sequence of characters chosen
-from the string ``"+-*/%=!><&^"``.  The fixity of an operator is
+from the string ``"+-*/%=!><&^|"``.  The fixity of an operator is
 determined by its first characters, which must correspond to a
 built-in operator.  Thus, ``+^`` binds like ``+``, whilst ``*^`` binds
 like ``*``.  The longest such prefix is used to determine fixity, so
@@ -696,7 +696,7 @@ Each field may only be defined once.
 Return the element at the given position in the array.  The index may
 be a comma-separated list of indexes instead of just a single index.
 If the number of indices given is less than the rank of the array, an
-array is returned.  The index may be of any unsigned integer type.
+array is returned.  The index may be of any integer type.
 
 The array ``a`` must be a variable name or a parenthesised expression.
 Furthermore, there *may not* be a space between ``a`` and the opening
@@ -854,11 +854,11 @@ The predefined operators and their semantics are:
   ``^``, ``&``, ``|``, ``>>``, ``<<``
 
     Bitwise operators on integers, respectively bitwise xor, and, or, arithmetic
-    shift right and left, and logical shift right. The shift count is taken
-    modulo the bit width of the integer type.
+    shift right and left. The shift count is taken modulo the bit width of the
+    integer type.
 
     Note that, unlike in C, bitwise operators have *higher* priority
-    than arithmetic operators.  This means that ``x & y == z`` is
+    than comparison operators.  This means that ``x & y == z`` is
     understood as ``(x & y) == z``, rather than ``x & (y == z)`` as it
     would in C.  Note that the latter is a type error in Futhark
     anyhow.
@@ -869,7 +869,7 @@ The predefined operators and their semantics are:
 
   ``<``, ``<=``.  ``>``, ``>=``
 
-    Company any two values of numeric type for equality.
+    Compare any two values of numeric type for ordering.
 
   ```qualname```
 
@@ -910,9 +910,7 @@ declarations, the correctness of the shape declarations is checked at
 run-time.
 
 Due to ambiguities, this syntactic form cannot appear as an array
-index expression unless it is first enclosed in parentheses.  However,
-as an array index must always be of type ``i64``, there is never a
-reason to put an explicit type ascription there.
+index expression unless it is first enclosed in parentheses.
 
 ``e :> t``
 ..........
@@ -1037,7 +1035,7 @@ environment.  I.e., ``loop (x) = ...`` is equivalent to ``loop (x = x)
 ``loop pat = initial for x < n do loopbody``
 ............................................
 
-Equivalent to ``loop (pat = initial) for x in [0..1..<n] do loopbody``.
+Equivalent to ``loop (pat = initial) for x in 0..1..<n do loopbody``.
 
 ``loop pat = initial while cond do loopbody``
 ...............................................
@@ -1231,13 +1229,13 @@ There are cases where the type checker cannot assign a precise size to
 the result of some operation.  For example, the type of ``filter``
 is::
 
-  val filter [n] 'a : (a -> bool) -> [n]t -> ?[m].[m]t
+  val filter [n] 'a : (a -> bool) -> [n]a -> ?[m].[m]a
 
 The function returns of an array of *some existential size* ``m``, but
 it cannot be known in advance.
 
 When an application ``filter p xs`` is found, the result will be of
-type ``[k]t``, where ``k`` is a fresh *unknown size* that is
+type ``[k]a``, where ``k`` is a fresh *unknown size* that is
 considered distinct from every other size in the program.  It is
 sometimes necessary to perform a size coercion (see `Size coercion`_)
 to convert an unknown size to a known size.
@@ -1271,7 +1269,7 @@ Compound expression used as range bound
 .......................................
 
 While a simple range expression such as ``0..<n`` can be assigned type
-``[n]i32``, a range expression ``0..<(n+1)`` will give produce an
+``[n]i64``, a range expression ``0..<(n+1)`` will give produce an
 unknown size.
 
 Complex slicing
@@ -1343,7 +1341,7 @@ Size coercion, written with ``:>``, can be used to perform a
 runtime-checked coercion of one size to another.  This can be useful
 as an escape hatch in the size type system::
 
-  def concat_to 'a (m: i32) (a: []a) (b: []a) : [m]a =
+  def concat_to 'a (m: i64) (a: []a) (b: []a) : [m]a =
     a ++ b :> [m]a
 
 .. _causality:
@@ -1404,7 +1402,7 @@ When constructing a value of a sum type, the compiler must still be
 able to determine the size of the constructors that are *not* used.
 This is illegal::
 
-  type sum = #foo ([]i32) | #bar ([]i32)
+  type~ sum = #foo ([]i32) | #bar ([]i32)
 
   def main (xs: *[]i32) =
     let v : sum = #foo xs
@@ -1440,7 +1438,7 @@ non-existential sizes, which means they must be the same for every
 application of the function.  In contrast, this is the type of the
 pipeline operator::
 
-  val (|>) '^a -> '^b : a -> (a -> b) -> b
+  val (|>) '^a '^b : a -> (a -> b) -> b
 
 The provided function can return something with an existential size
 (such as ``filter``).
@@ -1485,11 +1483,11 @@ When defining a function parameter we can mark it as *consuming* by prefixing it
 with an asterisk. For a return type, we can mark it as *fresh* by prefixing it
 with an asterisk. For example::
 
-  def modify (a: *[]i32) (i: i32) (x: i32): *[]i32 =
+  def modify (a: *[]i32) (i: i64) (x: i32): *[]i32 =
     a with [i] = a[i] + x
 
 A parameter that is not consuming is called *observing*.  In the
-parameter declaration ``a: *[i32]``, the asterisk means that the
+parameter declaration ``a: *[]i32``, the asterisk means that the
 function ``modify`` has been given "ownership" of the array ``a``,
 meaning that any caller of ``modify`` will never reference array ``a``
 after the call again.  This allows the ``with`` expression to perform
@@ -1581,7 +1579,7 @@ Modules
 -------
 
 .. productionlist::
-   mod_bind: "module" `name` `mod_param`* "=" [":" `mod_type_exp`] "=" `mod_exp`
+   mod_bind: "module" `name` `mod_param`* [":" `mod_type_exp`] "=" `mod_exp`
    mod_param: "(" `name` ":" `mod_type_exp` ")"
    mod_type_bind: "module" "type" `name` "=" `mod_type_exp`
 

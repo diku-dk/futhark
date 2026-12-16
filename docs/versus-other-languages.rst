@@ -186,7 +186,7 @@ module system, do type names have any significance.
 
 Size parameters can also be passed::
 
-  type vector [n] t = [n]t
+  type vector [n] 't = [n]t
   type i32matrix [n][m] = [n] (vector [m] i32)
 
 Note that for an actual array type, the dimensions come *before* the

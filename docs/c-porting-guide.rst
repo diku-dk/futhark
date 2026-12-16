@@ -47,7 +47,7 @@ names.  Note however that the Futhark ``/`` and ``%`` operators for
 integers round towards negative infinity, whereas their counterparts
 in C round towards zero.  You can write ``//`` and ``%%`` if you want
 the C behaviour.  There is no difference if both operands are
-non-zero, but ``//`` and ``%%`` may be slightly faster.  For unsigned
+non-negative, but ``//`` and ``%%`` may be slightly faster.  For unsigned
 numbers, they are exactly the same.
 
 Variable Mutation

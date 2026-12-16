@@ -191,7 +191,7 @@ Sum Types
 ~~~~~~~~~
 
 A sum type value is represented as a tuple containing all the payload
-components in order, prefixed with an ``i8`` tag to identify the
+components in order, prefixed with a ``u8`` tag to identify the
 constructor.  For example,
 
 .. code-block:: futhark
@@ -202,7 +202,7 @@ would be represented as a tuple of type
 
 .. code-block:: futhark
 
-   (i8, i32, bool, i32)
+   (u8, i32, bool, i32)
 
 where the value
 
@@ -226,7 +226,7 @@ the following:
 
 .. code-block:: futhark
 
-   (i8, i32, bool)
+   (u8, i32, bool)
 
 The types must be the *same* for deduplication to take place - despite
 `i32` and `f32` being of the same size, they cannot be assigned the
@@ -260,7 +260,7 @@ arrays in their payloads.
 Unary sum types
 !!!!!!!!!!!!!!!
 
-As an optimisation, the ``i8`` tag is elided when a sum type has only a single
+As an optimisation, the ``u8`` tag is elided when a sum type has only a single
 constructor. This means you can always use unary sum types with zero overhead.
 
 Functions
@@ -428,14 +428,15 @@ measure which is faster.
 Inlining
 --------
 
-The compiler currently inlines all functions at their call site,
-unless they have been marked with the ``noinline`` attribute (see
-:ref:`attributes`).  This can lead to code explosion, which mostly
-results in slow compile times, but can also affect run-time
-performance.  In many cases this is currently unavoidable, but
-sometimes the program can be rewritten such that instead of calling
-the same function in multiple places, it is called in a single place,
-in a loop.  E.g. we might rewrite ``f x (f y (f z v))`` as:
+The compiler currently inlines most functions at their call site, unless they
+have been marked with the ``noinline`` attribute (see :ref:`attributes`). In
+particular, all nonscalar functions nested inside SOACs are inlined, as well as
+all functions used in differentiation operators. This can lead to code
+explosion, which mostly results in slow compile times, but can also affect
+run-time performance. In many cases this is currently unavoidable, but sometimes
+the program can be rewritten such that instead of calling the same function in
+multiple places, it is called in a single place, in a loop. E.g. we might
+rewrite ``f x (f y (f z v))`` as:
 
 .. code-block:: futhark
 

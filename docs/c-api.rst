@@ -3,10 +3,10 @@
 C API Reference
 ===============
 
-A Futhark program ``futlib.fut`` compiled to a C library with the
-``--library`` command line option produces two files: ``futlib.c`` and
-``futlib.h``.  The API provided in the ``.h`` file is documented in
-the following.
+A Futhark program ``futlib.fut`` compiled to a C library with the ``--library``
+command line option produces three files: ``futlib.c``, ``futlib.h``, and
+``futlib.json``. The API provided in the ``.h`` file is documented in the
+following.
 
 The ``.h`` file can be included by a C++ source file to access the
 functions (``extern "C"`` is added automatically), but the ``.c`` file
@@ -669,7 +669,7 @@ The following API functions are available when using the ``opencl``,
    * 2: use managed memory if the device claims to support it (the
      default on ``cuda``).
 
-   Currently this setting has effect on OpenCL.
+   Currently this setting has no effect on OpenCL.
 
 Exotic
 ~~~~~~
@@ -821,8 +821,19 @@ advanced usage.
 HIP
 ---
 
-No functions beyond the general GPU backend functions are available when using
-the ``hip`` backend.
+The following API functions are available when using the ``hip``
+backend.
+
+Exotic
+~~~~~~
+
+The following functions are used for debugging generated code or
+advanced usage.
+
+.. c:function:: void futhark_context_config_add_build_option(struct futhark_context_config *cfg, const char *opt)
+
+   Add a build option to the HIP kernel compiler. See the HIP documentation for
+   `hiprtcCompileProgram()` for available options.
 
 
 Multicore
