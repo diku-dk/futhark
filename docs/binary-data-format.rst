@@ -12,9 +12,6 @@ and its current limitations. The input formats (whether textual or binary) are
 not used for Futhark programs compiled to libraries, which instead use whichever
 format is supported by their host language.
 
-Currently reading binary input is only supported for compiled programs.
-It is *not* supported for ``futhark run``.
-
 You can generate random data in the binary format with ``futhark
 dataset`` (:ref:`futhark-dataset(1)`).  This tool can also be used to
 convert between binary and textual data.
