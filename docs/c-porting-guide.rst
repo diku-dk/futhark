@@ -136,7 +136,7 @@ Note the heavy use of type conversion and type suffixes for constants.
 This is necessary due to Futhark's lack of implicit conversions.  Note
 also the conspicuous way in which the ``do``-loop is written - the
 result of a loop iteration consists of variables whose names are
-identical to those of the merge parameters.
+identical to those of the loop parameters.
 
 This program can still be massaged to make it more idiomatic Futhark -
 for example, the variable ``t`` only serves to store the old value of
@@ -170,9 +170,9 @@ expression above would be translated as::
   let a[i,j] = foo in
   ...
 
-C programs usually first allocate an array, then enter a loop to
-provide its initial values.  This is not possible in Futhark -
-consider whether you can write it as a ``replicate``, an ``iota``, or
-a ``map``.  In the worst case, use ``replicate`` to obtain an array of
-the desired size, then use a ``do``-loop with in-place updates to
-initialise it (but note that this will run strictly sequentially).
+C programs usually first allocate an array, then enter a loop to provide its
+initial values. This is not possible in Futhark - consider whether you can write
+it as a ``replicate``, an ``iota``, or a ``map``. In the worst case, use
+``replicate`` to obtain an array of the desired size, then use a ``loop`` with
+in-place updates to initialise it (but note that this will run strictly
+sequentially).
