@@ -124,6 +124,9 @@ library
       Futhark.AD.Rev.Reduce
       Futhark.AD.Rev.Scan
       Futhark.AD.Rev.SOAC
+      Futhark.AD.SpJac
+      Futhark.AD.SpJac.SpJacM
+      Futhark.AD.SpJac.ScalEnv
       Futhark.Analysis.AccessPattern
       Futhark.Analysis.AlgSimplify
       Futhark.Analysis.Alias
@@ -372,6 +375,7 @@ library
       Futhark.Optimise.Unstream
       Futhark.Pass
       Futhark.Pass.AD
+      Futhark.Pass.SpAD
       Futhark.Pass.AddGlobalParams
       Futhark.Pass.ExpandAllocations
       Futhark.Pass.ExplicitAllocations
@@ -413,6 +417,13 @@ library
       Futhark.SoP.RefineRanges
       Futhark.SoP.SoP
       Futhark.SoP.Util
+      Futhark.SoP.ComplexSym.Algebra
+      Futhark.SoP.ComplexSym.All2AllDriver
+      Futhark.SoP.ComplexSym.BinaryRules
+      Futhark.SoP.ComplexSym.Solve
+      Futhark.SoP.ComplexSym.Symbol
+      Futhark.SoP.ComplexSym.UnaryRules
+      Futhark.SoP.ComplexSym.Util
       Futhark.Test
       Futhark.Test.Spec
       Futhark.Test.Values

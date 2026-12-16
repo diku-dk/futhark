@@ -37,6 +37,7 @@ import Futhark.Optimise.Unstream
 -- import Futhark.Optimise.FuseIntraScatter
 import Futhark.Optimise.IntraShm2Reg
 import Futhark.Pass.AD
+import Futhark.Pass.SpAD(applySpAD)
 import Futhark.Pass.AddGlobalParams
 import Futhark.Pass.ExpandAllocations
 import Futhark.Pass.ExplicitAllocations.GPU qualified as GPU
@@ -75,7 +76,8 @@ standardPipeline =
 adPipeline :: Pipeline SOACS SOACS
 adPipeline =
   passes
-    [ applyAD,
+    [ applySpAD,
+      applyAD,
       simplifySOACS,
       performCSE True,
       fuseSOACs Nothing,
