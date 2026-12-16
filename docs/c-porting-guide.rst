@@ -107,18 +107,18 @@ is just reuse of variable space.  This can usually be done by checking
 whether a variable is read before it is written in any given
 iteration - if not, then it is not true mutation.  The variables that
 change value from one iteration of the loop to the next will need to
-be maintained as *merge parameters* of the Futhark ``do``-loop.
+be maintained as *loop parameters* of the Futhark ``loop`` expression.
 
 The Futhark program resulting from a straightforward port looks as
 follows:
 
 .. code-block:: futhark
 
-  let main(a: u16): u32 =
+  def main(a: u16): u32 =
     let b = 0x10001u32
     let u = 0i32
     let v = 1i32 in
-    let (_,_,u,_) = loop ((a,b,u,v)) while a > 0u16 do
+    let (_,_,u,_) = loop (a,b,u,v) while a > 0u16 do
       let q = b / u32.u16(a)
       let r = b % u32.u16(a)
 
