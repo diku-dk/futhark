@@ -13,6 +13,7 @@ with pkgs;
   # needed for literate tests
   imagemagick
   ffmpeg
+  gnuplot
 
   opencl-headers
   ocl-icd

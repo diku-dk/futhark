@@ -125,7 +125,8 @@ data Directive
   | DirectiveCovert Directive
   | DirectiveString UncheckedExp
   | DirectiveImg UncheckedExp ImgParams
-  | DirectivePlot UncheckedExp (Maybe (Int, Int))
+  | -- | The optional size is (width, height).
+    DirectivePlot UncheckedExp (Maybe (Int, Int))
   | DirectiveGnuplot UncheckedExp T.Text
   | DirectiveVideo UncheckedExp VideoParams
   | DirectiveAudio UncheckedExp AudioParams
@@ -148,7 +149,7 @@ pprDirective _ (DirectiveImg e params) =
     p s f pretty = do
       x <- f params
       Just $ s <> ": " <> pretty x
-pprDirective True (DirectivePlot e (Just (h, w))) =
+pprDirective True (DirectivePlot e (Just (w, h))) =
   PP.stack
     [ "> :plot2d " <> PP.pretty e <> ";",
       "size: (" <> PP.pretty w <> "," <> PP.pretty h <> ")"
