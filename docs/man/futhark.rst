@@ -22,14 +22,6 @@ documented below.
 COMMANDS
 ========
 
-futhark benchcmp [options...] FILE_A FILE_B
--------------------------------------------
-
-Compare two JSON files produced by the ``--json`` option of
-:ref:`futhark-bench(1)`.  ``FILE_A`` is the baseline and ``FILE_B`` is
-the new result; speedups greater than 1x mean ``FILE_B`` is faster.
-See :ref:`futhark-benchcmp(1)` for the full option reference.
-
 futhark check [-w] [--Werror] PROGRAM
 -------------------------------------
 
@@ -91,13 +83,6 @@ futhark imports PROGRAM
 -----------------------
 
 Print all non-builtin imported Futhark files to stdout, one per line.
-
-futhark lsp
------------
-
-Run an LSP (Language Server Protocol) server for Futhark that
-communicates on standard input.  There is no reason to run this by
-hand.  It is used by LSP clients to provide editor features.
 
 futhark query PROGRAM LINE COL
 ------------------------------
