@@ -134,7 +134,7 @@ follows:
 
 Note the heavy use of type conversion and type suffixes for constants.
 This is necessary due to Futhark's lack of implicit conversions.  Note
-also the conspicuous way in which the ``do``-loop is written - the
+also the conspicuous way in which the ``loop`` is written - the
 result of a loop iteration consists of variables whose names are
 identical to those of the loop parameters.
 
