@@ -129,7 +129,7 @@ instead of the usual decimal notation. Here, ``0x1.f`` evaluates to
    bindigit: "0" | "1"
 
 Compound Types and Values
-~~~~~~~~~~~~~~~~~~~~~~~~~
+-------------------------
 
 .. productionlist::
    type:   `qualname`
