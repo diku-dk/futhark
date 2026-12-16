@@ -90,7 +90,7 @@ documentation and in compiler output.
    Consumption
 
      If a value is passed for a *consuming* function parameter, that
-     value may no longer be used.  We say that a an expression is
+     value may no longer be used.  We say that an expression is
      *with consumption* if any values are consumed in the expression.
      This is banned in some cases where that expression might
      otherwise be evaluated multiple times. See
@@ -122,7 +122,7 @@ documentation and in compiler output.
 
    Elaboration
 
-     The process conducted out by the type checker, where it infers
+     The process carried out by the type checker, where it infers
      and inserts information not explicitly provided in the program.
      The most important part of this is type inference, but also
      includes various other things.
@@ -150,9 +150,10 @@ documentation and in compiler output.
    GPU backend
 
      A :term:`compiler backend` that ultimately produces GPU code. The backends
-     ``opencl`` and ``gpu`` are GPU backends.
+     ``opencl``, ``pyopencl``, ``hip``, ``cuda``, and ``webgpu`` are GPU
+     backends.
 
-   Higher-ranked type
+   Higher-kinded type
 
      A type that does not describe :term:`values <value>`.  Can be
      seen as a partially applied :term:`type constructor`.  Not
@@ -179,7 +180,7 @@ documentation and in compiler output.
    Irregular array
 
      An array where the elements do not have the same size.  For
-     example, ``[[1], [2,3]`` is irregular.  These are not supported
+     example, ``[[1], [2,3]]`` is irregular.  These are not supported
      in Futhark.
 
    Parametric module
@@ -312,19 +313,19 @@ documentation and in compiler output.
    Pattern
 
      A syntactical construct for decomposing a value into its
-     consituent parts. Patterns are used in function parameters,
+     constituent parts. Patterns are used in function parameters,
      ``let``-bindings, and ``match``. See :ref:`patterns`.
 
    Record
 
-     In Futhark, a record is a :term:`compound type` that associated field names
+     In Futhark, a record is a :term:`compound type` that associates field names
      with field types. ``{x:i32,y:bool}`` is an example of a record with two
      fields.
 
    Recursion
 
-     A function that calls itself.  Currently not supported in
-     Futhark.
+     A function that calls itself is recursive. The use of recursion is
+     discouraged in Futhark, as it is not compiled efficiently.
 
    Refutable pattern
 
@@ -395,7 +396,7 @@ documentation and in compiler output.
 
    Symbol
 
-     A lexical token that consts of symbolic (non-alphabetic
+     A lexical token that consists of symbolic (non-alphabetic
      characters), and can be bound to a value.  Infix operators such
      as ``+`` and ``/`` are symbols.  See also :term:`name`.
 
@@ -414,7 +415,7 @@ documentation and in compiler output.
 
      A shorthand for a longer type, e.g. ``type t = [100]i32``.  Can
      accept :term:`type parameters <type parameter>` and :term:`size
-     parameters <type parameter>`.  The definition is visible to
+     parameters <size parameter>`.  The definition is visible to
      users, unless hidden with a :term:`module ascription`.  See
      :ref:`typeabbrevs`.
 
@@ -427,11 +428,11 @@ documentation and in compiler output.
 
      A :term:`type abbreviation` or :term:`abstract type` that has at
      least one :term:`type parameter` or :term:`size parameter`.
-     Futhark does not support :term:`higher-ranked types
-     <higher-ranked type>`, so when referencing a type constructor in
+     Futhark does not support :term:`higher-kinded types
+     <higher-kinded type>`, so when referencing a type constructor in
      a :term:`type expression`, you must provide corresponding
      :term:`type arguments <type argument>` and :term:`size arguments
-     <size argument>` in an appopriate order.
+     <size argument>` in an appropriate order.
 
    Type expression
 
@@ -449,8 +450,8 @@ documentation and in compiler output.
 
    Uniform
 
-     Whether something is invariant :term:`invariant` to the enclosing
-     :term:`map nest`. The precise meaning depends on the thing is question, for
+     Whether something is :term:`invariant` to the enclosing
+     :term:`map nest`. The precise meaning depends on the thing in question, for
      example, we speak of :term:`uniform nested data parallelism` if the size
      (and control flow leading to) a parallel construct is invariant to the
      enclosing map nest, without considering the concrete values.
@@ -471,7 +472,7 @@ documentation and in compiler output.
    Value
 
      An object such as the integer ``123`` or the array ``[1,2,3]``.
-     Expressions variables are bound to values and all valid
+     Expression variables are bound to values and all valid
      expressions have a :term:`type` describing the form of values
      they can return.
 
