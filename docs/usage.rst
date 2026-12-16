@@ -58,8 +58,7 @@ to standard output.
 Only a subset of all Futhark values can be passed to an executable.
 Specifically, only primitives and arrays of primitive types are
 supported.  In particular, nested tuples and arrays of tuples are not
-permitted.  Non-nested tuples are supported as simply
-flat values.  This restriction is not present for Futhark programs
+permitted.  This restriction is not present for Futhark programs
 compiled to libraries.  If an entry point *returns* any such value,
 its printed representation is unspecified.  As a special case, an
 entry point is allowed to return a flat tuple.
@@ -232,10 +231,8 @@ Memory management is entirely manual.  Deallocation functions are
 provided for all types defined in the header file.  Everything
 returned by an entry point must be manually deallocated.
 
-For now, many internal errors, such as failure to allocate memory,
-will cause the function to ``abort()`` rather than return an error
-code.  However, all application errors (such as bounds and array size
-checks) will produce an error code.
+All application errors (such as bounds and array size checks) will produce an
+error code.
 
 C with OpenCL
 ~~~~~~~~~~~~~
