@@ -53,7 +53,7 @@ If ``input`` is preceded by ``random``, the text between the curly
 braces must consist of a sequence of Futhark types, including sizes in
 the case of arrays.  When ``futhark test`` is run, a file located in a
 ``data/`` subdirectory, containing values of the indicated types and
-shapes is, automatically constructed with :ref:`futhark-dataset(1)`.
+shapes, is automatically constructed with :ref:`futhark-dataset(1)`.
 Apart from sizes, integer constants (with or without type suffix), and
 floating-point constants (always with type suffix) are also permitted.
 
@@ -91,7 +91,7 @@ This section can contain arbitrary tags that classify the benchmark::
 
   tags { names... }
 
-Tag are sequences of alphanumeric characters, dashes, and underscores,
+Tags are sequences of alphanumeric characters, dashes, and underscores,
 with each tag separated by whitespace.  Any program with the
 ``disable`` tag is ignored by ``futhark test``.
 

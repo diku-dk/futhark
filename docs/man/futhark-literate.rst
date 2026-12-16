@@ -130,7 +130,9 @@ The following directives are supported:
   Creates a video from ``e``.  The optional parameters are lines of
   the form *key: value*:
 
-  * ``repeat: <true|false>``
+  * ``loop: <true|false>``
+
+  * ``autoplay: <true|false>``
 
   * ``fps: <int>``
 
@@ -185,7 +187,7 @@ The following directives are supported:
     Interpreted as black and white. ``false`` is black and ``true`` is
     white.
 
-* ``> :plot2d e[; size=(height,width)]``
+* ``> :plot2d e[; size: (width,height)]``
 
   Shows a plot generated with ``gnuplot`` of ``e``, which must be an
   expression of type ``([]t, []t)``, where ``t`` is some numeric type.
@@ -237,7 +239,7 @@ The following directives are supported:
 
   * ``[]f32`` and ``[]f64``
 
-    Interpreted as PCM signed/unsigned 32/64 bit floating-point audio. Should
+    Interpreted as PCM 32/64 bit floating-point audio. Should
     only contain values between ``-1.0`` and ``1.0``.
 
   For each type of input, it is also possible to give expressions with a

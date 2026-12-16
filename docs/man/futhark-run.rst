@@ -19,8 +19,6 @@ results on standard output.
 ``futhark run`` is very slow, and in practice only useful for testing,
 teaching, and experimenting with the language.  The ``#[trace]`` and
 ``#[break]`` attributes are fully supported in the interpreter.
-Tracing prints values to stdout in contrast to compiled code, which
-prints to stderr.
 
 OPTIONS
 =======
