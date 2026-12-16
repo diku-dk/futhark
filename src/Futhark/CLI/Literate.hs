@@ -286,7 +286,7 @@ parseVideoParams =
     parseParams params =
       choice
         [ choice
-            [pLoop params, pFPS params, pAutoplay params, pFormat params]
+            [pLoop params, pFPS params, pAutoplay params, pFormat params, pFile params]
             >>= parseParams,
           pure params
         ]
@@ -307,6 +307,10 @@ parseVideoParams =
       token "format:"
       s <- lexeme $ takeWhileP Nothing (not . isSpace)
       pure params {videoFormat = Just s}
+    pFile params = do
+      token "file:"
+      f <- parseFilePath
+      pure params {videoFile = Just f}
 
 parseAudioParams :: Parser AudioParams
 parseAudioParams =

@@ -11,3 +11,12 @@ format: gif
 ```
 
 ![](video-img/f1a78d77be28ef1a5de76f71fe3a4b91-video.gif)
+
+
+```
+> :video (moving_point, (10i64, 10i64), 50i64,);
+format: gif
+file: point.gif
+```
+
+![](video-img/point.gif)
