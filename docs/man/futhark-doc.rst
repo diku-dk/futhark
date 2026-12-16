@@ -60,7 +60,7 @@ EXAMPLES
  -- | Gratuitous re-implementation of `map`@term.
  --
  -- Does exactly the same.
- let mymap = ...
+ def mymap = ...
 
 SEE ALSO
 ========
