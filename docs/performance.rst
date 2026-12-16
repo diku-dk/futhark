@@ -122,35 +122,32 @@ balances overhead with exploitation of parallelism.
 GPU backends
 !!!!!!!!!!!!
 
-The GPU backends handle parallelism through an elaborate program
-transformation called *incremental flattening*.  The full details are
-beyond the scope of this document, but some properties are useful to
-know of.  `See this paper
-<https://futhark-lang.org/publications/ppopp19.pdf>`_ for more
-details.
+The GPU backends handle parallelism through an elaborate program transformation
+called *flattening*. The full details are beyond the scope of this document, but
+some properties are useful to know of. `See this paper
+<https://futhark-lang.org/publications/ppopp19.pdf>`_ for more details.
 
-The main restriction is that the GPU backends can only handle
-*regular* nested parallelism, meaning that the sizes of inner parallel
-dimensions are invariant to the outer parallel dimensions.  For
-example, this expression contains *irregular* nested parallelism:
+The GPU backends are best at handling *uniform* nested parallelism, meaning that
+the sizes of inner parallel dimensions are invariant to the outer parallel
+dimensions. For example, this expression contains *nonuniform* nested
+parallelism:
 
 .. code-block:: futhark
 
   map (\i -> reduce (+) 0 (iota i)) is
 
-This is because the size of the nested parallel construct is ``i``,
-and ``i`` has a different value for every iteration of the outer
-``map``.  The Futhark compiler will currently turn the irregular
-constructs (here, the ``reduce``) into a sequential loop.  Depending
-on how complicated the irregularity is, it may even refuse to generate
-code entirely.
+This is because the size of the nested parallel construct is ``i``, and ``i``
+has a different value for every iteration of the outer ``map``. The Futhark
+compiler can handle this, but the generated code is somewhat inefficient - the
+code above is turned into a segmented reduction, which is implemented with a
+``scan``.
 
-Incremental flattening is based on generating multiple code versions
-to cater to different classes of datasets.  At run-time, one of these
-versions will be picked for execution by comparing properties of the
-input (its size) with a *threshold parameter*.  These threshold
-parameters have sensible defaults, but for optimal performance, they
-can be tuned with :ref:`futhark-autotune(1)`.
+Futhark's flattening transformation also performs *incremental flattening*,
+which is based on generating multiple code versions to cater to different
+classes of datasets. At run-time, one of these versions will be picked for
+execution by comparing properties of the input (its size) with a *threshold
+parameter*. These threshold parameters have sensible defaults, but for optimal
+performance, they can be tuned with :ref:`futhark-autotune(1)`.
 
 Value Representation
 --------------------
@@ -415,15 +412,15 @@ maintain tuples of indexes into some other array.
 Small Arrays
 ------------
 
-The compiler assumes arrays are "large", which for example means that
-operations across them are worth parallelising.  It also means they
-are boxed and heap-allocated, even when the size is a small constant.
-This can cause unexpectedly bad performance when using small
-constant-size arrays (say, five elements or less).  Consider using
-tuples or records instead.  `This post
+The compiler assumes arrays are "large", which for example means that operations
+across them are worth parallelising. It also means they are sometimes boxed and
+heap-allocated, even when the size is a small constant, although exceptions
+exist. This can cause unexpectedly bad performance when using small
+constant-size arrays (say, five elements or less). Consider using tuples or
+records instead. `This post
 <https://futhark-lang.org/blog/2019-01-13-giving-programmers-what-they-want.html>`_
-contains more information on how and why.  If in doubt, try both and
-measure which is faster.
+contains more information on how and why. If in doubt, try both and measure
+which is faster.
 
 Inlining
 --------
