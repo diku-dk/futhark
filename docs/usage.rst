@@ -56,12 +56,11 @@ Futhark syntax.  A binary input format is also supported; see
 to standard output.
 
 Only a subset of all Futhark values can be passed to an executable.
-Specifically, only primitives and arrays of primitive types are
-supported.  In particular, nested tuples and arrays of tuples are not
-permitted.  This restriction is not present for Futhark programs
-compiled to libraries.  If an entry point *returns* any such value,
-its printed representation is unspecified.  As a special case, an
-entry point is allowed to return a flat tuple.
+Specifically, only primitives and arrays of primitive types are supported. In
+particular, tuples, sum types, and records are not permitted. This restriction
+is not present for Futhark programs compiled to libraries. If an entry point
+*returns* any such value, its printed representation is unspecified. As a
+special case, an entry point is allowed to return a flat tuple.
 
 Instead of compiling, there is also an interpreter, accessible as
 ``futhark run`` and ``futhark repl``.  The latter is an interactive
@@ -232,7 +231,8 @@ provided for all types defined in the header file.  Everything
 returned by an entry point must be manually deallocated.
 
 All application errors (such as bounds and array size checks) will produce an
-error code.
+error code. Most system-level errors will also be reported sensibly, but there
+are some "impossible" cases that cause the process to ``abort()`` or equivalent.
 
 C with OpenCL
 ~~~~~~~~~~~~~
