@@ -116,7 +116,7 @@ instead of the usual decimal notation. Here, ``0x1.f`` evaluates to
 
 .. productionlist::
    floatnumber: (`pointfloat` | `exponentfloat` | `hexadecimalfloat`) [`float_type`]
-   pointfloat: [`intpart`] `fraction`
+   pointfloat: `intpart` `fraction`
    exponentfloat: (`intpart` | `pointfloat`) `exponent`
    hexadecimalfloat: 0 ("x" | "X") `hexintpart` `hexfraction` ("p"|"P") ["+" | "-"] `decdigit`+
    intpart: `decdigit` (`decdigit` |"_")*
@@ -859,8 +859,9 @@ The predefined operators and their semantics are:
 
   ``^``, ``&``, ``|``, ``>>``, ``<<``
 
-    Bitwise operators on integers, respectively bitwise xor, and, or, arithmetic
-    shift right and left. The shift count is taken modulo the bit width of the
+    Bitwise operators on integers, respectively bitwise xor, and, or, shift
+    right and shift left. Right shift is arithmetic on signed types and logical
+    on unsigned types. The shift count is taken modulo the bit width of the
     integer type.
 
     Note that, unlike in C, bitwise operators have *higher* priority
@@ -873,9 +874,9 @@ The predefined operators and their semantics are:
 
     Compare any two values of builtin or compound type for equality.
 
-  ``<``, ``<=``.  ``>``, ``>=``
+  ``<``, ``<=``, ``>``, ``>=``
 
-    Compare any two values of numeric type for ordering.
+    Compare any two values of primitive type for ordering.
 
   ```qualname```
 
@@ -1004,7 +1005,7 @@ pattern.  Roughly equivalent to ``let f [n] pat = body in f e``.
 Write ``v`` to ``a[i]`` and evaluate ``body``.  The given index need
 not be complete and can also be a slice, but in these cases, the value
 of ``v`` must be an array of the proper size.  This notation is
-syntactic sugar for ``let a = a with [i] = v in a``.
+syntactic sugar for ``let a = a with [i] = v in body``.
 
 ``let r.f = v in body``
 .......................
@@ -1020,7 +1021,7 @@ Bind ``f`` to a function with the given parameters and definition
 (``e``) and evaluate ``body``. The function will be treated as
 aliasing any free variables in ``e``. The function is not in scope of
 itself, and hence cannot be recursive. While the function can be made
-polymorphic by putting in explicit size parameters, it is not
+polymorphic by putting in explicit type parameters, it is not
 automatically generalised the way top level functions are.
 
 ``loop pat = initial for x in a do loopbody``
@@ -1114,7 +1115,7 @@ These also apply to any record or tuple containing a function (a
 
 * Arrays of functions are not permitted.
 
-* A function cannot be returned from an ``if`` expression.
+* A function cannot be returned from an ``if`` or ``match`` expression.
 
 * A ``loop`` parameter cannot be a function.
 
@@ -1148,8 +1149,7 @@ overloaded arithmetic operators, the resolution of those overloads
 cannot be influenced by later uses of the function.
 
 Local bindings made with ``let`` are not made polymorphic through
-let-generalisation *unless* they are syntactically functions, meaning
-they have at least one named parameter.
+let-generalisation.
 
 .. _recursive-functions:
 
@@ -1461,8 +1461,8 @@ the following is ill-typed::
   map (\xs -> iota (length xs)) (xss : [n][m]i32)
 
 This is because the ``(length xs)`` expression gives rise to some
-fresh size ``k``.  The lambda is then assigned the type ``[n]t ->
-[k]i32``, which is immediately turned into ``[n]t -> ?[k].[k]i32`` because
+fresh size ``k``.  The lambda is then assigned the type ``[m]i32 ->
+[k]i64``, which is immediately turned into ``[m]i32 -> ?[k].[k]i64`` because
 ``k`` was generated inside its body.  A function of this type cannot
 be passed to ``map``, as explained before.  The solution is to bind
 ``length`` to a name *before* the lambda.
@@ -1497,7 +1497,7 @@ parameter declaration ``a: *[]i32``, the asterisk means that the
 function ``modify`` has been given "ownership" of the array ``a``,
 meaning that any caller of ``modify`` will never reference array ``a``
 after the call again.  This allows the ``with`` expression to perform
-an in-place update.  After a call ``modify a i x``, neither ``a`` or
+an in-place update.  After a call ``modify a i x``, neither ``a`` nor
 any variable that *aliases* ``a`` may be used on any following
 execution path.
 
@@ -1530,7 +1530,7 @@ subexpressions, except for expressions that explicitly construct fresh results.
 Aliases are tracked at the level of arrays and abstract types. Aliases of a
 record or tuple are tracked for each element, not for the record or tuple
 itself. Most constructs produce fresh arrays, with no aliases. The main
-exceptions are ``if``, ``loop``, function calls, and variable literals.
+exceptions are ``if``, ``loop``, function calls, and variables.
 
 * After a binding ``let a = b``, that simply assigns a new name to an
   existing variable, the variable ``a`` aliases ``b``.  Similarly for
@@ -1544,7 +1544,7 @@ exceptions are ``if``, ``loop``, function calls, and variable literals.
   iteration, computed to a fixed point.
 
 * The result of a slice aliases the source array. Note that an incomplete
-  indexing of a mult-dimensional array is equivalent to a slice.
+  indexing of a multi-dimensional array is equivalent to a slice.
 
 * The aliases of a value returned from a function is the most interesting case,
   and depends on whether the return value is declared *fresh* (with an asterisk
@@ -1634,7 +1634,7 @@ Module Expressions
 .. productionlist::
    mod_exp:   `qualname`
           : | `mod_exp` ":" `mod_type_exp`
-          : | "\" "(" `mod_param`* ")" [":" `mod_type_exp`] "->" `mod_exp`
+          : | "\" `mod_param` [":" `simple_mod_type_exp`] "->" `mod_exp`
           : | `mod_exp` `mod_exp`
           : | "(" `mod_exp` ")"
           : | "{" `dec`* "}"
@@ -1703,11 +1703,12 @@ Module Type Expressions
              : | "(" `mod_type_exp` ")"
              : | "(" `name` ":" `mod_type_exp` ")" "->" `mod_type_exp`
              : | `mod_type_exp` "->" `mod_type_exp`
+   simple_mod_type_exp: `qualname` | "(" `mod_type_exp` ")"
 
 
 .. productionlist::
    spec:   "val" `name` `type_param`* ":" `type`
-       : | "val" "(" `symbol` ")" ":" `type`
+       : | "val" "(" `symbol` ")" `type_param`* ":" `type`
        : | "val" `symbol` `type_param`* ":" `type`
        : | ("type" | "type^" | "type~") `name` `type_param`* "=" `type`
        : | ("type" | "type^" | "type~") `name` `type_param`*
