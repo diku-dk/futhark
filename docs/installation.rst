@@ -239,11 +239,7 @@ have installed otherwise.
   ``rocm-opencl-runtime``.
 
 * On NixOS, for CUDA (and probably also OpenCL on NVIDIA GPUs), you
-  need ``cudatoolkit``.  However, ``cudatoolkit`` does not appear to
-  provide ``libcuda.so`` and similar libraries.  These are instead
-  provided in an ``nvidia_x11`` package that is specific to some
-  kernel version, e.g. ``linuxPackages_5_4.nvidia_x11``.  You will
-  need this as well.
+  need ``cudatoolkit``.
 
 * On macOS, for OpenCL, you need ``darwin.apple_sdk.frameworks.OpenCL``.
 
