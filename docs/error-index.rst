@@ -709,8 +709,8 @@ Now we can say ``M.y``.  See :ref:`module-system` for more.
 
 .. _refine-liftedness:
 
-"Cannot refine unlifted *x* with lifted *y*."
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+"Cannot refine a non-lifted type *x* with a size-lifted type *y*."
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 This occurs when we have a module type with an abstract type such as the
 following:
