@@ -1,24 +1,30 @@
 {
     "$schema": "https://json-schema.org/draft/2019-09/schema",
-    "title":"Futhark runtime report",
+    "$id": "https://futhark-lang.org/report.schema.json",
+    "title": "Futhark runtime report",
     "type": "object",
     "properties": {
         "memory": {
+            "description": "Peak memory usage in bytes, for each memory space.",
             "type": "object",
-            "patternProperties":{
-                "": {"type": "integer"}
-            }
+            "additionalProperties": {"type": "integer"}
         },
         "events": {
             "type": "array",
             "items": {
                 "type": "object",
                 "properties": {
-                    "Name": {"type":"string"},
-                    "Start": {"type":"integer"},
-                    "End": {"type":"integer"}
+                    "name": {"type": "string"},
+                    "provenance": {"type": "string"},
+                    "duration": {
+                        "description": "In microseconds.",
+                        "type": "number"
+                    },
+                    "details": {"type": "object"}
                 },
-                "required": ["name", "start", "end"]
-            }}},
+                "required": ["name", "provenance", "duration", "details"]
+            }
+        }
+    },
     "required": ["memory", "events"]
 }
