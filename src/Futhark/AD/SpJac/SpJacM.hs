@@ -20,7 +20,7 @@ import Futhark.SoP.ComplexSym.Symbol(Symbol (..))
 import Futhark.SoP.ComplexSym.Property qualified as P
 
 ----------------------------------------
---- SoP
+--- SoP ---
 ----------------------------------------
 
 data SpJacEnv = SpJacEnv

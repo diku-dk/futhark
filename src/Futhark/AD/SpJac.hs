@@ -6,7 +6,6 @@
 module Futhark.AD.SpJac (runSpAD) where
 
 import Futhark.IR.SOACS
--- import Futhark.Optimise.TileLoops.Shared
 import Futhark.Pass
 import Futhark.AD.SpJac.SpJacM( SpJacEnv(..), SpJacM, runSpJacM, rollbackAlgEnv )
 import Futhark.AD.SpJac.ScalEnv(ScalEnv(..), fresh_scal_env)
