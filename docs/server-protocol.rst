@@ -299,4 +299,6 @@ Environment Variables
 ``FUTHARK_COMPILER_DEBUGGING``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Turns on debugging output for the server when set to 1.
+For clients such as :ref:`futhark-bench(1)` and :ref:`futhark-test(1)`, turn on
+debugging output when set to 1. This prints server requests and responses to
+stderr.
