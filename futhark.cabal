@@ -423,7 +423,8 @@ library
       Futhark.SoP.ComplexSym.Solve
       Futhark.SoP.ComplexSym.Symbol
       Futhark.SoP.ComplexSym.UnaryRules
-      Futhark.SoP.ComplexSym.Util
+      Futhark.SoP.ComplexSym.Property
+      Futhark.SoP.ComplexSym.Traversals
       Futhark.Test
       Futhark.Test.Spec
       Futhark.Test.Values

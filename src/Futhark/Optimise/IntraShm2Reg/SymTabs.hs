@@ -40,6 +40,7 @@ import Futhark.IR.GPU
 import Futhark.Tools
 import Futhark.SoP.Monad (AlgEnv (..), MonadSoP (..))
 import Futhark.Util.Pretty
+import Futhark.SoP.ComplexSym.Property qualified as P
 
 -------------------------
 --- Monads for SoP
@@ -47,7 +48,7 @@ import Futhark.Util.Pretty
 
 data Shm2RegEnv = Shm2RegEnv
   { vNameSource :: VNameSource,
-    algEnv :: AlgEnv VName (PrimExp VName)
+    algEnv :: AlgEnv VName (PrimExp VName) (P.Property VName)
   }
 
 newtype Shm2RegM a = Shm2RegM (ReaderT (Scope GPU) (State Shm2RegEnv) a)
@@ -64,11 +65,14 @@ instance MonadFreshNames Shm2RegM where
   getNameSource = gets vNameSource
   putNameSource source = modify (\env -> env {vNameSource = source})
 
-instance MonadSoP VName (PrimExp VName) Shm2RegM where
+instance MonadSoP VName (PrimExp VName) (P.Property VName) Shm2RegM where
   getUntrans = gets (untrans . algEnv)
   getRanges = gets (ranges . algEnv)
   getEquivs = gets (equivs . algEnv)
   modifyEnv f = modify $ \env -> env {algEnv = f $ algEnv env}
+  getProperties = gets (properties . algEnv)
+  getPreds = gets (preds . algEnv)
+  getDropped = gets (dropped . algEnv)
 
 runShm2RegM :: (MonadFreshNames m) => Scope GPU -> Shm2RegEnv -> Shm2RegM a -> m a
 runShm2RegM scope env (Shm2RegM a) = modifyNameSource $ \src ->

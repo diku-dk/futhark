@@ -8,12 +8,13 @@ where
 
 import Data.List (find)
 import Data.Set (Set)
-import Data.Set qualified as S
+-- import Data.Set qualified as S
 import Futhark.Analysis.PrimExp
 import Futhark.SoP.Util
 import Futhark.Util.Pretty
 import Language.Futhark qualified as E
 import Language.Futhark.Prop
+--import Futhark.IR.SOACS (baseString)
 
 class Expression e where
   -- -- | Is this 'PrimType' not integral?
@@ -41,15 +42,13 @@ processExps = foldMap processExp
 instance Expression Exp where
   moduloIsh (E.AppExp (E.BinOp (op, _) _ (e_x, _) (e_y, _) _) _)
     | E.baseTag (E.qualLeaf op) <= maxIntrinsicTag,
-      name <- baseString $ E.qualLeaf op,
+      name <- E.nameToString $ E.baseName $ E.qualLeaf op,
       Just bop <- find ((name ==) . prettyString) [minBound .. maxBound :: E.BinOp],
       E.Mod <- bop =
         Just (e_x, e_y)
-    where
-      baseString = E.nameToString . E.baseName
   moduloIsh _ = Nothing
 
-instance (Ord u) => Expression (PrimExp u) where
+instance Ord u => Expression (PrimExp u) where
   moduloIsh :: PrimExp u -> Maybe (PrimExp u, PrimExp u)
   moduloIsh (BinOpExp (SMod _ _) pe1 pe2) = Just (pe1, pe2)
   moduloIsh (BinOpExp (UMod _ _) pe1 pe2) = Just (pe1, pe2)

@@ -3,10 +3,12 @@
 -- | Functionality for processing the range environment
 module Futhark.SoP.RefineRanges
   ( addIneqZeros,
+    lowerPredsOnto,
   )
 where
 
-import Control.Monad (filterM, forM)
+import Control.Monad (filterM, forM, forM_, unless, void)
+import Data.List qualified as L
 import Data.Map.Strict qualified as M
 import Data.MultiSet qualified as MS
 import Data.Set (Set)
@@ -19,8 +21,9 @@ import Futhark.Util.Pretty (Pretty (pretty))
 
 -- | Refine the environment with a set of 'PrimExp's with the assertion that @pe >= 0@
 --   for each 'PrimExp' in the set.
-addIneqZeros :: forall u e m. (MonadSoP u e m) => Set (SoP u >= 0) -> m ()
+addIneqZeros :: forall u e p m. (MonadSoP u e p m) => Set (SoP u >= 0) -> m ()
 addIneqZeros sops = do
+  modifyEnv $ \env -> env {preds = preds env <> sops}
   ineq_cands <-
     mconcat
       <$> mapM mkRangeCands (S.toList sops)
@@ -50,7 +53,7 @@ instance (Pretty u) => Pretty (RangeCand u) where
 --          @nx - nbq - n = 0@ is equivalent to
 --          @n*(x-bq-1) >= 0@, hence, if we can prove
 --          that @n >= 0@ we can derive @x >= bq+1@.
-mkRangeCands :: (MonadSoP u e m) => (SoP u >= 0) -> m (Set (RangeCand u))
+mkRangeCands :: (MonadSoP u e p m) => (SoP u >= 0) -> m (Set (RangeCand u))
 mkRangeCands sop = do
   -- sop' <- substEquivs sop
   let sop' = sop
@@ -100,7 +103,7 @@ mkRangeCands sop = do
 --   these are @lbs' <= -j_z * sop@ (@j_z * sop <= ubs'@) where @lbs'@
 --   (@ubs'@) are the refined bounds from the previous step.
 refineRangeInEnv ::
-  (MonadSoP u e m) =>
+  (MonadSoP u e p m) =>
   RangeCand u ->
   m (Set (RangeCand u))
 refineRangeInEnv (RangeCand j sym sop) = do
@@ -145,7 +148,7 @@ data CandRank
   | SymNotBound
   deriving (Ord, Eq)
 
-addRangeCands :: (MonadSoP u e m) => Set (RangeCand u) -> m ()
+addRangeCands :: (MonadSoP u e p m) => Set (RangeCand u) -> m ()
 addRangeCands cand_set
   | S.null cand_set = pure ()
 addRangeCands cand_set = do
@@ -158,13 +161,15 @@ addRangeCands cand_set = do
       --    through the range environment. A cycle appears iff
       --    @sym@ appears in the transitive closure of the
       --    symbols appearing in its ranges.
-      cands_tcs = filter (not . uncurry hasCycle) $ zip cands tcs
+      (cands_tcs, cyclic) = L.partition (not . uncurry hasCycle) $ zip cands tcs
       -- 3. Choose the candidates whose transitive closure through the
       --    range env have the lowest number of free symbols (symbols
       --    which do not belong to the keys in the range env.)
       cands' = fst $ foldr (compareNumFreeInRangeEnv rs) (mempty, maxBound) cands_tcs
       -- 4. Rank the candidates.
       cands'' = fst $ foldr (compareRank rs) (mempty, Default) cands'
+  modifyEnv $ \env ->
+    env {dropped = dropped env <> S.fromList (map (rangeCandSym . fst) cyclic)}
   case S.toList cands'' of
     [] -> pure ()
     cand : _ -> do
@@ -206,3 +211,31 @@ addRangeCands cand_set = do
       | otherwise = (acc, acc_rank)
       where
         cand_rank = rankCand rs cand
+
+-- | Query-directed lowering of the predicate environment onto symbol @t@:
+--   every predicate in which @t@ can be isolated is (re-)lowered to a bound
+--   on @t@, so that eliminating @t@ sees all constraints on it.
+--
+--   The eager lowering in 'addIneqZeros' picks one orientation per predicate
+--   and drops candidates that would make the range environment cyclic, so a
+--   predicate may be lost (e.g., @n >= len*len@ when @len <= n@ is already a
+--   range on @len@). To keep the environment cycle-free here, bounds on other
+--   symbols that refer to @t@ are removed first; removing assumptions is
+--   sound. A candidate is still skipped if it would introduce a cycle.
+lowerPredsOnto :: (MonadSoP u e p m) => u -> m ()
+lowerPredsOnto t = do
+  modifyEnv $ \env -> env {ranges = M.mapWithKey dropT (ranges env)}
+  ps <- getPreds
+  cands <- mconcat <$> mapM mkRangeCands (S.toList ps)
+  forM_ (S.toList cands) $ \cand ->
+    case cand of
+      RangeCand _ sym sop | sym == t -> do
+        rs <- getRanges
+        unless (any (t `isRangeRelatedTo`) (transitiveClosure rs sop)) $
+          void (refineRangeInEnv cand)
+      _ -> pure ()
+  where
+    refersToT b = any (t `isRangeRelatedTo`) (free b <> foldMap rangeRelatedTo (free b))
+    dropT sym r@(Range lbs k ubs)
+      | sym == t = r
+      | otherwise = Range (S.filter (not . refersToT) lbs) k (S.filter (not . refersToT) ubs)
