@@ -837,17 +837,20 @@ The predefined operators and their semantics are:
 
   ``**``
 
-    Power operator, defined for all numeric types.
+    Power operator, defined for all numeric types. On integers, fails if the
+    exponent is negative.
 
   ``//``, ``%%``
 
-    Division and remainder on integers, with rounding towards zero.
+    Division and remainder on integers, with rounding towards zero. Fails on
+    division by zero.
 
   ``*``, ``/``, ``%``, ``+``, ``-``
 
     The usual arithmetic operators, defined for all numeric types. Note that
     ``/`` on integers and ``%`` on all numeric types rounds towards negative
-    infinity - this is different from in C.
+    infinity - this is different from in C. On integers, fail on division by
+    zero.
 
   ``^``, ``&``, ``|``, ``>>``, ``<<``
 
