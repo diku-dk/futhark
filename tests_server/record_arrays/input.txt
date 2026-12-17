@@ -10,7 +10,7 @@ new_array bad "[]i32" 1
 type bad
 new_array bad "[][]i32" 4294967296 4294967296
 type bad
-new bad "{bool: bool, i32: i32}" b
+new_record bad "{bool: bool, i32: i32}" b
 type bad
 construct bad sum bar i
 type bad
