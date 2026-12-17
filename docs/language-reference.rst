@@ -233,14 +233,21 @@ first class.  See :ref:`hofs` for the details.
 
 .. productionlist::
    stringlit: '"' `stringchar`* '"'
-   stringchar: <any source character except "\" or newline or double quotes>
+   stringchar: <any source character except "\" or newline or double quotes> | `escape`
    charlit: "'" `char` "'"
-   char: <any source character except "\" or newline or single quotes>
+   char: <any source character except "\" or newline or single quotes> | `escape`
+   escape: "\" ("a" | "b" | "f" | "n" | "r" | "t" | "v" | "\" | '"' | "'" | `decdigit`+)
 
 String literals are supported, but only as syntactic sugar for UTF-8
 encoded arrays of ``u8`` values.  There is no character type in
 Futhark, but character literals are interpreted as integers of the
 corresponding Unicode code point.
+
+The escape sequences ``\a``, ``\b``, ``\f``, ``\n``, ``\r``, ``\t``, and
+``\v`` denote the corresponding ASCII control characters, as in C.  A
+backslash followed by ``\``, ``"``, or ``'`` denotes that character.  A
+backslash followed by decimal digits denotes the character with that Unicode
+code point, e.g. ``\65`` for ``A``.
 
 .. productionlist::
    existential_size: "?" ("[" `name` "]")+ "." `type`
