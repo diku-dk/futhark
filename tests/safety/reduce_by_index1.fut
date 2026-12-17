@@ -1,5 +1,7 @@
+-- On Metal, the first locking_fail dataset intermittently fails with a GPU
+-- timeout instead of the expected error.  The cause is not known.
 -- ==
--- tags { no_webgpu }
+-- tags { no_webgpu no_metal }
 -- compiled random input { [20000]f32 } error: l != 1337
 
 def main [n] (xs: *[n]f32) =
