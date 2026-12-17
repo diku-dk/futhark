@@ -34,10 +34,8 @@ file is complete, but it is difficult for humans to read.
 The next step is to run ``futhark profile`` on the JSON file. For a JSON file
 ``prog.json``, this will create a *top level directory* ``prog.prof`` that
 contains files with human-readable profiling information. A set of files will be
-created for each benchmark dataset. If the original invocation of ``futhark
-bench`` included multiple programs, then ``futhark profile`` will create
-subdirectories for each program (although all inside the same top level
-directory). The dataset HTML reports include the log and timeline even when
+created for each benchmark dataset, in a subdirectory for each program and
+entry point. The dataset HTML reports include the log and timeline even when
 the source files are unavailable. If the source files passed to ``futhark
 bench`` are accessible via the original paths, the reports also link to HTML
 files with annotated source code.
@@ -54,8 +52,8 @@ Files produced
 --------------
 
 Supposing a dataset ``foo`` for an entry point in ``source-file.fut``.
-``futhark profile`` will produce the following files and directories in the top
-level directory.
+``futhark profile`` will produce the following files and directories in the
+subdirectory for the program.
 
 * ``foo.log``: the running log produced during execution. Contains many details
   on dynamic behaviour, depending on the exact backend.
@@ -117,12 +115,33 @@ it, using the ``hip`` backend::
  $ futhark profile result.json
  $ tree result.prof/
  result.prof/
- ├── LocVolCalib-data_large.in.log
- ├── LocVolCalib-data_large.in.summary
- ├── LocVolCalib-data_medium.in.log
- ├── LocVolCalib-data_medium.in.summary
- ├── LocVolCalib-data_small.in.log
- └── LocVolCalib-data_small.in.summary
+ ├── index.html
+ └── program
+     ├── data_large.in.html
+     │   ├── 8e0a249a832c82adf2d6b639d9d05c29-LocVolCalib.fut.html
+     │   ├── cost-centres.html
+     │   └── style.css
+     ├── data_large.in-index.html
+     ├── data_large.in.log
+     ├── data_large.in.summary
+     ├── data_large.in.timeline
+     ├── data_medium.in.html
+     │   ├── 8e0a249a832c82adf2d6b639d9d05c29-LocVolCalib.fut.html
+     │   ├── cost-centres.html
+     │   └── style.css
+     ├── data_medium.in-index.html
+     ├── data_medium.in.log
+     ├── data_medium.in.summary
+     ├── data_medium.in.timeline
+     ├── data_small.in.html
+     │   ├── 8e0a249a832c82adf2d6b639d9d05c29-LocVolCalib.fut.html
+     │   ├── cost-centres.html
+     │   └── style.css
+     ├── data_small.in-index.html
+     ├── data_small.in.log
+     ├── data_small.in.summary
+     ├── data_small.in.timeline
+     └── index.html
 
 BUGS
 ====
