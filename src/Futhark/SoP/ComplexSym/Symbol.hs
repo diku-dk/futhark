@@ -16,12 +16,15 @@ where
 import Data.Set qualified as S
 import Futhark.SoP.ComplexSym.Property (MonDir, Property, prettyName)
 import Futhark.MonadFreshNames
-import Futhark.SoP.Monad (Nameable (mkName), RangeRelated (..))
-import Futhark.SoP.SoP (Free (..), SoP, sopToLists, mapSymSoP, sym2SoP, justSym)
+import Futhark.SoP.Monad (Nameable (mkName), RangeRelated (..), MonadSoP (..))
+import Futhark.SoP.SoP (Free (..), SoP, sopToLists, mapSymSoP, sym2SoP, justSym, mapSymM)
+import Futhark.SoP.Convert (ToSoP (toSoPNum))
 import Futhark.Util.Pretty (Pretty, brackets, enclose, parens, pretty, (<+>))
 import Language.Futhark (VName, nameFromString)
 import Language.Futhark qualified as E
 import qualified Data.Map as M
+import Futhark.Analysis.PrimExp qualified as PE
+import Futhark.Util.Pretty (prettyString)
 
 -- import Futhark.Util.Pretty
 
@@ -184,3 +187,8 @@ castToVName :: SoP Symbol -> VName
 castToVName sop = case castToSymbol sop of
   Var vn -> vn
   _ -> error "repAlgebra: substitution for VName did not produce a Var"
+
+-- HINT currently unused constraint from addRel/MonadSoP.
+instance ToSoP Symbol (PE.PrimExp VName) where
+  toSoPNum pe = error $ "toSoPNum used on " <> prettyString pe
+
