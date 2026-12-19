@@ -765,9 +765,9 @@ code.
 ``x..y...z``
 ............
 
-Construct an integer array whose first element is ``x`` and which proceeds with
-a stride of ``y-x`` until reaching ``z`` (inclusive). The ``..y`` part can be
-elided in which case a stride of ``1`` is used. All components must be of the
+Construct a signed integer array whose first element is ``x`` and which proceeds
+with a stride of ``y-x`` until reaching ``z`` (inclusive). The ``..y`` part can
+be elided in which case a stride of ``1`` is used. All components must be of the
 same integer type.
 
 A run-time error occurs in the following cases:
@@ -791,9 +791,10 @@ are of type ``i64``:
 ``x..y..<z``
 ............
 
-Construct an integer array whose first element is ``x``, and which proceeds
-upwards with a stride of ``y-x`` until reaching ``z`` (exclusive). The ``..y``
-part can be elided in which case a stride of 1 is used.
+Construct a signed integer array whose first element is ``x``, and which
+proceeds upwards with a stride of ``y-x`` until reaching ``z`` (exclusive). The
+``..y`` part can be elided in which case a stride of 1 is used. All components
+must have the same signed integer type.
 
 A run-time error occurs if ``z < x`` or if ``y <= x``.
 
@@ -809,9 +810,10 @@ In some cases, the size is known statically when the elements are of type
 ``x..y..>z``
 ...............
 
-Construct an integer array whose first element is ``x``, and which proceeds
-downwards with a stride of ``y-x`` until reaching ``z`` (exclusive). The ``..y``
-part can be elided in which case a stride of ``-1`` is used.
+Construct a signed integer array whose first element is ``x``, and which
+proceeds downwards with a stride of ``y-x`` until reaching ``z`` (exclusive).
+The ``..y`` part can be elided in which case a stride of ``-1`` is used. All
+components must have the same signed integer type.
 
 A run-time error occurs if ``z > x`` or if ``y >= x``.
 
@@ -1044,8 +1046,7 @@ environment.  I.e., ``loop (x) = ...`` is equivalent to ``loop (x = x)
 ``loop pat = initial for x < n do loopbody``
 ............................................
 
-Equivalent to ``loop (pat = initial) for x in 0..1..<n do loopbody``. The bound
-``n`` must however be a signed integer type.
+Equivalent to ``loop (pat = initial) for x in 0..1..<n do loopbody``.
 
 ``loop pat = initial while cond do loopbody``
 ...............................................

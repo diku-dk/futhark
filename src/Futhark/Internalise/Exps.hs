@@ -232,9 +232,7 @@ internaliseAppExp desc _ (E.Range start maybe_second end _) = do
     traverse (internaliseExp1 "range_second") maybe_second
 
   -- Construct an error message in case the range is invalid.
-  let conv = case E.typeOf start of
-        E.Scalar (E.Prim (E.Unsigned _)) -> asIntZ Int64
-        _ -> asIntS Int64
+  let conv = asIntS Int64
   start'_i64 <- conv start'
   end'_i64 <- conv end'
   maybe_second'_i64 <- traverse conv maybe_second'
@@ -256,7 +254,6 @@ internaliseAppExp desc _ (E.Range start maybe_second end _) = do
   (it, lt_op) <-
     case E.typeOf start of
       E.Scalar (E.Prim (E.Signed it)) -> pure (it, CmpSlt it)
-      E.Scalar (E.Prim (E.Unsigned it)) -> pure (it, CmpUlt it)
       start_t -> error $ "Start value in range has type " ++ prettyString start_t
 
   let (default_step, default_down) = case end of

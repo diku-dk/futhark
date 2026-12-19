@@ -1005,7 +1005,7 @@ checkExp (AppExp (LetFun name (tparams, params, retdecl, NoInfo, e) body loc) _)
       (Info $ AppRes body_t' [])
 --
 checkExp (AppExp (Range start maybe_step end loc) _) = do
-  start' <- require "use in range expression" anyIntType =<< checkExp start
+  start' <- require "use in range expression" anySignedType =<< checkExp start
   let check e = do
         e' <- checkExp e
         start_t <- expType start'

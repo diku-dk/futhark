@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * `for` loops mistakenly accepted unsigned bounds.
 
+* Range expressions mistakenly accepted unsigned bounds.
+
 ## [0.30.1]
 
 ### Added
