@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Range expressions mistakenly accepted unsigned bounds.
 
+* Various cases where assertions would be discarded. This is not a safety issue,
+  and in general Futhark does not promise that nontermination is preserved, but
+  we still try to preserve them when we can.
+
 ## [0.30.1]
 
 ### Added

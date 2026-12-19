@@ -144,8 +144,9 @@ checkResults pat size untouchable it knownBnds params body accs = do
     nonFree = boundInBody body <> namesFromList params <> untouchable
 
     checkResult (p, SubExpRes _ (Var v)) (accparam, acc)
-      | Just (BasicOp (BinOp bop x y)) <- M.lookup v stmMap,
-        x /= y = do
+      | Just (cs, BasicOp (BinOp bop x y)) <- M.lookup v stmMap,
+        x /= y,
+        all isFreeVar $ unCerts cs = do
           -- One of x,y must be *this* accumulator, and the other must
           -- be something that is free in the body.
           let isThisAccum = (== Var accparam)
@@ -176,6 +177,8 @@ checkResults pat size untouchable it knownBnds params body accs = do
                   (pure $ BasicOp $ BinOp (FMul t) el size')
             _ -> cannotSimplify -- Um... sorry.
     checkResult _ _ = cannotSimplify
+
+    isFreeVar v = v `notNameIn` nonFree
 
     asFreeSubExp :: SubExp -> Maybe SubExp
     asFreeSubExp (Var v)
@@ -213,9 +216,9 @@ determineKnownBindings look lam accs arrs =
           Just (p, ve)
     isReplicate _ = Nothing
 
-makeBindMap :: Body rep -> M.Map VName (Exp rep)
+makeBindMap :: Body rep -> M.Map VName (Certs, Exp rep)
 makeBindMap = M.fromList . mapMaybe isSingletonStm . stmsToList . bodyStms
   where
-    isSingletonStm (Let pat _ e) = case patNames pat of
-      [v] -> Just (v, e)
+    isSingletonStm (Let pat aux e) = case patNames pat of
+      [v] -> Just (v, (stmAuxCerts aux, e))
       _ -> Nothing

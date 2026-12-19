@@ -337,8 +337,9 @@ liftIdentityMapping _ pat aux op
           freeOrConst (Var v) = v `nameIn` free
           freeOrConst Constant {} = True
 
-          checkInvariance (outId, SubExpRes _ (Var v), _) (invariant, mapresult, rettype')
-            | Just inp <- M.lookup v inputMap =
+          checkInvariance (outId, SubExpRes cs (Var v), _) (invariant, mapresult, rettype')
+            | all (`nameIn` free) (unCerts cs),
+              Just inp <- M.lookup v inputMap =
                 ( (Pat [outId], e inp) : invariant,
                   mapresult,
                   rettype'
@@ -347,8 +348,9 @@ liftIdentityMapping _ pat aux op
               e inp = case patElemType outId of
                 Acc {} -> BasicOp $ SubExp $ Var inp
                 _ -> BasicOp (Replicate mempty (Var inp))
-          checkInvariance (outId, SubExpRes _ e, t) (invariant, mapresult, rettype')
-            | freeOrConst e =
+          checkInvariance (outId, SubExpRes cs e, t) (invariant, mapresult, rettype')
+            | all (`nameIn` free) (unCerts cs),
+              freeOrConst e =
                 ( (Pat [outId], BasicOp $ Replicate (Shape [w]) e) : invariant,
                   mapresult,
                   rettype'
@@ -568,12 +570,21 @@ removeDuplicateMapOutput _ (Pat pes) aux (Screma w arrs form)
                 forM_ copies $ \(from, to) ->
                   letBind (Pat [to]) $ BasicOp $ Replicate mempty $ Var $ patElemName from
   where
-    checkForDuplicates (ses_ts_pes', copies) (se, t, pe)
-      | Just (_, _, pe') <- find (\(x, _, _) -> resSubExp x == resSubExp se) ses_ts_pes' =
-          -- This result has been returned before, producing the
-          -- array pe'.
-          (ses_ts_pes', (pe', pe) : copies)
-      | otherwise = (ses_ts_pes' ++ [(se, t, pe)], copies)
+    checkForDuplicates (res_ts_pes', copies) (res, t, pe)
+      | Just (res_ts_pes'', pe') <- findUpdate f res_ts_pes' =
+          -- This result has been returned before, producing the array pe'.
+          -- However, union the certificates of the results.
+          (res_ts_pes'', (pe', pe) : copies)
+      | otherwise =
+          (res_ts_pes' ++ [(res, t, pe)], copies)
+      where
+        f (x_res, x_t, x_pe)
+          | resSubExp x_res == resSubExp res =
+              Just
+                ( (x_res {resCerts = resCerts x_res <> resCerts res}, x_t, x_pe),
+                  x_pe
+                )
+          | otherwise = Nothing
 removeDuplicateMapOutput _ _ _ _ = Skip
 
 removeDuplicateInput :: TopDownRuleOp (Wise SOACS)
@@ -660,7 +671,7 @@ deadRedScanCheck needed oplam nes postlam_params =
       necessary =
         findNecessaryForReturned
           (`elem` used_in_postlam)
-          (zip oplam_params $ map resSubExp $ oplam_res <> oplam_res)
+          (zip oplam_params $ oplam_res <> oplam_res)
           oplam_deps
       alive_mask =
         zipWith
@@ -792,9 +803,9 @@ simplifyClosedFormReduce _ _ _ _ = Skip
 simplifyKnownIterationSOAC ::
   (Buildable rep, BuilderOps rep, HasSOAC rep, Alias.AliasableRep rep) =>
   TopDownRuleOp rep
-simplifyKnownIterationSOAC _ pat _ op
+simplifyKnownIterationSOAC _ pat aux op
   | Just (Screma (Constant k) arrs (ScremaForm map_lam scans reds post_lam)) <- asSOAC op,
-    oneIsh k = Simplify $ do
+    oneIsh k = Simplify $ certifying (stmAuxCerts aux) $ do
       let (Reduce _ red_lam red_nes) = singleReduce reds
           (Scan scan_lam scan_nes) = singleScan scans
           (red_pes, post_pes) =

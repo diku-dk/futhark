@@ -238,21 +238,24 @@ ruleBasicOp vtable pat _ (CmpOp (CmpEq t) se1 se2)
       fmap snd . find ((== v) . patElemName . fst) $
         zip (patElems ifpat) $
           zip (map resSubExp (bodyResult tbranch)) (map resSubExp (bodyResult fbranch))
-ruleBasicOp _ pat _ (Replicate _ se)
+ruleBasicOp _ pat aux (Replicate _ se)
   | [Acc {}] <- patTypes pat =
-      Simplify $ letBind pat $ BasicOp $ SubExp se
-ruleBasicOp _ pat _ (Replicate (Shape []) se)
+      Simplify $ auxing aux $ letBind pat $ BasicOp $ SubExp se
+ruleBasicOp _ pat aux (Replicate (Shape []) se)
   | [Prim _] <- patTypes pat =
-      Simplify $ letBind pat $ BasicOp $ SubExp se
-ruleBasicOp vtable pat _ (Replicate shape (Var v))
+      Simplify $ auxing aux $ letBind pat $ BasicOp $ SubExp se
+ruleBasicOp vtable pat aux (Replicate shape (Var v))
   | Just (BasicOp (Replicate shape2 se), cs) <- ST.lookupExp v vtable,
     ST.subExpAvailable se vtable =
-      Simplify $ certifying cs $ letBind pat $ BasicOp $ Replicate (shape <> shape2) se
-ruleBasicOp _ pat _ (ArrayLit (se : ses) _)
+      Simplify . auxing aux . certifying cs $
+        letBind pat . BasicOp $
+          Replicate (shape <> shape2) se
+ruleBasicOp _ pat aux (ArrayLit (se : ses) _)
   | all (== se) ses =
       Simplify $
-        let n = constant (fromIntegral (length ses) + 1 :: Int64)
-         in letBind pat $ BasicOp $ Replicate (Shape [n]) se
+        auxing aux $
+          let n = constant (fromIntegral (length ses) + 1 :: Int64)
+           in letBind pat $ BasicOp $ Replicate (Shape [n]) se
 -- Copying an iota is pointless; just make it an iota instead.
 ruleBasicOp vtable pat aux (Replicate (Shape []) (Var v))
   | Just (Iota n x s it, v_cs) <- ST.lookupBasicOp v vtable =

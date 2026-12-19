@@ -32,16 +32,16 @@ caseNeverMatches ses = or . zipWith impossible ses . casePat
 
 ruleMatch :: (BuilderOps rep) => TopDownRuleMatch rep
 -- Remove impossible cases.
-ruleMatch _ pat _ (cond, cases, defbody, ifdec)
+ruleMatch _ pat aux (cond, cases, defbody, ifdec)
   | (impossible, cases') <- partition (caseNeverMatches cond) cases,
     not $ null impossible =
-      Simplify $ letBind pat $ Match cond cases' defbody ifdec
+      Simplify $ auxing aux $ letBind pat $ Match cond cases' defbody ifdec
 -- Find new default case. Cases after it can never be reached.
-ruleMatch _ pat _ (cond, cases, _, ifdec)
+ruleMatch _ pat aux (cond, cases, _, ifdec)
   | (cases', new_default : _) <- break (caseAlwaysMatches cond) cases =
-      Simplify $ letBind pat $ Match cond cases' (caseBody new_default) ifdec
+      Simplify $ auxing aux $ letBind pat $ Match cond cases' (caseBody new_default) ifdec
 -- Remove caseless match.
-ruleMatch _ pat aux (_, [], defbody, _) = Simplify $ do
+ruleMatch _ pat aux (_, [], defbody, _) = Simplify $ auxing aux $ do
   defbody_res <- bodyBind defbody
   certifying (stmAuxCerts aux) $ forM_ (zip (patElems pat) defbody_res) $ \(pe, res) ->
     certifying (resCerts res) . letBind (Pat [pe]) $
@@ -54,7 +54,7 @@ ruleMatch _ pat aux (_, [], defbody, _) = Simplify $ do
 ruleMatch
   _
   pat
-  _
+  aux
   ( [cond],
     [ Case
         [Just (BoolValue True)]
@@ -66,7 +66,8 @@ ruleMatch
     | null tstms,
       null fstms,
       [Prim Bool] <- map extTypeOf ts =
-        Simplify $ certifying (tcs <> fcs) $ letBind pat $ BasicOp $ BinOp LogOr cond se
+        Simplify . certifying (stmAuxCerts aux <> tcs <> fcs) $
+          letBind pat (BasicOp $ BinOp LogOr cond se)
 -- When type(x)==bool, if c then x else y == (c && x) || (!c && y)
 ruleMatch _ pat _ ([cond], [Case [Just (BoolValue True)] tb], fb, MatchDec ts _)
   | Body _ tstms [SubExpRes tcs tres] <- tb,
@@ -93,16 +94,17 @@ ruleMatch _ pat _ (_, [Case _ tbranch], _, MatchDec _ MatchFallback)
         [ certifying cs $ letBindNames [patElemName p] $ BasicOp $ SubExp se
         | (p, SubExpRes cs se) <- zip (patElems pat) ses
         ]
-ruleMatch _ pat _ ([cond], [Case [Just (BoolValue True)] tb], fb, _)
+ruleMatch _ pat aux ([cond], [Case [Just (BoolValue True)] tb], fb, _)
   | Body _ _ [SubExpRes tcs (Constant (IntValue t))] <- tb,
-    Body _ _ [SubExpRes fcs (Constant (IntValue f))] <- fb =
-      if oneIshInt t && zeroIshInt f && tcs == mempty && fcs == mempty
+    Body _ _ [SubExpRes fcs (Constant (IntValue f))] <- fb,
+    tcs == mempty && fcs == mempty =
+      if oneIshInt t && zeroIshInt f
         then
-          Simplify . letBind pat . BasicOp $
+          Simplify . auxing aux . letBind pat . BasicOp $
             ConvOp (BToI (intValueType t)) cond
         else
           if zeroIshInt t && oneIshInt f
-            then Simplify $ do
+            then Simplify $ auxing aux $ do
               cond_neg <- letSubExp "cond_neg" $ BasicOp $ UnOp (Neg Bool) cond
               letBind pat $ BasicOp $ ConvOp (BToI (intValueType t)) cond_neg
             else Skip

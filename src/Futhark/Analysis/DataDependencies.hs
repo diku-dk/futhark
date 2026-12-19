@@ -154,7 +154,7 @@ reductionDependencies deps lam nes inputs =
 -- fixpoint iteration.
 findNecessaryForReturned ::
   (Param dec -> Bool) ->
-  [(Param dec, SubExp)] ->
+  [(Param dec, SubExpRes)] ->
   M.Map VName Names ->
   Names
 findNecessaryForReturned usedAfterLoop merge_and_res allDependencies =
@@ -170,7 +170,7 @@ findNecessaryForReturned usedAfterLoop merge_and_res allDependencies =
           usedAfterLoop param || paramName param `nameIn` prev_necessary
         returnedResultSubExps =
           map snd $ filter (usedAfterLoopOrNecessary . fst) merge_and_res
-        dependencies (Constant _) =
-          mempty
-        dependencies (Var v) =
-          M.findWithDefault (oneName v) v allDependencies
+        dependencies res =
+          foldMap (\v -> M.findWithDefault (oneName v) v allDependencies) $
+            namesToList $
+              freeIn res

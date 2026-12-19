@@ -28,7 +28,7 @@ removeRedundantLoopParams (_, used) pat aux (merge, form, body)
       let necessaryForReturned =
             findNecessaryForReturned
               usedAfterLoopOrInForm
-              (zip (map fst merge) (map resSubExp $ bodyResult body))
+              (zip (map fst merge) (bodyResult body))
               (dataDependencies body)
 
           resIsNecessary ((v, _), _) =
@@ -203,7 +203,7 @@ simplifyKnownIterationLoop _ pat aux (merge, ForLoop i it (Constant iters), body
     zeroIshInt n || oneIshInt n || "unroll" `inAttrs` stmAuxAttrs aux = Simplify $ do
       res <- unroll (valueIntegral n) (map (second subExpRes) merge) (i, it, 0) body
       forM_ (zip (patNames pat) res) $ \(v, SubExpRes cs se) ->
-        certifying cs $ letBindNames [v] $ BasicOp $ SubExp se
+        certifying (stmAuxCerts aux <> cs) $ letBindNames [v] $ BasicOp $ SubExp se
 simplifyKnownIterationLoop _ _ _ _ =
   Skip
 

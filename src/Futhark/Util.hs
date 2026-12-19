@@ -29,6 +29,7 @@ module Futhark.Util
     splitAt3,
     focusNth,
     focusMaybe,
+    findUpdate,
     hashText,
     showText,
     unixEnvironment,
@@ -241,6 +242,15 @@ focusMaybe f xs = do
   (before, focus, after) <- focusNth idx xs
   res <- f focus
   pure (before, res, after)
+
+-- | Attempt to modify each element of the list with the given function. At soon
+-- as one succeeds, do not look in the remainder of the list. Returns @Nothing@
+-- if no update was successful.
+findUpdate :: (a -> Maybe (a, b)) -> [a] -> Maybe ([a], b)
+findUpdate _ [] = Nothing
+findUpdate f (x : xs) = case f x of
+  Nothing -> first (x :) <$> findUpdate f xs
+  Just (x', y) -> Just (x' : xs, y)
 
 -- | Compute a hash of a text that is stable across OS versions.
 -- Returns the hash as a text as well, ready for human consumption.
