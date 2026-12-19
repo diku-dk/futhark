@@ -146,7 +146,10 @@ safeExp (BasicOp op) = safeBasicOp op
     safeBasicOp Iota {} = True
     safeBasicOp Replicate {} = True
     safeBasicOp _ = False
-safeExp (Loop _ _ body) = safeBody body
+safeExp (Loop _ form body) =
+  safeBody body && case form of
+    WhileLoop _ -> False -- Might be infinite.
+    _ -> True
 safeExp (Apply fname _ _ _) =
   isBuiltInFunction fname
 safeExp (Match _ cases def_case _) =

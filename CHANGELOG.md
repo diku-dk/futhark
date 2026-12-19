@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   and in general Futhark does not promise that nontermination is preserved, but
   we still try to preserve them when we can.
 
+* The compiler would hoist `while` that might be infinite.
+
 ## [0.30.1]
 
 ### Added
