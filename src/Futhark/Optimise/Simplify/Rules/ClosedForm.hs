@@ -105,7 +105,7 @@ loopClosedForm pat merge i it bound body = do
   isEmpty <- newVName "bound_is_zero"
   letBindNames [isEmpty] $
     BasicOp $
-      CmpOp (CmpSlt it) bound (intConst it 0)
+      CmpOp (CmpSle it) bound (intConst it 0)
 
   letBind pat
     =<< ( Match [Var isEmpty]
