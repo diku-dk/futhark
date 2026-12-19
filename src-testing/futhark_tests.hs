@@ -1,6 +1,7 @@
 module Main (main) where
 
 import Futhark.AD.DerivativesTests qualified
+import Futhark.AD.SpJac.DepIRTests qualified
 import Futhark.Analysis.AlgSimplifyTests qualified
 import Futhark.Analysis.DataDependenciesTests qualified
 import Futhark.BenchTests qualified
@@ -28,6 +29,7 @@ allTests =
     [ Language.Futhark.SyntaxTests.tests,
       Language.Futhark.PrettyTests.tests,
       Futhark.AD.DerivativesTests.tests,
+      Futhark.AD.SpJac.DepIRTests.tests,
       Futhark.BenchTests.tests,
       Futhark.IR.PropTests.tests,
       Futhark.IR.Syntax.CoreTests.tests,

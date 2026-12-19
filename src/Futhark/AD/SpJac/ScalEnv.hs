@@ -4,11 +4,12 @@
 --     i.e., used by analysis to expand scalar expressions, for
 --     tracking iotas, etc.
 module Futhark.AD.SpJac.ScalEnv
-  ( ScalEnv(..), fresh_scal_env )
+  ( ScalEnv(..), fresh_scal_env, updateScalEnv )
   where
 
 import Control.Monad(foldM)
-import Data.List qualified as L
+--import Data.Set qualified as S
+--import Data.List qualified as L
 import Data.Map.Strict qualified as M
 import Futhark.IR.SOACS hiding (SOAC (..))
 import Futhark.Tools
@@ -16,26 +17,8 @@ import Futhark.SoP.SoP
 import Futhark.SoP.Refine (addRel)
 import Futhark.SoP.ComplexSym.Symbol qualified as Sym
 import Futhark.AD.SpJac.SpJacM
-
----------------------------------
---- intra-IR data-structures  ---
---- recorded in symbol tables ---
----------------------------------
-
-{--
--- | Can be used to track the current iteration space and
---     specializations through branches. It maps the iterator
---     (@VName@) to its lower-upper bound pair. For the current
---     iteration space, the lower bound should be zero because
---     for loops and maps have normalized iteration spaces.
-type IterSpace :: M.Map VName (SoP Symbol, SoP Symbol)
-
-type Range = (SoP Symbol, SoP Symbol)
-
-data IxFn = ForAll [(VName,Range), [LMAD (SoP Symbol)]] 
-
-type Deps :: M.Map (VName, VName) Ixfn
---}
+-- import Futhark.IR.Mem.LMAD as Lmad
+import Futhark.AD.SpJac.DepIR qualified as DS
 
 ----------------------------------------------------
 --- Symbol Table datatype and Inference from Stm ---
@@ -90,14 +73,14 @@ fresh_scal_env = ScalEnv [] False mempty mempty mempty mempty freshAssertEnv
 
 
 -- | Each stm records the scalar expansion, iotas, and the like.
-updateTopdownEnv :: ScalEnv -> Stm SOACS -> SpJacM ScalEnv
-updateTopdownEnv env (Let pat aux (BasicOp (Assert (Var nm) errmsg)))
-  | Just onecomp <- M.lookup nm (compTrace (assertHelp env)) =
+updateScalEnv :: ScalEnv -> Stm SOACS -> SpJacM ScalEnv
+updateScalEnv env (Let pat aux (BasicOp (Assert (Var name) errmsg)))
+  | Just onecomp <- M.lookup name (compTrace (assertHelp env)) =
   handleComparison onecomp
   --
-  | Just nms <- M.lookup nm (conjTrace (assertHelp env)) = do
+  | Just nms <- M.lookup name (conjTrace (assertHelp env)) = do
   let mkDummyStmt x = Let pat aux $ BasicOp $ Assert (Var x) errmsg
-  foldM updateTopdownEnv env $ map mkDummyStmt $ namesToList nms
+  foldM updateScalEnv env $ map mkDummyStmt $ namesToList nms
   --
   where
     handleComparison :: (CmpOp, SubExp, SubExp) -> SpJacM ScalEnv
@@ -126,7 +109,7 @@ updateTopdownEnv env (Let pat aux (BasicOp (Assert (Var nm) errmsg)))
     --
     handleComparison _ = pure env
 
-updateTopdownEnv env (Let (Pat [PatElem pat_nm pat_tp]) _aux e) 
+updateScalEnv env (Let (Pat [PatElem pat_nm pat_tp]) _aux e) 
   | BasicOp (Iota w start stride Int64) <- e,
     start == se0 && stride == se1,
     pe_sop_w <- peFromSe env i64ptp w =
@@ -178,13 +161,50 @@ updateTopdownEnv env (Let (Pat [PatElem pat_nm pat_tp]) _aux e)
       | Just nms <- M.lookup nm (conjTrace (assertHelp env)) = nms
     getConj (Var nm) = oneName nm
     getConj _ = mempty
-updateTopdownEnvHelper env _ =
+updateScalEnv env _ =
   pure env
 
 -------------------------------------------------------
 --- Simple Utilities
 -------------------------------------------------------
 
+vnm2SoP :: VName -> SoP Sym.Symbol
+vnm2SoP = sym2SoP . Sym.Var
+
+peFromSe :: ScalEnv -> PrimType -> SubExp -> (PrimExp VName, SoP Sym.Symbol)
+peFromSe _ ptp@(IntType _) (Constant pv@(IntValue iv))
+  | ptp == primValueType pv = (ValueExp pv, int2SoP $ valueIntegral iv) 
+peFromSe _ ptp (Constant pv) =
+  error ("In peFromSe: value " ++ prettyString pv ++ " is not of int type " ++ prettyString ptp)
+peFromSe env ptp (Var vnm)
+  | Nothing <- M.lookup vnm (scalars env) =
+  (LeafExp vnm ptp, vnm2SoP vnm)
+peFromSe env ptp@(IntType _) (Var vnm)
+  | Just (pe, sop) <- M.lookup vnm (scalars env),
+    primExpType pe == ptp =
+  (pe, sop)
+peFromSe _env ptp (Var vnm) =
+  error ("In peFromSe: the binding of: " ++ prettyString vnm ++ " is not of int type " ++ prettyString ptp)
+
+addIota2Env :: ScalEnv -> (VName, SubExp, (PrimExp VName, SoP Sym.Symbol)) -> ScalEnv
+addIota2Env env (iotnm, w_se, (w_pe, w_sop)) =
+  env { iotas     = M.insert iotnm (w_se,  w_pe, w_sop) (iotas env)
+      , inv_iotas = M.insert w_pe  (iotnm, w_se, w_sop) (inv_iotas env) }
+
+addTransf2Env :: ScalEnv -> VName -> VName -> [Int] -> ScalEnv
+addTransf2Env env nm_new nm_old perm_new =
+  let (nm_old', perm') =
+       case M.lookup nm_old (arrTransf env) of
+         Nothing  -> (nm_old, perm_new)
+         Just (nm_old0, perm_old) ->
+           (nm_old0, composePerms perm_new perm_old)
+  in env { arrTransf = M.insert nm_new (nm_old', perm') (arrTransf env) }
+  where
+    composePerms :: [Int] -> [Int] -> [Int]
+    composePerms prm_new prm_old = 
+      map (\ i -> prm_old !! i) prm_new
+
+{--
 identityPerm :: [Int] -> Bool
 identityPerm [] = True
 identityPerm perm = perm == [0 .. length perm - 1]
@@ -241,40 +261,4 @@ findPType se = do
     Prim ptp -> pure ptp
     _ -> error ("In findPType subexp: " ++ prettyString se ++
                 " has type "++prettyString tp++", which is not PrimType")
-
-vnm2SoP :: VName -> SoP Sym.Symbol
-vnm2SoP = sym2SoP . Sym.Var
-
-peFromSe :: ScalEnv -> PrimType -> SubExp -> (PrimExp VName, SoP Sym.Symbol)
-peFromSe _ ptp@(IntType _) (Constant pv@(IntValue iv))
-  | ptp == primValueType pv = (ValueExp pv, int2SoP $ valueIntegral iv) 
-peFromSe _ ptp (Constant pv) =
-  error ("In peFromSe: value " ++ prettyString pv ++ " is not of int type " ++ prettyString ptp)
-peFromSe env ptp (Var vnm)
-  | Nothing <- M.lookup vnm (scalars env) =
-  (LeafExp vnm ptp, vnm2SoP vnm)
-peFromSe env ptp@(IntType _) (Var vnm)
-  | Just (pe, sop) <- M.lookup vnm (scalars env),
-    primExpType pe == ptp =
-  (pe, sop)
-peFromSe _env ptp (Var vnm) =
-  error ("In peFromSe: the binding of: " ++ prettyString vnm ++ " is not of int type " ++ prettyString ptp)
-
-addIota2Env :: ScalEnv -> (VName, SubExp, (PrimExp VName, SoP Sym.Symbol)) -> ScalEnv
-addIota2Env env (iotnm, w_se, (w_pe, w_sop)) =
-  env { iotas     = M.insert iotnm (w_se,  w_pe, w_sop) (iotas env)
-      , inv_iotas = M.insert w_pe  (iotnm, w_se, w_sop) (inv_iotas env) }
-
-addTransf2Env :: ScalEnv -> VName -> VName -> [Int] -> ScalEnv
-addTransf2Env env nm_new nm_old perm_new =
-  let (nm_old', perm') =
-       case M.lookup nm_old (arrTransf env) of
-         Nothing  -> (nm_old, perm_new)
-         Just (nm_old0, perm_old) ->
-           (nm_old0, composePerms perm_new perm_old)
-  in env { arrTransf = M.insert nm_new (nm_old', perm') (arrTransf env) }
-  where
-    composePerms :: [Int] -> [Int] -> [Int]
-    composePerms prm_new prm_old = 
-      map (\ i -> prm_old !! i) prm_new
-
+--}

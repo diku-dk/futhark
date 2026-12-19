@@ -127,6 +127,7 @@ library
       Futhark.AD.SpJac
       Futhark.AD.SpJac.SpJacM
       Futhark.AD.SpJac.ScalEnv
+      Futhark.AD.SpJac.DepIR
       Futhark.Analysis.AccessPattern
       Futhark.Analysis.AlgSimplify
       Futhark.Analysis.Alias
@@ -557,6 +558,7 @@ library futhark-testing
   visibility: private
   exposed-modules:
       Futhark.AD.DerivativesTests
+      Futhark.AD.SpJac.DepIRTests
       Futhark.Analysis.AlgSimplifyTests
       Futhark.Analysis.DataDependenciesTests
       Futhark.Analysis.PrimExp.TableTests
