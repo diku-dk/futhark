@@ -220,9 +220,11 @@ localVtable f = local $ \(ops, env) -> (ops, env {envVtable = f $ envVtable env}
 
 collectCerts :: SimpleM rep a -> SimpleM rep (a, Certs)
 collectCerts m = do
-  x <- m
-  (a, b, cs) <- get
+  (a, b, old) <- get
   put (a, b, mempty)
+  x <- m
+  (a', b', cs) <- get
+  put (a', b', old)
   pure (x, cs)
 
 -- | Mark that we have changed something so we can run the simplifier again, to
@@ -446,9 +448,9 @@ nonrecSimplifyStm ::
 nonrecSimplifyStm stm@(Let pat (StmAux cs attrs loc (_, dec)) e) = do
   (stm', changed') <- collectChanged $ do
     cs' <- simplify cs
-    e' <- simplifyExpBase e
+    (e', e_cs) <- collectCerts $ simplifyExpBase e
     (pat', pat_cs) <- collectCerts $ traverse (simplify . snd) pat
-    let aux' = StmAux (cs' <> pat_cs) attrs loc dec
+    let aux' = StmAux (cs' <> e_cs <> pat_cs) attrs loc dec
     pure $ mkWiseStm pat' aux' e'
   pure $ if changed' then stm' else stm
 
