@@ -1106,7 +1106,7 @@ checkExp (AppExp (Loop _ pat arg form body loc) _) = do
     (form', body') <-
       case form of
         For (Ident i _ iloc) bound -> do
-          bound' <- require "loop bound" anyIntType =<< checkExp bound
+          bound' <- require "loop bound" anySignedType =<< checkExp bound
           bound_t <- expType bound'
           bound_t' <- asStructType bound_t
           let i' = Ident i (Info bound_t') iloc

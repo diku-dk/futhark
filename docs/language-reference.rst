@@ -1044,7 +1044,8 @@ environment.  I.e., ``loop (x) = ...`` is equivalent to ``loop (x = x)
 ``loop pat = initial for x < n do loopbody``
 ............................................
 
-Equivalent to ``loop (pat = initial) for x in 0..1..<n do loopbody``.
+Equivalent to ``loop (pat = initial) for x in 0..1..<n do loopbody``. The bound
+``n`` must however be a signed integer type.
 
 ``loop pat = initial while cond do loopbody``
 ...............................................
