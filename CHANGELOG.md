@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * The compiler would hoist `while` that might be infinite.
 
+* The type checker allowed size coercions on functions, which is unsound.
+
 ## [0.30.1]
 
 ### Added

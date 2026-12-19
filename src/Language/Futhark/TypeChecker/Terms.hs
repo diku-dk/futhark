@@ -1275,6 +1275,13 @@ localChecks tparams orig_body = void $ check orig_body
     check e@(ArrayLit _ (Info t) loc) = do
       mapM_ (checkArrayElem loc) $ peelArray 1 t
       recurse e
+    check e@(Coerce _ _ (Info t) loc) = do
+      ok <- orderZeroM tparams t
+      unless ok . typeError loc mempty $
+        "Size coercion on type"
+          </> indent 2 (align (pretty t))
+          </> "but functions cannot be coerced."
+      recurse e
     check e@(AppExp (LetPat _ p _ _ _) _) =
       mustBeIrrefutable p *> recurse e
     check e@(AppExp (BinOp (v, loc) _ (x, _) _ _) _)
