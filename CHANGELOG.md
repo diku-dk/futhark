@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * `cuda` backend: `futhark_context_config_add_nvrtc_option()` has been renamed
   to `futhark_context_config_add_build_option()`, in consistency with other GPU
   backends. Similar, the command line option `--nvrtc-option` is now
-  ``--build-option`.
+  `--build-option`.
 
 * The server command `new` is now `new_record`.
 
@@ -300,7 +300,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   functionality match for FutharkScript, but most things should be able to work.
 
 * `futhark literate` no longer implicitly marks functions used in directives as
-  entry points. Use ``entry`` when you actually want compiled entry points.
+  entry points. Use `entry` when you actually want compiled entry points.
 
 * The consumption/aliasing system has been reimplemented. The main change is
   that annotated freshness on functions now takes precedence even if a more
@@ -686,7 +686,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * C types corresponding to records now have nicer names.
 
-* ``futhark script`` now has a ``$restore`` procedure, and the ``$store``
+* `futhark script` now has a `$restore` procedure, and the `$store`
   procedure has been augmented with support for opaque types.
 
 * The expression guarded by an `assert` may now be any expression, and need no
@@ -1127,11 +1127,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Added
 
-* ``futhark test``: `--no-terminal` now prints status messages even when
+* `futhark test`: `--no-terminal` now prints status messages even when
   no failures occur.
 
-* ``futhark test`` no longer runs ``structure`` tests by default. Pass
-  ``-s`` to run them.
+* `futhark test` no longer runs `structure` tests by default. Pass
+  `-s` to run them.
 
 * Rewritten array layout optimisation pass by Bjarke Pedersen and
   Oscar Nelin. Minor speedup for some programs, but is more
@@ -1178,7 +1178,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * New configuration for GPU backends:
   `futhark_context_config_set_unified_memory`, also available on
-  executables as ``--unified-memory``.
+  executables as `--unified-memory`.
 
 * The "raw" API functions now do something potentially useful, but are
   still considered experimental.
@@ -1860,7 +1860,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * `futhark repl` no longer prints scalar types with type suffixes (#1724).
 
-* `futhark pyopencl` executables now accept ``--build-option``.
+* `futhark pyopencl` executables now accept `--build-option`.
 
 * New functions: `f16.nextafter`, `f32.nextafter`, `f64.nextafter`,
   matching the ones in the C math library.
@@ -2793,7 +2793,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Added
 
   * When compiling to binaries in the C-based backends, the compiler
-    now respects the ``CFLAGS`` and ``CC`` environment variables.
+    now respects the `CFLAGS` and `CC` environment variables.
 
   * GPU backends: avoid some bounds-checks for parallel sections
     inside intra-kernel loops.
@@ -3574,7 +3574,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
   * Entry points whose types are opaque due to module ascription, yet
     whose representation is simple (scalars or arrays of scalars) were
-    mistakely made non-opaque when compiled with ``--library``.  This
+    mistakely made non-opaque when compiled with `--library`.  This
     has been fixed.
 
   * The CUDA backend now supports default sizes in `.tuning` files.
@@ -3823,7 +3823,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
   * Fixed type inference of record fields (#677).
 
-  * `futharki` no longer goes in an infinite loop if a ``for`` loop
+  * `futharki` no longer goes in an infinite loop if a `for` loop
     contains a negative upper bound.
 
   * Overloaded number types can no longer carry aliases (#682).
@@ -4199,7 +4199,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
    * Numeric modules now have `sum`, `product`, `maximum`, and
      `minimum` functions.
 
-   * Added ``--Werror`` command line option to compilers.
+   * Added `--Werror` command line option to compilers.
 
    * Higher-order functions are now supported (#323).
 
@@ -4288,7 +4288,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
    * Shorter compile times for most programs.
 
-   * `futhark-bench`: Add ``--skip-compilation`` flag.
+   * `futhark-bench`: Add `--skip-compilation` flag.
 
    * `scatter` expressions nested in `map`s are now parallelised.
 
