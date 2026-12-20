@@ -949,7 +949,8 @@ evalAppExp env (Range start maybe_second end loc) = do
           (UpToExclusive x, Just second') ->
             (x - 1, second' - start', start' <= x && second' > start')
 
-  if ok
+  -- 'ok' implies a nonzero step, so the division is safe.
+  if ok && (end_adj - start') `div` step + 1 <= toInteger (maxBound :: Int64)
     then pure $ toArray' ShapeLeaf $ map toInt [start', start' + step .. end_adj]
     else bad loc env $ badRange start' maybe_second' end'
   where

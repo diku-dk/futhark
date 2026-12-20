@@ -251,67 +251,70 @@ internaliseAppExp desc _ (E.Range start maybe_second end _) = do
                )
             ++ [ErrorVal int64 end'_i64, " is invalid."]
 
-  (it, lt_op) <-
+  (it, lt_op, le_op) <-
     case E.typeOf start of
-      E.Scalar (E.Prim (E.Signed it)) -> pure (it, CmpSlt it)
+      E.Scalar (E.Prim (E.Signed it)) -> pure (it, CmpSlt it, CmpSle it)
       start_t -> error $ "Start value in range has type " ++ prettyString start_t
 
-  let (default_step, default_down) = case end of
-        DownToExclusive {} -> (intConst it (-1), True)
-        _ -> (intConst it 1, False)
-      cmp desc' op x y = letSubExp desc' $ I.BasicOp $ I.CmpOp op x y
+  let cmp desc' op x y = letSubExp desc' $ I.BasicOp $ I.CmpOp op x y
       sub x y = I.BasicOp $ I.BinOp (Sub it I.OverflowWrap) x y
 
-  (step, step_zero, step_down) <- case maybe_second' of
-    Just second' ->
-      (,,)
-        <$> letSubExp "step" (sub second' start')
-        <*> cmp "step_zero" (CmpEq $ IntType it) start' second'
-        <*> cmp "step_down" lt_op second' start'
-    Nothing -> pure (default_step, constant False, constant default_down)
+  -- The step, whether the range goes downwards, and whether the step is valid.
+  (step, downwards, step_ok) <- case (maybe_second', end) of
+    (Nothing, DownToExclusive {}) ->
+      pure (intConst it (-1), constant True, constant True)
+    (Nothing, _) ->
+      pure (intConst it 1, constant False, constant True)
+    (Just second', _) -> do
+      step <- letSubExp "step" $ sub second' start'
+      case end of
+        DownToExclusive {} ->
+          (step,constant True,) <$> cmp "step_ok" lt_op second' start'
+        UpToExclusive {} ->
+          (step,constant False,) <$> cmp "step_ok" lt_op start' second'
+        ToInclusive {} -> do
+          step_down <- cmp "step_down" lt_op second' start'
+          step_ok <-
+            letSubExp "step_ok" . I.BasicOp . I.UnOp (I.Neg I.Bool)
+              =<< cmp "step_zero" (CmpEq $ IntType it) start' second'
+          pure (step, step_down, step_ok)
 
-  (downwards, step_wrong_dir) <- case end of
-    DownToExclusive {} ->
-      (constant True,) <$> letSubExp "step_up" (I.BasicOp $ I.UnOp (I.Neg I.Bool) step_down)
-    UpToExclusive {} -> pure (constant False, step_down)
-    ToInclusive {} -> pure (step_down, constant False)
+  -- Whether the end does not lie behind the start, the distance to the end, and
+  -- the size of the step. The latter two are computed in the element type, and
+  -- are exact when read as unsigned integers.
+  (bounds_ok, distance, step_size) <- do
+    res <-
+      letTupExp' "range_dir"
+        =<< eIf
+          (eSubExp downwards)
+          (eBody [eCmpOp le_op (eSubExp end') (eSubExp start'), pure $ sub start' end', pure $ sub (intConst it 0) step])
+          (eBody [eCmpOp le_op (eSubExp start') (eSubExp end'), pure $ sub end' start', eSubExp step])
+    case res of
+      [b, d, s] -> (b,,) <$> asIntZ Int64 d <*> asIntZ Int64 s
+      _ -> error "internaliseAppExp Range: unexpected number of results"
 
-  bounds_invalid_downwards <- cmp "bounds_invalid_downwards" lt_op start' end'
-  bounds_invalid_upwards <- cmp "bounds_invalid_upwards" lt_op end' start'
-  bounds_invalid <-
-    letSubExp "bounds_invalid"
-      =<< eIf
-        (eSubExp downwards)
-        (resultBodyM [bounds_invalid_downwards])
-        (resultBodyM [bounds_invalid_upwards])
-
-  -- The distance to the end and the size of the step, computed in the element
-  -- type, are exact when read as unsigned integers.
-  distance <-
-    asIntZ Int64
-      =<< letSubExp "distance"
-      =<< eIf (eSubExp downwards) (eBody [pure $ sub start' end']) (eBody [pure $ sub end' start'])
-  step_size <-
-    asIntZ Int64
-      =<< letSubExp "step_size"
-      =<< eIf (eSubExp downwards) (eBody [pure $ sub (intConst it 0) step]) (resultBodyM [step])
-
-  invalid <-
-    letSubExp "range_invalid"
-      =<< eAny [step_wrong_dir, step_zero, bounds_invalid]
-  valid <- letSubExp "valid" $ I.BasicOp $ I.UnOp (I.Neg I.Bool) invalid
-  cs <- assert "range_valid_c" valid errmsg
-
-  num_elems <-
-    certifying cs . letSubExp "num_elems" =<< case end of
+  -- The number of elements, computed as an unsigned integer. As a signed
+  -- integer, it is out of range exactly when it does not fit in an i64, except
+  -- that 2^64 elements wrap around to 0. The division is Safe because the step
+  -- size might be zero.
+  count <-
+    letSubExp "count" =<< case end of
       ToInclusive {} ->
         eBinOp
           (Add Int64 I.OverflowWrap)
-          (eBinOp (UDiv Int64 I.Unsafe) (eSubExp distance) (eSubExp step_size))
+          (eBinOp (UDiv Int64 I.Safe) (eSubExp distance) (eSubExp step_size))
           (eSubExp $ intConst Int64 1)
-      _ -> pure $ I.BasicOp $ I.BinOp (UCeilDiv Int64 I.Unsafe) distance step_size
+      _ -> pure $ I.BasicOp $ I.BinOp (UCeilDiv Int64 I.Safe) distance step_size
+  count_fits <-
+    cmp "count_fits" (case end of ToInclusive {} -> CmpSlt Int64; _ -> CmpSle Int64) (intConst Int64 0) count
 
-  se <- letSubExp desc (I.BasicOp $ I.Iota num_elems start' step it)
+  valid <- letSubExp "valid" =<< eAll [step_ok, bounds_ok, count_fits]
+  cs <- assert "range_valid_c" valid errmsg
+
+  -- Every use of the size must depend on the check.
+  num_elems <- newVName "num_elems"
+  certifying cs $ letBindNames [num_elems] $ I.BasicOp $ I.SubExp count
+  se <- letSubExp desc (I.BasicOp $ I.Iota (I.Var num_elems) start' step it)
   pure [se]
 internaliseAppExp desc _ e@E.Apply {}
   | (qfname, args) <- findFuncall e = do
