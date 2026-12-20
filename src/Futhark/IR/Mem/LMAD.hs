@@ -84,28 +84,12 @@ data LMADDim num = LMADDim
   }
   deriving (Show, Eq, Ord)
 
--- | LMAD's representation consists of a general offset and for each
--- dimension a stride, number of elements (or shape), and
--- permutation. Note that the permutation is not strictly necessary in
--- that the permutation can be performed directly on LMAD dimensions,
--- but then it is difficult to extract the permutation back from an
--- LMAD.
+-- | An LMAD consists of a general offset and, for each dimension, a stride and
+-- a size.
 --
--- LMAD algebra is closed under composition w.r.t. operators such as
--- permute, index and slice.  However, other operations, such as
--- reshape, cannot always be represented inside the LMAD algebra.
---
--- It follows that the general representation of an index function is a list of
--- LMADS, in which each following LMAD in the list implicitly corresponds to an
--- irregular reshaping operation.
---
--- However, we expect that the common case is when the index function is one
--- LMAD -- we call this the "nice" representation.
---
--- Finally, the list of LMADs is kept in an @LMAD@ together with the shape of
--- the original array, and a bit to indicate whether the index function is
--- contiguous, i.e., if we instantiate all the points of the current index
--- function, do we get a contiguous memory interval?
+-- LMAD algebra is closed under composition w.r.t. operators such as permute,
+-- index and slice. However, other operations, such as reshape, cannot always be
+-- represented inside the LMAD algebra.
 --
 -- By definition, the LMAD \( \sigma + \{ (n_1, s_1), \ldots, (n_k, s_k) \} \),
 -- where \(n\) and \(s\) denote the shape and stride of each dimension, denotes
