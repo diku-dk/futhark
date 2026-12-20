@@ -70,6 +70,15 @@ simplifyCmpOp look _ (CmpOp CmpEq {} (Constant (IntValue x)) (Var v))
         1 -> Just (SubExp b, cs)
         0 -> Just (UnOp (Neg Bool) b, cs)
         _ -> Just (SubExp (Constant (BoolValue False)), cs)
+-- Comparisons against the extreme values of a signed type.
+simplifyCmpOp _ _ (CmpOp (CmpSle it) x y)
+  | x == Constant (IntValue (smallestInt it))
+      || y == Constant (IntValue (largestInt it)) =
+      constRes $ BoolValue True
+simplifyCmpOp _ _ (CmpOp (CmpSlt it) x y)
+  | x == Constant (IntValue (largestInt it))
+      || y == Constant (IntValue (smallestInt it)) =
+      constRes $ BoolValue False
 simplifyCmpOp _ _ _ = Nothing
 
 simplifyBinOp :: SimpleRule rep

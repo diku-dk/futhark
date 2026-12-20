@@ -107,6 +107,8 @@ module Language.Futhark.Primitive
     primByteSize,
     intByteSize,
     floatByteSize,
+    smallestInt,
+    largestInt,
     commutativeBinOp,
     associativeBinOp,
 
@@ -1881,6 +1883,20 @@ primByteSize Unit = 0
 -- | The size of a value of a given primitive type in bits.
 primBitSize :: PrimType -> Int
 primBitSize = (* 8) . primByteSize
+
+-- | Smallest signed integer of given type.
+smallestInt :: IntType -> IntValue
+smallestInt Int8 = Int8Value minBound
+smallestInt Int16 = Int16Value minBound
+smallestInt Int32 = Int32Value minBound
+smallestInt Int64 = Int64Value minBound
+
+-- | Largest signed integer of given type.
+largestInt :: IntType -> IntValue
+largestInt Int8 = Int8Value maxBound
+largestInt Int16 = Int16Value maxBound
+largestInt Int32 = Int32Value maxBound
+largestInt Int64 = Int64Value maxBound
 
 -- | True if the given binary operator is commutative.
 commutativeBinOp :: BinOp -> Bool
