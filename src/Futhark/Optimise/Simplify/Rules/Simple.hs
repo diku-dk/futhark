@@ -224,6 +224,21 @@ simplifyBinOp defOf _ (BinOp LogOr e1 e2)
     Just (BasicOp (UnOp (Neg Bool) e2'), v_cs) <- defOf v,
     e2' == e1 =
       Just (SubExp $ Constant $ BoolValue True, v_cs)
+-- Minimum and maximum with the extreme values of a signed type.
+simplifyBinOp _ _ (BinOp (SMin it) e1 e2)
+  | e1 == largest = resIsSubExp e2
+  | e2 == largest = resIsSubExp e1
+  | e1 == smallest || e2 == smallest = resIsSubExp smallest
+  where
+    largest = Constant $ IntValue $ largestInt it
+    smallest = Constant $ IntValue $ smallestInt it
+simplifyBinOp _ _ (BinOp (SMax it) e1 e2)
+  | e1 == smallest = resIsSubExp e2
+  | e2 == smallest = resIsSubExp e1
+  | e1 == largest || e2 == largest = resIsSubExp largest
+  where
+    largest = Constant $ IntValue $ largestInt it
+    smallest = Constant $ IntValue $ smallestInt it
 simplifyBinOp defOf _ (BinOp (SMax it) e1 e2)
   | e1 == e2 =
       resIsSubExp e1
