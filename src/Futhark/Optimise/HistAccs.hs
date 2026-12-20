@@ -34,23 +34,24 @@ extractUpdate ::
   Accs rep ->
   VName ->
   Stms rep ->
-  Maybe ((WithAccInput rep, VName, [SubExp], [SubExp]), Stms rep)
+  Maybe ((WithAccInput rep, VName, [SubExp], [SubExp], Certs), Stms rep)
 extractUpdate accs v stms = do
   (stm, stms') <- stmsHead stms
   case stm of
-    Let (Pat [PatElem pe_v _]) _ (BasicOp (UpdateAcc _ acc is vs))
+    Let (Pat [PatElem pe_v _]) aux (BasicOp (UpdateAcc _ acc is vs))
       | pe_v == v -> do
           acc_input <- M.lookup acc accs
-          Just ((acc_input, acc, is, vs), stms')
+          Just ((acc_input, acc, is, vs, stmAuxCerts aux), stms')
     _ -> do
       (x, stms'') <- extractUpdate accs v stms'
       pure (x, oneStm stm <> stms'')
 
 mkHistBody :: Accs GPU -> KernelBody GPU -> Maybe (KernelBody GPU, WithAccInput GPU, VName)
 mkHistBody accs (Body () stms [Returns rm cs (Var v)]) = do
-  ((acc_input, acc, is, vs), stms') <- extractUpdate accs v stms
+  ((acc_input, acc, is, vs, update_cs), stms') <- extractUpdate accs v stms
+  let ret = Returns rm (cs <> update_cs)
   pure
-    ( Body () stms' $ map (Returns rm cs) is <> map (Returns rm cs) vs,
+    ( Body () stms' $ map ret is <> map ret vs,
       acc_input,
       acc
     )
