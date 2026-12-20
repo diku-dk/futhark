@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * `futhark literate`: the `:file` option to `:video` is now actually respected.
 
+* A `with`-expression now allows an index to follow a slice, although it's not
+  really a useful thing to do.
+
 ### Removed
 
 ### Changed

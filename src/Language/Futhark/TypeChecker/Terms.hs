@@ -863,7 +863,12 @@ checkUpdateSteps loc t (step : rest) =
   case step of
     UpdateStepSlice slice -> do
       slice' <- checkSlice slice
-      (elem_t, _) <- sliceShape (loc, Nonrigid) slice' =<< normTypeFully t
+      -- The last slice has a nonrigid size (may be instantiated by the value),
+      -- the others are rigid.
+      let rigidity
+            | null rest = Nonrigid
+            | otherwise = Rigid (RigidSlice Nothing "")
+      (elem_t, _) <- sliceShape (loc, rigidity) slice' =<< normTypeFully t
       (rest', target_t) <- checkUpdateSteps loc elem_t rest
       pure (UpdateStepSlice slice' : rest', target_t)
     UpdateStepField f -> do

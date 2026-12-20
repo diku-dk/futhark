@@ -745,7 +745,7 @@ internaliseExp desc (E.Update src steps ve _ loc) = locating loc $ do
         noSlice E.UpdateStepSlice {} = False
         noSlice _ = True
     lowerPath base_t base_vs path_steps new_vals = do
-      let focused0 = zip [0 ..] (map (const Nothing) base_vs)
+      focused0 <- zip [0 ..] <$> mapM (fmap (`I.fullSlice` []) . lookupType) base_vs
       updates <- go base_vs mempty base_t focused0 path_steps new_vals
       pure $
         [ M.findWithDefault (I.Var v) i updates
@@ -767,11 +767,13 @@ internaliseExp desc (E.Update src steps ve _ loc) = locating loc $ do
     lowerPathFields _ _ _ _ =
       error "lowerPathFields: unexpected slice step"
 
+    -- Each array is paired with the slice of it that is the current target.
+    -- The type is that of the target, but only its record structure is used.
     go ::
       [I.VName] ->
       Certs ->
       E.StructType ->
-      [(Int, Maybe (I.Slice I.SubExp))] ->
+      [(Int, I.Slice I.SubExp)] ->
       [E.UpdateStep Info VName] ->
       [I.SubExp] ->
       InternaliseM (M.Map Int I.SubExp)
@@ -781,15 +783,12 @@ internaliseExp desc (E.Update src steps ve _ loc) = locating loc $ do
 
       let errormsg = errorMsg [ErrorString "Shape of slice does not match shape of value."]
 
-          writeBack (i, m_slice) ve' = do
+          writeBack (i, sl) ve' = do
             let sname = root_vs !! i
-            case m_slice of
-              Nothing -> pure ve'
-              Just sl -> do
-                sname_t <- lookupType sname
-                let rowtype = sname_t `setArrayDims` sliceDims sl
-                ve'' <- ensureShape errormsg rowtype "update_val_correct_shape" ve'
-                certifying certs $ I.Var <$> letInPlace desc sname sl (BasicOp $ SubExp ve'')
+            sname_t <- lookupType sname
+            let rowtype = sname_t `setArrayDims` sliceDims sl
+            ve'' <- ensureShape errormsg rowtype "update_val_correct_shape" ve'
+            certifying certs $ I.Var <$> letInPlace desc sname sl (BasicOp $ SubExp ve'')
 
       fmap M.fromList . forM (zip focused new_vals) $ \(f, ve') -> do
         res <- writeBack f ve'
@@ -797,44 +796,19 @@ internaliseExp desc (E.Update src steps ve _ loc) = locating loc $ do
     go root_vs certs base_t focused (E.UpdateStepField f : rest) new_vals = do
       (_before, field_vals, _after, field_t) <- splitField base_t f focused
       go root_vs certs field_t field_vals rest new_vals
-    go root_vs certs base_t focused (E.UpdateStepSlice slice : rest) new_vals = do
-      current_dims <- dimsOfType base_t
-
-      (idxs', cs) <- internaliseSlice current_dims slice
-
-      let current_slice =
-            I.Slice $
-              idxs'
-                ++ map
-                  (\d -> I.DimSlice (constant (0 :: Int64)) d (constant (1 :: Int64)))
-                  (drop (length idxs') current_dims)
-      focused' <-
-        forM focused $ \(i, m_slice) -> do
-          slice' <- case m_slice of
-            Nothing -> do
-              root_dims <- I.arrayDims <$> lookupType (root_vs !! i)
-              pure . I.Slice $
-                idxs'
-                  ++ map
-                    (\d -> I.DimSlice (constant (0 :: Int64)) d (constant (1 :: Int64)))
-                    (drop (length idxs') root_dims)
-            Just sl -> subExpSlice $ sliceSlice (primExpSlice sl) (primExpSlice current_slice)
-          pure (i, Just slice')
-
-      go root_vs (certs <> cs) (indexType base_t slice) focused' rest new_vals
-
-    dimsOfType :: E.StructType -> InternaliseM [SubExp]
-    dimsOfType (E.Array _ shape _) = mapM dimOfSize $ E.shapeDims shape
-    dimsOfType _ = pure []
-
-    dimOfSize :: E.Size -> InternaliseM SubExp
-    dimOfSize d
-      | Just _ <- E.isAnySize d =
-          error "lowerPath: unexpected anonymous size in slice type"
-    dimOfSize (E.IntLit n _ _) = pure $ intConst Int64 n
-    dimOfSize (E.Var (E.QualName _ v) _ _) = pure $ I.Var v
-    dimOfSize d =
-      error $ "lowerPath: unexpected size expression " ++ prettyString d
+    -- There is nothing to update.
+    go _ _ _ [] (E.UpdateStepSlice _ : _) _ =
+      pure mempty
+    go root_vs certs base_t focused@((_, sl0) : _) (E.UpdateStepSlice slice : rest) new_vals = do
+      -- The arrays of a record array have more dimensions than the record
+      -- array, but they agree on those that are sliced.
+      (idxs', cs) <- internaliseSlice (sliceDims sl0) slice
+      let narrow sl =
+            subExpSlice . sliceSlice (primExpSlice sl) $
+              fullSliceNum (map pe64 $ sliceDims sl) (map (fmap pe64) idxs')
+      focused' <- mapM (traverse narrow) focused
+      let target_t = E.stripArray (length [() | E.DimFix {} <- slice]) base_t
+      go root_vs (certs <> cs) target_t focused' rest new_vals
 
     splitField ::
       E.StructType ->
@@ -856,20 +830,6 @@ internaliseExp desc (E.Update src steps ve _ loc) = locating loc $ do
           ++ prettyString f
           ++ " in type "
           ++ prettyString t
-
-    indexType :: E.StructType -> [E.DimIndex] -> E.StructType
-    indexType (E.Array o (E.Shape dims) et) idxs =
-      case dims' of
-        [] -> E.Scalar et
-        ds -> E.Array o (E.Shape ds) et
-      where
-        dims' = keptPrefix <> suffix
-        keptPrefix = [d | (d, i) <- zip prefix idxs, keepDim i]
-        prefix = take (length idxs) dims
-        suffix = drop (length idxs) dims
-        keepDim E.DimFix {} = False
-        keepDim E.DimSlice {} = True
-    indexType t _ = t
 internaliseExp desc (E.Attr attr e loc) = do
   attr' <- internaliseAttr attr
   e' <- local (f attr') $ internaliseExp desc e
