@@ -50,6 +50,17 @@ commonBasicOp pat aux op m = do
   pat_adj <- lookupAdjVal pat_v
   pure (pat_v, pat_adj)
 
+-- | A rebinding of the 'SubExp' that depends on the given certificates. This is
+-- is necessary whenever adjoint code depends on primal certificates (in
+-- particular, updates that arise from indexing).
+certifiedSubExp :: Certs -> SubExp -> ADM SubExp
+certifiedSubExp cs se
+  | cs == mempty = pure se
+  | otherwise = do
+      v <- newVName "certified"
+      certifying cs $ letBindNames [v] $ BasicOp $ SubExp se
+      pure $ Var v
+
 diffBasicOp :: Pat Type -> StmAux () -> BasicOp -> ADM () -> ADM ()
 diffBasicOp pat aux e m =
   case e of
@@ -129,7 +140,9 @@ diffBasicOp pat aux e m =
     --
     Index arr slice -> do
       (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      returnSweepCode $ void $ updateAdjSlice slice arr pat_adj
+      returnSweepCode $ do
+        slice' <- traverse (certifiedSubExp (stmAuxCerts aux)) slice
+        void $ updateAdjSlice slice' arr pat_adj
     FlatIndex {} -> error "FlatIndex not handled by AD yet."
     FlatUpdate {} -> error "FlatUpdate not handled by AD yet."
     --
