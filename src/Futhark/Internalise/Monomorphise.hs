@@ -1330,10 +1330,10 @@ typeSubstsM loc orig_t1 orig_t2 =
     sub t1 t2@(Scalar Sum {}) = sub t1 t2
     sub t1 t2 = error $ unlines ["typeSubstsM: mismatched types:", prettyString t1, prettyString t2]
     addSubst (QualName _ v) (RetType ext t) = do
-      (ts, sizes) <- get
+      (ts, _) <- get
       unless (v `M.member` ts) $ do
         t' <- bitraverse onDim pure t
-        put (M.insert v (RetType ext t') ts, sizes)
+        modify $ first $ M.insert v (RetType ext t')
 
     onDim (MonoKnown i) = do
       (ts, sizes) <- get
