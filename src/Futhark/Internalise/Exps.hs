@@ -1956,9 +1956,10 @@ isIntrinsicFunction qname args = do
       ys <- internaliseExpToVars "concat_y" y
       outer_size <- arraysSize 0 <$> mapM lookupType xs
       ys_size <- arraysSize 0 <$> mapM lookupType ys
+      -- The sum may overflow, which we must handle.
       ressize <-
         letSubExp "conc_tmp" . I.BasicOp $
-          I.BinOp (I.Add I.Int64 I.OverflowUndef) outer_size ys_size
+          I.BinOp (I.Add I.Int64 I.OverflowWrap) outer_size ys_size
       x_ts <- mapM lookupType xs
       concat_ok <-
         letSubExp "concat_ok" <=< toExp . foldr (.&&.) (pe64 ressize .>=. 0) $
@@ -2255,10 +2256,13 @@ errorMsg = ErrorMsg . compact
 -- @i64@.
 shapeFits :: [SubExp] -> TPrimExp Bool VName
 shapeFits dims =
-  foldr (.&&.) true $ zipWith fits (scanl1 (*) ds) (drop 1 ds)
+  foldr (.&&.) true $ zipWith fits (scanl1 mulWrap ds) (drop 1 ds)
   where
     ds = map pe64 $ filter (/= intConst Int64 1) dims
     fits n d = n .<=. safeQuot64 largestInt64 (sMax64 1 d)
+    -- A product overflows only if an earlier conjunct is false, but we should
+    -- make sure it is defined anyway.
+    mulWrap x y = isInt64 $ constFoldPrimExp $ untyped x ~*~ untyped y
 
 -- | Assert 'shapeFits' for arrays of these shapes.
 assertShapeFits :: [[SubExp]] -> InternaliseM Certs
