@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   arrays were not handled properly. Now the compiler checks that the total
   element count of multidimensional arrays fit in a signed 64-bit integer.
 
+* A compiler crash in memory short-circuiting.
+
 ## [0.30.1]
 
 ### Added
