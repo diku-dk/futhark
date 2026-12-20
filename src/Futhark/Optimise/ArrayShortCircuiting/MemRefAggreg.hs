@@ -276,7 +276,9 @@ noMemOverlap _ _ (Set mr)
 noMemOverlap _ (Set mr) _
   | mr == mempty = True
 noMemOverlap td_env (Set is0) (Set js0)
-  | Just non_negs <- mapM (primExpFromSubExpM (vnameToPrimExp (scope td_env) (scalarTable td_env)) . Var) $ namesToList $ nonNegatives td_env =
+  | Just non_negs <- mapM (primExpFromSubExpM (vnameToPrimExp (scope td_env) (scalarTable td_env)) . Var) $ namesToList $ nonNegatives td_env,
+    Just is <- mapM normalise $ S.toList is0,
+    Just js <- mapM normalise $ S.toList js0 =
       let (_, not_disjoints) =
             partition
               ( \i ->
@@ -293,8 +295,11 @@ noMemOverlap td_env (Set is0) (Set js0)
   where
     less_thans = map (fmap $ fixPoint $ substituteInPrimExp $ scalarTable td_env) $ knownLessThan td_env
     asserts = map (fixPoint (substituteInPrimExp $ scalarTable td_env) . primExpFromSubExp Bool) $ td_asserts td_env
-    is = map (fixPoint (LMAD.substitute $ TPrimExp <$> scalarTable td_env)) $ S.toList is0
-    js = map (fixPoint (LMAD.substitute $ TPrimExp <$> scalarTable td_env)) $ S.toList js0
+    -- The disjointness checks require non-negative strides, which are easier to
+    -- show before substitution.
+    normalise =
+      fmap (fixPoint (LMAD.substitute $ TPrimExp <$> scalarTable td_env))
+        . LMAD.nonNegativeStrides (nonNegatives td_env)
 noMemOverlap _ _ _ = False
 
 -- | Computes the total aggregated access summary for a loop by expanding the

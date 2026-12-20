@@ -16,6 +16,7 @@ module Futhark.Analysis.AlgSimplify
     maybeDivide,
     removeLessThans,
     lessThanish,
+    nonNegativeish,
     compareComplexity,
   )
 where

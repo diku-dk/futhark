@@ -26,6 +26,7 @@ module Futhark.IR.Mem.LMAD
     -- * Exotic
     expand,
     isDirect,
+    nonNegativeStrides,
     disjoint,
     disjoint2,
     disjoint3,
@@ -362,6 +363,23 @@ gcd x y = gcd' (abs x) (abs y)
     gcd' _ 1 = Just 1
     gcd' a 0 = Just a
     gcd' _ _ = Nothing -- gcd' b (a `Futhark.Util.IntegralExp.rem` b)
+
+-- | An LMAD with the same image, whose strides are all non-negative, if
+-- possible. Reversing a dimension does not change the codomain of the function.
+-- This is useful because disjointness checks require non-negative strides.
+nonNegativeStrides ::
+  Names ->
+  LMAD (TPrimExp Int64 VName) ->
+  Maybe (LMAD (TPrimExp Int64 VName))
+nonNegativeStrides non_negatives (LMAD offset0 dims0) = do
+  (shifts, dims') <- mapAndUnzipM onDim dims0
+  pure $ LMAD (offset0 + sum shifts) dims'
+  where
+    onDim (LMADDim strd shp)
+      | nonNegative strd = Just (0, LMADDim strd shp)
+      | nonNegative (negate strd) = Just ((shp - 1) * strd, LMADDim (negate strd) shp)
+      | otherwise = Nothing
+    nonNegative = AlgSimplify.nonNegativeish non_negatives . AlgSimplify.simplify0 . untyped
 
 -- | Returns @True@ if the two t'LMAD's could be proven disjoint.
 --

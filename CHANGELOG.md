@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * A compiler crash in memory short-circuiting.
 
+* Short-circuiting mishandled negative strides, which could in some cases cause
+  memory corruption.
+
 ## [0.30.1]
 
 ### Added
