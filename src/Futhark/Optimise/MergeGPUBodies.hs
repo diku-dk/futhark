@@ -131,14 +131,15 @@ reorderStm aliases (Let pat (StmAux cs attrs loc _) e) = do
   -- arrays consumed by X must not overlap with the root aliases of arrays
   -- observed by Y.
   --
-  -- We consider the root aliases of Y's observed arrays as part of Y's
-  -- dependencies and simply say that the root aliases of arrays consumed by X
-  -- must not overlap those.
+  -- We consider the root aliases of Y's observed arrays (those it references,
+  -- and those its results alias) as part of Y's dependencies and simply say
+  -- that the root aliases of arrays consumed by X must not overlap those.
   --
   -- To move X before Y then the dependencies of X must also not overlap with
   -- the variables bound by Y.
 
-  let observed = namesToSet $ rootAliasesOf (fold $ patAliases pat) aliases
+  let observed =
+        namesToSet $ rootAliasesOf (fold (patAliases pat) <> freeIn e) aliases
   let consumed = namesToSet $ rootAliasesOf (consumedInExp e) aliases
   let usage =
         Usage
