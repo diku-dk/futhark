@@ -200,23 +200,25 @@ withAccTopDown vtable (Let pat aux (WithAcc inputs lam)) = Simplify . auxing aux
     num_nonaccs = length (lambdaReturnType lam) - length inputs
     inputArrs (_, arrs, _) = length arrs
 
+    boundOutside = all (`ST.elem` vtable) . unCerts
+
     tryMoveAcc (pes, (_, arrs, _), (_, acc_p), SubExpRes cs (Var v))
       | paramName acc_p == v,
-        cs == mempty = do
+        boundOutside cs = do
           forM_ (zip pes arrs) $ \(pe, arr) ->
-            letBindNames [patElemName pe] $ BasicOp $ SubExp $ Var arr
+            certifying cs $ letBindNames [patElemName pe] $ BasicOp $ SubExp $ Var arr
           pure Nothing
     tryMoveAcc x =
       pure $ Just x
 
     tryMoveNonAcc (pe, SubExpRes cs (Var v))
       | v `ST.elem` vtable,
-        cs == mempty = do
-          letBindNames [patElemName pe] $ BasicOp $ SubExp $ Var v
+        boundOutside cs = do
+          certifying cs $ letBindNames [patElemName pe] $ BasicOp $ SubExp $ Var v
           pure Nothing
     tryMoveNonAcc (pe, SubExpRes cs (Constant v))
-      | cs == mempty = do
-          letBindNames [patElemName pe] $ BasicOp $ SubExp $ Constant v
+      | boundOutside cs = do
+          certifying cs $ letBindNames [patElemName pe] $ BasicOp $ SubExp $ Constant v
           pure Nothing
     tryMoveNonAcc x =
       pure $ Just x
