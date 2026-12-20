@@ -344,6 +344,7 @@ jobs:
         echo "$HOME/.local/bin" >> $GITHUB_PATH
     - run: |
         export CFLAGS="-fsanitize=undefined -fsanitize=address -fno-sanitize-recover -O"
+        export ASAN_OPTIONS=allocator_may_return_null=1
         futhark test -c --backend=c tests
         make -C tests_lib/c -j
 
