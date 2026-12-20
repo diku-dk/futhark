@@ -5,6 +5,30 @@
 -- | A generic transformation for adding memory allocations to a
 -- Futhark program.  Specialised by specific representations in
 -- submodules.
+--
+-- == Overflow
+--
+-- It is possible for very large arrays to need an allocation whose size cannot
+-- be represented in a signed 64-bit integer. Consider an array of 2^62
+-- double-precision floating point numbers. Overflowing to a negative size will
+-- result in a panic at run-time, while overflowing to a too-small positive size
+-- is of course disastrous. To avoid this, we compute size requirements with
+-- saturated arithmetic, under the assumption that an allocation of an extremely
+-- high number of bytes (between @i64.highest/2@ and @i64.highest@) will fail
+-- with an OOM error. This is strictly speaking an allocation that is too small
+-- for the array.
+--
+-- An alternative solution would have been to 'Assert' the absence of overflow
+-- when computing the allocation sizes, similarly to how we handle overlarge
+-- arrays during internalisation. I decided against this approach because I was
+-- uncertain that these certificates would be handled properly by memory
+-- expansion and memory block merging, but it is worth reconsidering in the
+-- future in case the saturation approach becomes problematic.
+--
+-- This issue must be dealt with whenever allocation sizes are computed, which
+-- also includes the final code generators. For this reason, always go through
+-- 'arrayByteSize' to compute the byte size of an array, and use
+-- 'satMul64' in other cases.
 module Futhark.Pass.ExplicitAllocations
   ( explicitAllocationsGeneric,
     explicitAllocationsInStmsGeneric,
@@ -155,12 +179,9 @@ runAllocM space fun handleOp hints (AllocM m) =
           envExpHints = hints
         }
 
-elemSize :: (Num a) => Type -> a
-elemSize = primByteSize . elemType
-
 arraySizeInBytesExp :: Type -> PrimExp VName
 arraySizeInBytesExp t =
-  untyped $ foldl' (*) (elemSize t) $ map pe64 (arrayDims t)
+  untyped $ arrayByteSize (elemType t) $ map pe64 (arrayDims t)
 
 arraySizeInBytes :: (MonadBuilder m) => Type -> m SubExp
 arraySizeInBytes = letSubExp "bytes" <=< toExp . arraySizeInBytesExp
@@ -325,7 +346,7 @@ summaryForBindage def_space t@(Array pt shape o) NoHint = do
 summaryForBindage _ t@(Array pt _ _) (Hint lmad space) = do
   bytes <-
     letSubExp "bytes" <=< toExp . untyped $
-      primByteSize pt * (1 + LMAD.range lmad)
+      (1 + LMAD.range lmad) `satMul64` primByteSize pt
   m <- letExp "mem" $ Op $ Alloc bytes space
   pure $ MemArray pt (arrayShape t) NoMode $ ArrayIn m lmad
 

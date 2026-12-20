@@ -10,7 +10,7 @@ import Control.Monad
 import Control.Monad.Reader
 import Data.Bifunctor
 import Data.Foldable (toList)
-import Data.List (elemIndex, find, intercalate, intersperse, transpose)
+import Data.List (elemIndex, find, genericLength, intercalate, intersperse, sort, transpose)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as M
@@ -24,7 +24,7 @@ import Futhark.Internalise.Entry
 import Futhark.Internalise.Monad as I
 import Futhark.Internalise.TypesValues
 import Futhark.Transform.Rename as I
-import Futhark.Util (lookupWithIndex, splitAt3)
+import Futhark.Util (lookupWithIndex, nubOrd, splitAt3)
 import Futhark.Util.Pretty (align, docText, pretty)
 import Language.Futhark as E hiding (TypeArg)
 
@@ -673,7 +673,14 @@ internaliseExp desc (E.ArrayLit es (Info arr_t) loc)
                 ks
             pure $ I.BasicOp $ I.ArrayLit ks' rt
 
-      mapM (letSubExp desc)
+      -- A single element array always fits.
+      cs <-
+        if length es <= 1
+          then pure mempty
+          else
+            assertShapeFits $
+              map ((intConst Int64 (genericLength es) :) . arrayDims) rowtypes
+      certifying cs . mapM (letSubExp desc)
         =<< if null es'
           then mapM (arraylit []) rowtypes
           else zipWithM arraylit (transpose es') rowtypes
@@ -1846,7 +1853,11 @@ isIntrinsicFunction qname args = do
       arr_ts <- mapM lookupType arr'
       lam' <- internaliseLambdaCoerce lam $ map rowType arr_ts
       let w = arraysSize 0 arr_ts
-      letTupExp' desc . I.Op . I.Screma w arr' =<< I.mapSOAC lam'
+          new_shapes =
+            filter ((`notElem` map (sort . arrayDims) arr_ts) . sort) $
+              map ((w :) . arrayDims) (lambdaReturnType lam')
+      cs <- assertShapeFits new_shapes
+      certifying cs . letTupExp' desc . I.Op . I.Screma w arr' =<< I.mapSOAC lam'
     handleSOACs [lam, ne, arr] "reduce" = Just $ \desc ->
       internaliseScanOrReduce desc "reduce" reduce (lam, ne, arr)
       where
@@ -1947,7 +1958,10 @@ isIntrinsicFunction qname args = do
               ErrorVal int64 m',
               "]"
             ]
-      certifying dim_ok_cert $
+      arr_ts <- mapM lookupType arrs
+      count_cert <-
+        assertShapeFits $ map (([n', m'] <>) . drop 1 . arrayDims) arr_ts
+      certifying (dim_ok_cert <> count_cert) $
         forM arrs $ \arr' -> do
           arr_t <- lookupType arr'
           letSubExp desc . I.BasicOp $
@@ -1978,17 +1992,26 @@ isIntrinsicFunction qname args = do
       xs <- internaliseExpToVars "concat_x" x
       ys <- internaliseExpToVars "concat_y" y
       outer_size <- arraysSize 0 <$> mapM lookupType xs
-      let sumdims xsize ysize =
-            letSubExp "conc_tmp" $
-              I.BasicOp $
-                I.BinOp (I.Add I.Int64 I.OverflowUndef) xsize ysize
+      ys_size <- arraysSize 0 <$> mapM lookupType ys
       ressize <-
-        foldM sumdims outer_size
-          =<< mapM (fmap (arraysSize 0) . mapM lookupType) [ys]
+        letSubExp "conc_tmp" . I.BasicOp $
+          I.BinOp (I.Add I.Int64 I.OverflowUndef) outer_size ys_size
+      x_ts <- mapM lookupType xs
+      concat_ok <-
+        letSubExp "concat_ok" <=< toExp . foldr (.&&.) (pe64 ressize .>=. 0) $
+          map (shapeFits . (ressize :)) (nubOrd $ map (drop 1 . arrayDims) x_ts)
+      concat_cert <-
+        assert "concat_cert" concat_ok . errorMsg $
+          [ "Concatenation of arrays of lengths ",
+            ErrorVal int64 outer_size,
+            " and ",
+            ErrorVal int64 ys_size,
+            " has too many elements."
+          ]
 
       let conc xarr yarr =
             I.BasicOp $ I.Concat 0 (xarr :| [yarr]) ressize
-      mapM (letSubExp desc) $ zipWith conc xs ys
+      certifying concat_cert . mapM (letSubExp desc) $ zipWith conc xs ys
     handleRest [e] "transpose" = Just $ \desc ->
       internaliseOperation desc e $ \v -> do
         r <- I.arrayRank <$> lookupType v
@@ -2264,3 +2287,26 @@ errorMsg = ErrorMsg . compact
     compact (ErrorString x : ErrorString y : parts) =
       compact (ErrorString (x <> y) : parts)
     compact (x : y) = x : compact y
+
+-- | Compute whether an array of this shape has no more elements than fit in an
+-- @i64@.
+shapeFits :: [SubExp] -> TPrimExp Bool VName
+shapeFits dims =
+  foldr (.&&.) true $ zipWith fits (scanl1 (*) ds) (drop 1 ds)
+  where
+    ds = map pe64 $ filter (/= intConst Int64 1) dims
+    fits n d = n .<=. safeQuot64 largestInt64 (sMax64 1 d)
+
+-- | Assert 'shapeFits' for arrays of these shapes.
+assertShapeFits :: [[SubExp]] -> InternaliseM Certs
+assertShapeFits = fmap mconcat . mapM assertShape . nubOrd
+  where
+    assertShape dims
+      | ok == true = pure mempty
+      | otherwise = do
+          ok' <- letSubExp "elem_count_ok" =<< toExp ok
+          assert "elem_count_cert" ok' . errorMsg $
+            "Array of shape " : concatMap dimMsg dims <> [" has too many elements."]
+      where
+        ok = shapeFits dims
+    dimMsg d = ["[", ErrorVal int64 d, "]"]

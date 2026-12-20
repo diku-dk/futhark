@@ -636,7 +636,7 @@ fixPointCoalesce lutab fpar bdy topenv = do
               LMAD.isDirect ixf,
               Just size <- M.lookup (dstmem entry) top_allocs,
               sameSize (scalarTable topenv) (pe64 size) $
-                primByteSize pt * product (LMAD.shape ixf),
+                arrayByteSize pt (LMAD.shape ixf),
               dstmem entry `notNameIn` claimed ->
                 let (a', s') = markSuccessCoal (a, s) m entry
                  in (a', i, s', oneName (dstmem entry) <> claimed)

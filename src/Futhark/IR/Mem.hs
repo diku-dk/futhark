@@ -82,6 +82,7 @@ module Futhark.IR.Mem
     lookupArraySummary,
     lookupMemSpace,
     existentialiseLMAD,
+    arrayByteSize,
 
     -- * Type checking parts
     matchBranchReturnType,
@@ -1235,3 +1236,13 @@ applyFunReturns rets params args
         mem' = case M.lookup mem parammap of
           Just (Var v, _) -> v
           _ -> mem
+
+-- | The number of bytes taken up by an array with this element type and shape.
+-- The number of elements of an array always fits in an @i64@, but the number
+-- of bytes may not, so the multiplication by the element size is done with
+-- saturated arithmetic: an array too large for an @i64@ byte count gets a huge
+-- size that no allocation can satisfy, instead of overflowing to a negative or
+-- too-small positive size. Always use this function when computing memory
+-- requirements for an array.
+arrayByteSize :: (PP.Pretty v) => PrimType -> [TPrimExp Int64 v] -> TPrimExp Int64 v
+arrayByteSize pt dims = product dims `satMul64` primByteSize pt

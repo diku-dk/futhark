@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * The type checker allowed size coercions on functions, which is unsound.
 
+* Integer overflows in the construction of excessively large multidimensional
+  arrays were not handled properly. Now the compiler checks that the total
+  element count of multidimensional arrays fit in a signed 64-bit integer.
+
 ## [0.30.1]
 
 ### Added

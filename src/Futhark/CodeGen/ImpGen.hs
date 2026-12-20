@@ -1781,7 +1781,7 @@ compileEnsureDirect pat _ =
 -- straightforward contiguous format, as an t'Int64' expression.
 typeSize :: Type -> Count Bytes (Imp.TExp Int64)
 typeSize t =
-  Imp.bytes $ primByteSize (elemType t) * product (map pe64 (arrayDims t))
+  Imp.bytes $ arrayByteSize (elemType t) (map pe64 (arrayDims t))
 
 -- | Is this indexing in-bounds for an array of the given shape?  This
 -- is useful for things like scatter, which ignores out-of-bounds

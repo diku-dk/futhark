@@ -7,6 +7,7 @@
 def dotprod [n] (xs: [n]i32) (ys: [n]i32) : i32 =
   #[sequential] i32.sum (map2 (i32.*) xs ys)
 
+#[inline]
 def matmul [n] [p] [m] (xss: [n][p]i32) (yss: [p][m]i32) : *[n][m]i32 =
   map (\xs -> map (dotprod xs) (transpose yss)) xss
 

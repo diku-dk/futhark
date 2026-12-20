@@ -23,6 +23,7 @@ module Futhark.Analysis.PrimExp
     false,
     fromBool,
     constFoldPrimExp,
+    largestInt64,
 
     -- * Construction
     module Language.Futhark.Primitive,
@@ -48,6 +49,8 @@ module Futhark.Analysis.PrimExp
     sMin32,
     sMax64,
     sMin64,
+    satMul64,
+    safeQuot64,
     sExt32,
     sExt64,
     zExt32,
@@ -648,19 +651,35 @@ bNot = TPrimExp . UnOpExp (Neg Bool) . untyped
 
 -- | SMax on 32-bit integers.
 sMax32 :: TPrimExp Int32 v -> TPrimExp Int32 v -> TPrimExp Int32 v
-sMax32 x y = TPrimExp $ BinOpExp (SMax Int32) (untyped x) (untyped y)
+sMax32 x y = TPrimExp $ constFoldPrimExp $ BinOpExp (SMax Int32) (untyped x) (untyped y)
 
 -- | SMin on 32-bit integers.
 sMin32 :: TPrimExp Int32 v -> TPrimExp Int32 v -> TPrimExp Int32 v
-sMin32 x y = TPrimExp $ BinOpExp (SMin Int32) (untyped x) (untyped y)
+sMin32 x y = TPrimExp $ constFoldPrimExp $ BinOpExp (SMin Int32) (untyped x) (untyped y)
 
 -- | SMax on 64-bit integers.
 sMax64 :: TPrimExp Int64 v -> TPrimExp Int64 v -> TPrimExp Int64 v
-sMax64 x y = TPrimExp $ BinOpExp (SMax Int64) (untyped x) (untyped y)
+sMax64 x y = TPrimExp $ constFoldPrimExp $ BinOpExp (SMax Int64) (untyped x) (untyped y)
 
 -- | SMin on 64-bit integers.
 sMin64 :: TPrimExp Int64 v -> TPrimExp Int64 v -> TPrimExp Int64 v
-sMin64 x y = TPrimExp $ BinOpExp (SMin Int64) (untyped x) (untyped y)
+sMin64 x y = TPrimExp $ constFoldPrimExp $ BinOpExp (SMin Int64) (untyped x) (untyped y)
+
+-- | Largest 'Int64' as a primitive expression.
+largestInt64 :: TPrimExp Int64 v
+largestInt64 = TPrimExp $ ValueExp $ IntValue $ largestInt Int64
+
+-- | Saturating multiplication of non-negative 64-bit integers. The result is
+-- the product if that fits in an @i64@, and otherwise at least half the largest
+-- @i64@.
+satMul64 :: (Pretty v) => TPrimExp Int64 v -> TPrimExp Int64 v -> TPrimExp Int64 v
+satMul64 x y = sMin64 (safeQuot64 largestInt64 (sMax64 1 y)) x * y
+
+-- | Signed integer quotient that never fails, so it can be moved freely. The
+-- result for a zero divisor is unspecified.
+safeQuot64 :: TPrimExp Int64 v -> TPrimExp Int64 v -> TPrimExp Int64 v
+safeQuot64 x y =
+  TPrimExp $ constFoldPrimExp $ BinOpExp (SQuot Int64 Safe) (untyped x) (untyped y)
 
 -- | Sign-extend to 32 bit integer.
 sExt32 :: (IntExp t) => TPrimExp t v -> TPrimExp Int32 v

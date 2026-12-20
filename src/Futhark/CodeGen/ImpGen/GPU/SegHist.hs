@@ -172,10 +172,8 @@ computeHistoUsage space op = do
 
             multiHistoCase = do
               setLayout $ LMAD.iota 0 subhistos_dims
-              let num_elems = product $ map pe64 $ shapeDims subhistos_shape
-                  subhistos_mem_size =
-                    Imp.bytes $
-                      Imp.unCount (Imp.elements num_elems `Imp.withElemType` elemType dest_t)
+              let subhistos_mem_size =
+                    typeSize $ Array (elemType dest_t) subhistos_shape NoMode
 
               sAlloc_ subhistos_mem subhistos_mem_size $ Space "device"
               -- Initialise through a view with the static layout, as sReplicate

@@ -530,8 +530,8 @@ genericExpandedInvariantAllocations getNumUsers invariant_allocs = do
       let num_users = fst $ getNumUsers user space
           allocpat = Pat [PatElem mem $ MemMem space]
       total_size <-
-        letExp "total_size" <=< toExp . product $
-          pe64 per_thread_size : num_users
+        letExp "total_size" <=< toExp $
+          pe64 per_thread_size `satMul64` product num_users
       letBind allocpat $ Op $ Alloc (Var total_size) space
       pure $ M.singleton mem $ newBase user space
 
@@ -1171,9 +1171,8 @@ sliceKernelSizes num_threads sizes space kstms = do
       =<< nonSegRed (SegThread SegVirt (Just grid)) pat w [red_op] size_lam' [thread_space_iota]
 
     size_sums <- forM (patNames pat) $ \threads_max ->
-      letExp "size_sum" $
-        BasicOp $
-          BinOp (Mul Int64 OverflowUndef) (Var threads_max) num_threads
+      letExp "size_sum" <=< toExp $
+        satMul64 (le64 threads_max) (pe64 num_threads)
 
     pure (patNames pat, size_sums)
 
