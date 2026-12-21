@@ -250,8 +250,8 @@ class Server:
             payload = payload[n:]
         return parts
 
-    # An empty value of the given transparent type, used for the unused
-    # parts of the payload of a sum type.
+    # An empty value of the given transparent type, used for the parts of a
+    # payload that carry no information.
     def _blank(self, tname):
         rank, pt = self._split_type(tname)
         dtype = FUTHARK_PRIMTYPES[pt]["numpy_type"]
@@ -438,6 +438,10 @@ class Server:
         payload = []
         for v, (_, t) in zip(vnames, fields):
             payload += self._payload(self._get_typed_var(v, t))
+        if not fields:
+            # The unit type has no fields, but its payload is not empty.
+            ts = self._ctx.opaque_types[tname]["payload"]
+            payload = [self._blank(t) for t in ts]
         self._vars[dst] = self._opaque(tname, payload)
 
     def _cmd_project(self, args):
