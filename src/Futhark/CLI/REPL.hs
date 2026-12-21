@@ -142,6 +142,9 @@ data FutharkiState = FutharkiState
   { futharkiProg :: LoadedProg,
     futharkiCount :: Int,
     futharkiEnv :: (T.Env, I.Ctx),
+    -- | A module corresponding to declarations made at the REPL, which the type
+    -- checker sees as an import following those of the program.
+    futharkiReplModule :: T.FileModule,
     -- | Are we currently stopped at a breakpoint?
     futharkiBreaking :: Maybe Breaking,
     -- | Skip breakpoints at these locations.
@@ -184,6 +187,7 @@ newFutharkiState cfg count prev_prog maybe_file = runExceptT $ do
       { futharkiProg = prog,
         futharkiCount = count,
         futharkiEnv = (tenv, ienv),
+        futharkiReplModule = T.FileModule mempty mempty (Prog Nothing []) mempty,
         futharkiBreaking = Nothing,
         futharkiSkipBreaks = mempty,
         futharkiBreakOnNaN = False,
@@ -244,9 +248,30 @@ readEvalPrint = do
         Just s -> pure $ T.pack s
         Nothing -> throwError EOF
 
+-- | The import name of the declarations made at the REPL.
+replImport :: T.ImportName
+replImport = T.mkInitialImport "<repl>"
+
+-- | The imports seen by the type checker.
+checkerImports :: LoadedProg -> T.FileModule -> Imports
+checkerImports prog fm = lpImports prog <> [(replImport, fm)]
+
+-- | Add a declaration to those made at the REPL, given the abstract types and
+-- environment after it.
+addREPLDec :: T.TySet -> T.Env -> Dec -> T.FileModule -> T.FileModule
+addREPLDec abs_types tenv d fm =
+  T.FileModule
+    { T.fileAbs = abs_types,
+      T.fileEnv = tenv,
+      T.fileProg = prog {progDecs = progDecs prog <> [d]},
+      T.fileScope = tenv
+    }
+  where
+    prog = T.fileProg fm
+
 getIt :: FutharkiM (Imports, VNameSource, T.Env, I.Ctx)
 getIt = do
-  imports <- gets $ lpImports . futharkiProg
+  imports <- gets $ \s -> checkerImports (futharkiProg s) (futharkiReplModule s)
   src <- gets $ lpNameSource . futharkiProg
   (tenv, ienv) <- gets futharkiEnv
   pure (imports, src, tenv, ienv)
@@ -264,13 +289,14 @@ onDec d = do
     Left e -> liftIO $ putDoc $ prettyProgErrors e
     Right prog -> do
       env <- gets futharkiEnv
+      fm <- gets futharkiReplModule
       let (tenv, ienv) =
             extendEnvs prog env $ map (T.mkInitialImport . fst) $ decImports d
           imports = lpImports prog
           src = lpNameSource prog
-      case T.checkDec imports src tenv cur_import d of
+      case T.checkDec (checkerImports prog fm) src tenv cur_import d of
         (_, Left e) -> liftIO $ putDoc $ T.prettyTypeErrorNoLoc e
-        (_, Right (tenv', d', src')) -> do
+        (_, Right (abs_types, tenv', d', src')) -> do
           let new_imports =
                 filter ((`notElem` map fst old_imports) . fst) imports
           int_r <- runInterpreter $ do
@@ -283,6 +309,7 @@ onDec d = do
             Right ienv' -> modify $ \s ->
               s
                 { futharkiEnv = (tenv', ienv'),
+                  futharkiReplModule = addREPLDec abs_types tenv' d' fm,
                   futharkiProg = prog {lpNameSource = src'}
                 }
 

@@ -104,7 +104,7 @@ runEvalRecordRef ::
 runEvalRecordRef msgRef (EvalRecordRef action) =
   flip runReaderT msgRef $ runExceptT action
 
-newtype InterpreterState = InterpreterState (VNameSource, T.Env, I.Ctx, Maybe FFI.Server)
+newtype InterpreterState = InterpreterState (VNameSource, Imports, T.Env, I.Ctx, Maybe FFI.Server)
 
 -- | Run an expression in the given interpreter state. The expression is parsed,
 -- type checked, and then run. Returns a prettyprinted result. Must be run in a
@@ -126,8 +126,8 @@ runParsedExpr ::
   InterpreterState ->
   UncheckedExp ->
   m I.Value
-runParsedExpr (InterpreterState (src, env, ctx, s)) uexp = do
-  fexp <- case T.checkExp [] src env uexp of
+runParsedExpr (InterpreterState (src, imports, env, ctx, s)) uexp = do
+  fexp <- case T.checkExp imports src env uexp of
     (_, Left terr) -> do
       abort $ T.prettyTypeError terr
     (_, Right ([], e)) -> pure e
@@ -285,7 +285,7 @@ newInterpreterState cfg vfs = runExceptT $ do
 
   (s, tenv, ienv) <- ExceptT $ initialiseInterpreter cfg maybe_file Nothing imports
 
-  pure $ InterpreterState (src, tenv, ienv, s)
+  pure $ InterpreterState (src, imports, tenv, ienv, s)
 
 -- | Interpret the given imports in order with the provided interpreter runner,
 -- and produce the type and interpreter environment of the last one.

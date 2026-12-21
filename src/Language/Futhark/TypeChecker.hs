@@ -58,6 +58,20 @@ checkProg files src name prog =
   where
     files' = importTable files
 
+-- | Run a check in an environment that may refer to the abstract types of the
+-- imports.
+runInContext ::
+  Imports ->
+  VNameSource ->
+  Env ->
+  ImportName ->
+  TypeM a ->
+  (Warnings, Either TypeError (a, VNameSource))
+runInContext files src env name m =
+  runTypeM env (importTable files) name src $ do
+    addTySet $ foldMap (fileAbs . snd) files
+    m
+
 -- | Type check a single expression containing no type information,
 -- yielding either a type error or the same expression annotated with
 -- type information.  Also returns a list of type parameters, which
@@ -70,41 +84,33 @@ checkExp ::
   UncheckedExp ->
   (Warnings, Either TypeError ([TypeParam], Exp))
 checkExp files src env e =
-  second (fmap fst) $
-    runTypeM
-      env
-      files'
-      (mkInitialImport "")
-      src
-      (checkOneExp =<< resolveExp e)
-  where
-    files' = importTable files
+  second (fmap fst) . runInContext files src env (mkInitialImport "") $
+    checkOneExp =<< resolveExp e
 
 -- | Type check a single declaration containing no type information,
 -- yielding either a type error or the same declaration annotated with
--- type information along the Env produced by that declaration.  See
--- also 'checkProg'.
+-- type information, along with the abstract types of the imports and
+-- the declaration, and the Env extended with what the declaration
+-- produces.
 checkDec ::
   Imports ->
   VNameSource ->
   Env ->
   ImportName ->
   UncheckedDec ->
-  (Warnings, Either TypeError (Env, Dec, VNameSource))
+  (Warnings, Either TypeError (TySet, Env, Dec, VNameSource))
 checkDec files src env name d =
-  second (fmap massage) $
-    runTypeM env files' name src $ do
-      (_, env', d') <- checkOneDec d
-      pure (env' <> env, d')
+  second (fmap massage) . runInContext files src env name $ do
+    (_, env', d') <- checkOneDec d
+    abs <- getTySet
+    pure (abs, env' <> env, d')
   where
-    massage ((env', d'), src') =
-      (env', d', src')
-    files' = importTable files
+    massage ((abs, env', d'), src') =
+      (abs, env', d', src')
 
 -- | Type check a single module expression containing no type information,
 -- yielding either a type error or the same expression annotated with
--- type information along the Env produced by that declaration.  See
--- also 'checkProg'.
+-- type information along the Env produced by that declaration.
 checkModExp ::
   Imports ->
   VNameSource ->
@@ -112,10 +118,8 @@ checkModExp ::
   ModExpBase NoInfo Name ->
   (Warnings, Either TypeError (MTy, ModExpBase Info VName))
 checkModExp files src env me =
-  second (fmap fst) . runTypeM env files' (mkInitialImport "") src $
+  second (fmap fst) . runInContext files src env (mkInitialImport "") $
     checkOneModExp me
-  where
-    files' = importTable files
 
 -- | An initial environment for the type checker, containing
 -- intrinsics and such.

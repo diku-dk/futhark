@@ -668,6 +668,7 @@ data Env = Env
     -- | Entry points are not interpreted, but run on this server.
     envServer :: FFI.Server,
     envSrc :: VNameSource,
+    envImports :: T.Imports,
     envTypeEnv :: T.Env,
     envCtx :: I.Ctx,
     envHash :: T.Text
@@ -690,7 +691,7 @@ runInterpreter env =
 -- for error messages) and the value in full.
 evalExp :: Env -> UncheckedExp -> LiterateM (F.StructType, I.Value)
 evalExp env e = do
-  fexp <- case T.checkExp [] (envSrc env) (envTypeEnv env) e of
+  fexp <- case T.checkExp (envImports env) (envSrc env) (envTypeEnv env) e of
     (_, Left terr) -> throwError $ PP.docText $ T.prettyTypeError terr
     (_, Right ([], fexp)) -> pure fexp
     (_, Right (_, fexp)) ->
@@ -1312,6 +1313,7 @@ main = mainWithOptions initialOptions commandLineOptions "program" $ \args opts 
               Env
                 { envServer = ffi_server,
                   envSrc = src,
+                  envImports = imports,
                   envTypeEnv = tenv,
                   envCtx = ictx,
                   envOpts = opts,

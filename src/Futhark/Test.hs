@@ -175,7 +175,7 @@ scriptContext ::
   FFI.Server ->
   FilePath ->
   Name ->
-  ExceptT T.Text IO (VNameSource, Env, I.Ctx, [StructType])
+  ExceptT T.Text IO (VNameSource, Imports, Env, I.Ctx, [StructType])
 scriptContext server prog entry = do
   (_, imports, src) <-
     withExceptT (docText . prettyCompilerError) $
@@ -187,7 +187,7 @@ scriptContext server prog entry = do
     maybe (throwError $ "Unknown entry point: " <> nameToText entry) pure $
       M.lookup entry $
         programEntryPoints imports
-  pure (src, scope, ctx, map (entryType . entryParamType) $ entryParams ep)
+  pure (src, imports, scope, ctx, map (entryType . entryParamType) $ entryParams ep)
 
 -- | Split the result of a script expression into the inputs of an entry point
 -- with these parameters: a tuple with an element for each, unless there is only
@@ -198,9 +198,9 @@ splitInputs _ untuple x = untuple x
 
 -- | Type check a script expression, which must provide the inputs of an entry
 -- point with these parameter types.
-checkScriptExp :: VNameSource -> Env -> [StructType] -> UncheckedExp -> Either T.Text Exp
-checkScriptExp src scope param_ts e =
-  case checkExp [] src scope e of
+checkScriptExp :: VNameSource -> Imports -> Env -> [StructType] -> UncheckedExp -> Either T.Text Exp
+checkScriptExp src imports scope param_ts e =
+  case checkExp imports src scope e of
     (_, Left terr) ->
       Left $ docText $ prettyTypeError terr
     (_, Right (_ : _, fexp)) ->
@@ -237,8 +237,8 @@ scriptValuesAsVars server entry names prog e = do
   let entry' = nameFromText entry
       onServer = fmap (first T.pack) . FFI.runServerM ffi_server
   r <- liftIO . runExceptT $ do
-    (src, scope, ctx, param_ts) <- scriptContext ffi_server prog entry'
-    fexp <- liftEither $ checkScriptExp src scope param_ts e
+    (src, imports, scope, ctx, param_ts) <- scriptContext ffi_server prog entry'
+    fexp <- liftEither $ checkScriptExp src imports scope param_ts e
     v <-
       withExceptT (docText . I.prettyInterpreterError) . ExceptT $
         runScript ffi_server (takeDirectory prog) (I.interpretExp ctx fexp)

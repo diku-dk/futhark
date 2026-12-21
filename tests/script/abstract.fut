@@ -2,6 +2,7 @@
 -- ==
 -- entry: get
 -- script input { mk 5i32 } output { 5i32 }
+-- script input { [mk 5i32][0] } output { 5i32 }
 
 module M : {
   type t
