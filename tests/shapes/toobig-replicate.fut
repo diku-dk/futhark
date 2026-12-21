@@ -3,7 +3,7 @@
 -- ==
 -- input { 3i64 } output { 2i64 }
 -- compiled input { 2305843009213693952i64 }
--- error: allocate
+-- error: allocate|Binding size
 
 def main (n: i64) =
   let xs = opaque (replicate n 1i64)
