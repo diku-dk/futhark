@@ -390,7 +390,12 @@ def opencl_alloc(self, min_size, tag):
     assert min_size > 0
     # Round up to a multiple of four.
     min_size = ((min_size + 3) // 4) * 4
-    return self.pool.allocate(min_size)
+    try:
+        return self.pool.allocate(min_size)
+    except cl.Error as e:
+        raise Exception(
+            f"Failed to allocate {min_size} bytes of device memory: {e}"
+        )
 
 
 def opencl_free_all(self):
