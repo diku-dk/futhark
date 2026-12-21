@@ -447,6 +447,8 @@ recordNewFunctions types desc fs vds = do
   new <- publicName $ "new_" <> opaqueName desc
 
   (_, params, new_stms) <- recordNewSetFields types fs vds
+  -- () has no fields, but is represented by one value.
+  let unit_stms = [[C.citem|v->$id:(tupleField 0) = 0;|] | null fs]
 
   headerDecl
     (OpaqueDecl desc)
@@ -454,6 +456,7 @@ recordNewFunctions types desc fs vds = do
   libDecl
     [C.cedecl|int $id:new($ty:ctx_ty *ctx, $ty:opaque_type** out, $params:params) {
                 $ty:opaque_type* v = malloc(sizeof($ty:opaque_type));
+                $items:unit_stms
                 $items:(criticalSection ops new_stms)
                 *out = v;
                 return FUTHARK_SUCCESS;
@@ -1010,19 +1013,6 @@ opaqueExtraOps ::
   OpaqueType ->
   [ValueType] ->
   CompilerM op s (Maybe Manifest.OpaqueExtraOps)
--- Special-case () as a 0-ary record. It isn't really in the IR, but otherwise
--- we cannot construct them from the outside.
-opaqueExtraOps
-  _
-  types
-  "()"
-  (OpaqueRecord [])
-  [ValueType Signed (Rank 0) Unit] =
-    Just . Manifest.OpaqueRecord
-      <$> ( Manifest.RecordOps
-              <$> recordProjectFunctions types "()" [] []
-              <*> recordNewFunctions types "()" [] []
-          )
 opaqueExtraOps _ _types desc (OpaqueSum _ cs) vds =
   Just . Manifest.OpaqueSum
     <$> ( Manifest.SumOps
