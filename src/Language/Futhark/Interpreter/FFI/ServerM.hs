@@ -31,6 +31,7 @@ module Language.Futhark.Interpreter.FFI.ServerM
     mkRecord,
     project,
     unzipArray,
+    zipArrays,
     -- Sums
     variants,
     mkSum,
@@ -313,6 +314,17 @@ unzipArray src n = do
   liftIO (FS.cmdUnzip s nsrc ndsts)
     >>= throwServerJust ("cmdUnzip failed on variable " ++ T.unpack nsrc ++ ".")
   mapM mkValueRef ndsts
+
+-- | The inverse of 'unzipArray': combine one array per field, in 'fieldOrder',
+-- into an array of records of the given type.
+zipArrays :: FS.TypeName -> [ValueRef] -> ServerM ValueRef
+zipArrays tn srcs = do
+  s <- askServer
+  vns <- mapM varName srcs
+  dst <- uniqueName
+  liftIO (FS.cmdZip s dst tn vns)
+    >>= throwServerJust ("cmdZip failed on type " ++ T.unpack tn ++ " with variables " ++ csList (map T.unpack vns) ++ ".")
+  mkValueRef dst
 
 mkRecord :: FS.TypeName -> M.Map Name ValueRef -> ServerM ValueRef
 mkRecord tn vrm = do

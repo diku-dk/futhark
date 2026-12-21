@@ -10,7 +10,7 @@ module Language.Futhark.Interpreter.FFI.Push
   )
 where
 
-import Control.Monad (zipWithM)
+import Control.Monad (forM, zipWithM, (<=<))
 import Control.Monad.Except (throwError)
 import Data.Array qualified as A
 import Data.Map qualified as M
@@ -86,6 +86,13 @@ put tn pv@(I.ValueArray shp _)
   -- TODO: array elements residing on the server currently have to be fetched
   -- first, but this could be optimised further.
   | hasLazy pv = put tn =<< getLazy pv
+  | I.ShapeRecord fs <- innerShape shp,
+    not $ M.null fs = do
+      -- Record arrays are constructed by zipping constituent arrays.
+      fts <- fieldOrder =<< elemType tn
+      let fieldArrTy ft = T.replicate (length (dims shp)) "[]" <> ft
+      zipArrays tn <=< forM fts $ \(f, ft) ->
+        put (fieldArrTy ft) (fieldArray f pv)
   | otherwise = do
       et <- elemType tn
       mapM (put et) (flatten pv) >>= mkArray tn (dims shp)
@@ -96,6 +103,8 @@ put tn pv@(I.ValueArray shp _)
     dims :: I.ValueShape -> [Int64]
     dims (I.ShapeDim n cshp) = n : dims cshp
     dims _ = []
+    innerShape (I.ShapeDim _ cshp) = innerShape cshp
+    innerShape cshp = cshp
 put tn (I.ValueRecord vm) = do
   fm <- M.fromList <$> fieldOrder tn
   vrm <- sequence $ M.intersectionWith put fm vm
@@ -115,6 +124,17 @@ put tn v@(I.ValueLazyFFI {}) = do
   iv <- getLazy v
   put tn iv
 put _ v = error $ "Values of type " ++ show v ++ " are unsupported in FFI."
+
+-- | The array of one field of an array of records.
+fieldArray :: Name -> I.Value m -> I.Value m
+fieldArray f (I.ValueArray shp vs) =
+  I.ValueArray (fieldShape shp) $ fmap (fieldArray f) vs
+  where
+    fieldShape (I.ShapeDim n eshp) = I.ShapeDim n $ fieldShape eshp
+    fieldShape (I.ShapeRecord fs) = fs M.! f
+    fieldShape _ = error "fieldArray: not an array of records."
+fieldArray f (I.ValueRecord fs) = fs M.! f
+fieldArray _ _ = error "fieldArray: not an array of records."
 
 -- | How much of the shape of a value its type determines. Array dimensions may
 -- be unknown at the type level, so they must be extracted from the actual

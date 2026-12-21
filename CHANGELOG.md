@@ -51,6 +51,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * When using `script input`, a value of abstract type could not be passed from
   one entry point to another.
 
+* Various `script input` problems related to arrays of records.
+
 ## [0.30.1]
 
 ### Added
