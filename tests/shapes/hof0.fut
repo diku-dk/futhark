@@ -1,7 +1,7 @@
 -- A dubious test - what we want to ensure is an absence of too many
 -- dynamic casts just after internalisation.
 -- ==
--- structure internalised { Assert 2 }
+-- structure internalised { Assert 1 }
 
 def f [k] 'a (dest: [k]a) (g: [k]a -> [k]a) : [k]a =
   g dest

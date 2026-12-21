@@ -1090,7 +1090,7 @@ internaliseSlice ::
   InternaliseM ([I.DimIndex SubExp], Certs)
 internaliseSlice dims idxs = do
   (idxs', oks, parts) <- unzip3 <$> zipWithM internaliseDimIndex dims idxs
-  ok <- letSubExp "index_ok" =<< eAll oks
+  ok <- letSubExp "index_ok" <=< toExp $ foldr (.&&.) true oks
   let msg =
         errorMsg $
           ["Index ["]
@@ -1104,15 +1104,14 @@ internaliseSlice dims idxs = do
 internaliseDimIndex ::
   SubExp ->
   E.DimIndex ->
-  InternaliseM (I.DimIndex SubExp, SubExp, [ErrorMsgPart SubExp])
+  InternaliseM (I.DimIndex SubExp, TPrimExp Bool VName, [ErrorMsgPart SubExp])
 internaliseDimIndex w (E.DimFix i) = do
   (i', _) <- internaliseSizeExp "i" i
-  let lowerBound =
-        I.BasicOp $ I.CmpOp (I.CmpSle I.Int64) (I.constant (0 :: I.Int64)) i'
-      upperBound =
-        I.BasicOp $ I.CmpOp (I.CmpSlt I.Int64) i' w
-  ok <- letSubExp "bounds_check" =<< eBinOp I.LogAnd (pure lowerBound) (pure upperBound)
-  pure (I.DimFix i', ok, [ErrorVal int64 i'])
+  pure
+    ( I.DimFix i',
+      0 .<=. pe64 i' .&&. pe64 i' .<. pe64 w,
+      [ErrorVal int64 i']
+    )
 
 -- Special-case an important common case that otherwise leads to horrible code.
 internaliseDimIndex
@@ -1128,7 +1127,7 @@ internaliseDimIndex
           I.BinOp (Sub Int64 I.OverflowWrap) w one
     pure
       ( I.DimSlice w_minus_1 w $ intConst Int64 (-1),
-        constant True,
+        true,
         mempty
       )
     where
@@ -1214,10 +1213,8 @@ internaliseDimIndex w (E.DimSlice i j s) = do
       I.BasicOp $
         I.BinOp I.LogOr empty_slice slice_ok
 
-  acceptable <-
-    letSubExp "slice_acceptable" $
-      I.BasicOp $
-        I.BinOp I.LogAnd nonzero_stride ok_or_empty
+  let acceptable =
+        peBool nonzero_stride .&&. peBool ok_or_empty
 
   let parts = case (i, j, s) of
         (_, _, Just {}) ->

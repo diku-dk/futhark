@@ -200,6 +200,7 @@ assert ::
   SubExp ->
   ErrorMsg SubExp ->
   InternaliseM Certs
+assert _ (Constant (BoolValue True)) _ = pure mempty
 assert desc se msg = assertingOne $ do
   attrs <- asks $ attrsForAssert . envAttrs
   attributing attrs $ letExp desc $ BasicOp $ Assert se msg

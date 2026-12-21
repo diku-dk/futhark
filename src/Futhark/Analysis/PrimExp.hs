@@ -255,9 +255,9 @@ constFoldCmpExp :: (Eq v) => PrimExp v -> PrimExp v
 constFoldCmpExp (CmpOpExp (CmpEq _) x y)
   | x == y =
       untyped true
-constFoldCmpExp (CmpOpExp (CmpEq _) (ValueExp x) (ValueExp y))
-  | x /= y =
-      untyped false
+constFoldCmpExp (CmpOpExp cmp (ValueExp x) (ValueExp y))
+  | Just z <- doCmpOp cmp x y =
+      untyped $ fromBool z
 constFoldCmpExp e = constFoldPrimExp e
 
 -- | The class of numeric types that can be used for constructing

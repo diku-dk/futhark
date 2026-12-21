@@ -13,6 +13,7 @@ module Futhark.Analysis.PrimExp.Convert
     f32le,
     f64pe,
     f64le,
+    peBool,
     primExpFromSubExpM,
     replaceInPrimExp,
     replaceInPrimExpM,
@@ -123,6 +124,10 @@ f64pe = isF64 . primExpFromSubExp float64
 -- | Shorthand for constructing a t'TPrimExp' of type v'Float64', from a leaf.
 f64le :: a -> TPrimExp Double a
 f64le = isF64 . flip LeafExp float64
+
+-- | Shorthand for constructing a t'TPrimExp' of type v'Bool'.
+peBool :: SubExp -> TPrimExp Bool VName
+peBool = isBool . primExpFromSubExp Bool
 
 -- | Applying a monadic transformation to the leaves in a 'PrimExp'.
 replaceInPrimExpM ::
