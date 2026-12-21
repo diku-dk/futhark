@@ -145,7 +145,7 @@ def rep 't [n] (x: t) : *[n]t =
 -- **Span:** O(1).
 #[inline]
 def copy 't (a: t) : *t =
-  ([a])[0]
+  ([a])[0i64]
 
 -- | Copy a value. The result will not alias anything. Additionally,
 -- there is a guarantee that the result will be laid out in row-major
