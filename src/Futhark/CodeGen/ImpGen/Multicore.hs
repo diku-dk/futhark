@@ -77,7 +77,7 @@ withAcc pat inputs lam = do
   where
     accs = map paramName $ lambdaParams lam
     locksForInputs _ [] =
-      defCompileExp pat $ WithAcc inputs lam
+      localEnv threadAccs . defCompileExp pat $ WithAcc inputs lam
     locksForInputs atomics ((c, (_, _, op)) : inputs')
       | Just (op_lam, _) <- op,
         AtomicLocking _ <- atomicUpdateLocking atomics op_lam = do
@@ -89,10 +89,16 @@ withAcc pat inputs lam = do
           localEnv extend $ locksForInputs atomics inputs'
       | otherwise =
           locksForInputs atomics inputs'
+    threadAccs env =
+      env {hostThreadAccs = namesFromList (take (length inputs) accs) <> hostThreadAccs env}
 
 compileMCExp :: ExpCompiler MCMem HostEnv Imp.Multicore
-compileMCExp _ (BasicOp (UpdateAcc safety acc is vs)) =
-  updateAcc safety acc is vs
+compileMCExp pat e@(BasicOp (UpdateAcc safety acc is vs)) = do
+  thread_accs <- hostThreadAccs <$> askEnv
+  entry <- lookupVar acc
+  case entry of
+    AccVar _ (c, _, _) | c `nameIn` thread_accs -> defCompileExp pat e
+    _ -> updateAcc safety acc is vs
 compileMCExp pat (WithAcc inputs lam) =
   withAcc pat inputs lam
 compileMCExp dest e =
@@ -107,7 +113,7 @@ compileMCOp pat (ParOp par_op op) = do
   let space = getSpace op
   dPrimV_ (segFlat space) (0 :: Imp.TExp Int64)
   iterations <- getIterationDomain op space
-  seq_code <- collect $ localOps inThreadOps $ do
+  seq_code <- collect . inTask . localOps inThreadOps $ do
     nsubtasks <- dPrim "nsubtasks"
     sOp $ Imp.GetNumTasks $ tvVar nsubtasks
     compileSegOp pat op nsubtasks
@@ -119,7 +125,7 @@ compileMCOp pat (ParOp par_op op) = do
     Just nested_op -> do
       let space' = getSpace nested_op
       dPrimV_ (segFlat space') (0 :: Imp.TExp Int64)
-      par_code <- collect $ do
+      par_code <- collect . inTask $ do
         nsubtasks <- dPrim "nsubtasks"
         sOp $ Imp.GetNumTasks $ tvVar nsubtasks
         compileSegOp pat nested_op nsubtasks
@@ -135,6 +141,10 @@ compileMCOp pat (ParOp par_op op) = do
             scheduling_info (decideScheduling' op seq_code)
   emit $ Imp.Meta $ Imp.MetaProvenance $ taskProvenance code
   emit code
+
+-- | The tasks of a 'SegOp' run in other threads than the code around it.
+inTask :: MulticoreGen a -> MulticoreGen a
+inTask = localEnv $ \env -> env {hostThreadAccs = mempty}
 
 compileSegOp ::
   Pat LetDecMem ->
@@ -175,6 +185,6 @@ compileProg ::
   m (Warnings, Imp.Definitions Imp.Multicore)
 compileProg =
   Futhark.CodeGen.ImpGen.compileProg
-    (HostEnv gccAtomics mempty)
+    (HostEnv gccAtomics mempty mempty)
     topLevelOps
     Imp.DefaultSpace

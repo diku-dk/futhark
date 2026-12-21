@@ -54,7 +54,11 @@ data Locks = Locks
 
 data HostEnv = HostEnv
   { hostAtomics :: AtomicBinOp,
-    hostLocks :: M.Map VName Locks
+    hostLocks :: M.Map VName Locks,
+    -- | The certs for accumulators created by the current thread. Updates to
+    -- these do not need synchronisation. Make sure to clear this when
+    -- generating code for a sub-thread.
+    hostThreadAccs :: Names
   }
 
 type MulticoreGen = ImpM MCMem HostEnv Imp.Multicore
