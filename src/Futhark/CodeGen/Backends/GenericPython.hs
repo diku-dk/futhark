@@ -660,6 +660,13 @@ entryPointOutput (Imp.TransparentValue (Imp.ScalarValue bt ept name)) = do
 entryPointOutput (Imp.TransparentValue (Imp.ArrayValue mem (Imp.Space sid) bt ept dims)) = do
   pack_output <- asks envEntryOutput
   pack_output mem sid bt ept dims
+entryPointOutput (Imp.TransparentValue (Imp.ArrayValue _ _ Imp.Unit ept dims)) = do
+  -- The memory block of an array of units is empty.
+  dims' <- mapM compileDim dims
+  pure $
+    Call
+      (Var "np.zeros")
+      [Arg $ Tuple dims', ArgKeyword "dtype" $ Var $ compilePrimToExtNp Imp.Unit ept]
 entryPointOutput (Imp.TransparentValue (Imp.ArrayValue mem _ bt ept dims)) = do
   mem' <- compileVar mem
   dims' <- mapM compileDim dims

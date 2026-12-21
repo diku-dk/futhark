@@ -153,11 +153,13 @@ resultShape (ResArray eshp) vr = do
 -- dropped again.
 elemShape :: Int -> ResShape -> ValueRef -> ServerM I.ValueShape
 elemShape _ (ResKnown shp) _ = pure shp
-elemShape k (ResRecord fs) arr = do
-  etn <- elemType =<< vtype arr
-  order <- fieldOrder etn
-  refs <- unzipArray arr $ length order
-  I.ShapeRecord . M.fromList <$> zipWithM onField order refs
+elemShape k (ResRecord fs) arr
+  | Just shps <- traverse knownShape fs = pure $ I.ShapeRecord shps
+  | otherwise = do
+      etn <- elemType =<< vtype arr
+      order <- fieldOrder etn
+      refs <- unzipArray arr $ length order
+      I.ShapeRecord . M.fromList <$> zipWithM onField order refs
   where
     onField (f, _) ref = do
       shp <- maybe (unknownField f) (\e -> resultShape (arrayOf e) ref) $ M.lookup f fs
@@ -172,6 +174,12 @@ elemShape _ (ResArray _) _ =
   -- 'ResArray' covers every dimension at once, so it never describes the
   -- elements of an array.
   throwError "Array element is itself an array."
+
+-- | The shape described, if the type determined all of it.
+knownShape :: ResShape -> Maybe I.ValueShape
+knownShape (ResKnown shp) = Just shp
+knownShape (ResRecord fs) = I.ShapeRecord <$> traverse knownShape fs
+knownShape _ = Nothing
 
 -- | The shape of an array whose elements are described by the argument.
 arrayOf :: ResShape -> ResShape
