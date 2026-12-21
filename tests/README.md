@@ -21,3 +21,6 @@ Guidelines for writing test programs:
 
 * Avoid using `f64` if `f32` will do, as some of our backends do not support
   `f64`.
+
+* If a test program uses automatic differentiation, then give it the `autodiff`
+  tag.
