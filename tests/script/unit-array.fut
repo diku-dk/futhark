@@ -2,6 +2,7 @@
 -- ==
 -- entry: t
 -- script input { m 2i64 } output { 2i32 }
+-- script input { replicate 2 () } output { 2i32 }
 
 entry m (n: i64) : []() = replicate n ()
 

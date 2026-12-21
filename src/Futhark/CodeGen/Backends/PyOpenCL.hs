@@ -352,7 +352,7 @@ packArrayOutput mem "device" bt ept dims = do
     Call
       (Var "cl.array.Array")
       [ Arg $ Var "self.queue",
-        Arg $ Tuple $ dims' <> [Integer 0 | bt == Imp.Unit],
+        Arg $ Tuple dims',
         Arg $ Var $ compilePrimToExtNp bt ept,
         ArgKeyword "data" mem'
       ]

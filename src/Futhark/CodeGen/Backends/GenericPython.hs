@@ -657,9 +657,6 @@ entryPointOutput (Imp.TransparentValue (Imp.ScalarValue bt ept name)) = do
   pure $ simpleCall tf [name']
   where
     tf = compilePrimToExtNp bt ept
-entryPointOutput (Imp.TransparentValue (Imp.ArrayValue mem (Imp.Space sid) bt ept dims)) = do
-  pack_output <- asks envEntryOutput
-  pack_output mem sid bt ept dims
 entryPointOutput (Imp.TransparentValue (Imp.ArrayValue _ _ Imp.Unit ept dims)) = do
   -- The memory block of an array of units is empty.
   dims' <- mapM compileDim dims
@@ -667,6 +664,9 @@ entryPointOutput (Imp.TransparentValue (Imp.ArrayValue _ _ Imp.Unit ept dims)) =
     Call
       (Var "np.zeros")
       [Arg $ Tuple dims', ArgKeyword "dtype" $ Var $ compilePrimToExtNp Imp.Unit ept]
+entryPointOutput (Imp.TransparentValue (Imp.ArrayValue mem (Imp.Space sid) bt ept dims)) = do
+  pack_output <- asks envEntryOutput
+  pack_output mem sid bt ept dims
 entryPointOutput (Imp.TransparentValue (Imp.ArrayValue mem _ bt ept dims)) = do
   mem' <- compileVar mem
   dims' <- mapM compileDim dims
@@ -1187,7 +1187,7 @@ compilePrimToExtNp bt ept =
     (FloatType Float32, _) -> "np.float32"
     (FloatType Float64, _) -> "np.float64"
     (Imp.Bool, _) -> "np.bool_"
-    (Unit, _) -> "np.byte"
+    (Unit, _) -> "np.bool_"
 
 -- | Convert from scalar to storage representation for the given type.
 toStorage :: PrimType -> PyExp -> PyExp
