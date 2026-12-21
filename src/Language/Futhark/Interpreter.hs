@@ -45,6 +45,7 @@ import Control.Monad.Reader
 import Control.Monad.State
 import Control.Monad.Trans.Maybe
 import Data.Array
+import Data.Bifoldable (bifoldMap)
 import Data.Bifunctor
 import Data.Bitraversable
 import Data.Functor (($>), (<&>))
@@ -1353,7 +1354,7 @@ evalModExp env (ModApply f e (Info psubst) (Info rsubst) _) = do
 -- | Call an external function with the given return type.
 extCall :: Name -> ResRetType -> Env -> [Value] -> EvalM Value
 extCall n ret env ps = do
-  v <- liftF . (`ExtOpFFI` id) . call =<< resShapeOf ext env t
+  v <- liftF . (`ExtOpFFI` id) . call =<< resShapeOf ext (expandType env t)
   -- An existential size that the server cannot reveal is one that occurs only
   -- in the payload of an absent constructor. It is observable by binding it in
   -- a size pattern, so this differs from the interpreter, which knows the
@@ -1373,21 +1374,22 @@ extCall n ret env ps = do
       FFI.lazyGet shp vr
 
 -- | Describe a result type for 'FFI.resultShape'. Arrays, records, and sums
--- with existential sizes are merely described, never evaluated; only what is
--- none of these has its shape taken from the type.
-resShapeOf :: [VName] -> Env -> StructType -> EvalM FFI.ResShape
-resShapeOf ext env t
+-- with existential sizes are merely described, never evaluated. The type must
+-- be expanded, meaning not an abstract type.
+resShapeOf :: [VName] -> EvalType -> EvalM FFI.ResShape
+resShapeOf ext t
   | rank > 0 =
-      FFI.ResArray <$> resShapeOf ext env (stripArray rank t)
+      FFI.ResArray <$> resShapeOf ext (stripArray rank t)
   | Scalar (Record fs) <- t =
-      FFI.ResRecord <$> traverse (resShapeOf ext env) fs
+      FFI.ResRecord <$> traverse (resShapeOf ext) fs
   | Scalar (Sum cs) <- t,
-    any (`S.member` fvVars (freeInType t)) ext =
-      FFI.ResSum <$> traverse (traverse (resShapeOf ext env)) cs
+    any (`S.member` bifoldMap sizeVars (const mempty) t) ext =
+      FFI.ResSum <$> traverse (traverse (resShapeOf ext)) cs
   | otherwise =
-      FFI.ResKnown . typeShape <$> evalTypeFully (structToEval env t)
+      FFI.ResKnown . typeShape <$> evalTypeFully t
   where
     rank = arrayRank t
+    sizeVars (SizeClosure _ e) = fvVars $ freeInExp e
 
 -- | The shape of a sum produced by 'FFI.resultShape' describes only the
 -- constructor that is present. Add the others, whose shapes are determined by

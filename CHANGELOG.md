@@ -48,6 +48,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Short-circuiting mishandled negative strides, which could in some cases cause
   memory corruption.
 
+* When using `script input`, a value of abstract type could not be passed from
+  one entry point to another.
+
 ## [0.30.1]
 
 ### Added
