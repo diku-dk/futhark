@@ -155,8 +155,8 @@ transformExp (Project n e t loc) = do
     _ -> pure Nothing
   case maybe_fs of
     Just (m, _)
-      | Just (v, _) <- M.lookup n m ->
-          pure $ Var (qualName v) t loc
+      | Just (v, v_t) <- M.lookup n m ->
+          pure $ Var (qualName v) (Info v_t) loc
     _ -> do
       e' <- transformExp e
       pure $ Project n e' t loc
