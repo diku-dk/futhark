@@ -17,7 +17,7 @@ if printf 'b\002\002 i32\000\000\000\000\001\000\000\000\000\000\000\000\001\000
     echo "Overflowing shape was accepted."
     exit 1
 fi
-if ! fgrep -q 'has too many elements' stderr; then
+if ! fgrep -q 'has an invalid shape' stderr; then
     cat stderr
     exit 1
 fi
