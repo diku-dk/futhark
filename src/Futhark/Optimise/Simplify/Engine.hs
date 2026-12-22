@@ -472,6 +472,13 @@ recSimplifyStm stm@(Let pat (StmAux cs attrs loc (_, dec)) e) usage = do
       then (e_hoisted, mkWiseStm (removePatWisdom pat) aux' e')
       else (mempty, stm)
 
+-- | Recompute the annotations a statement. Many rules reuse the original
+-- pattern after changing the expression, which can leave e.g. stale alias
+-- information. Ideally the rules would not do this, but it is easier to handle
+-- it once, here, than to fix every rule.
+reinformStm :: (SimplifiableRep rep) => Stm (Wise rep) -> Stm (Wise rep)
+reinformStm (Let pat aux e) = mkWiseStm (removePatWisdom pat) (snd <$> aux) e
+
 -- | The hoisting decision for a single statement. We use the
 -- terminology "hoisted" for a statement that is hoisted, and "kept"
 -- for a statement that is not hoisted.
@@ -571,7 +578,7 @@ hoistStms rules block orig_stms final = do
             HardBlock -> keep
         Just optimstms -> do
           changed
-          descend usageInStm optimstms $ pure (x, usage, stms)
+          descend usageInStm (fmap reinformStm optimstms) $ pure (x, usage, stms)
 
     hoistableStms usageInStm stms =
       case stmsHead stms of
@@ -587,7 +594,7 @@ hoistStms rules block orig_stms final = do
           case simplified of
             Just newstms -> do
               changed
-              hoistableStms usageInStm (newstms <> stms_t)
+              hoistableStms usageInStm (fmap reinformStm newstms <> stms_t)
             Nothing -> do
               (x, usage, stms_t') <-
                 localVtable (ST.insertStm stms_h') $
