@@ -195,6 +195,13 @@ type with consistent dimension sizes for an irregular array value.  In
 a Futhark program, all array values, including intermediate (unnamed)
 arrays, must be typeable.
 
+An array dimension must always be a non-negative number, although it may be
+zero. Further, the product of all nonzero dimensions in an array must be
+representable as an ``i64``, meaning the total number of primitive elements in
+an array is restricted to ``2**63-1``. This rarely comes up in practice, but
+means you cannot have an empty multidimensional array where some of the sizes
+are enormous. This is enforced with dynamic checks.
+
 .. productionlist::
    sum_type: `constructor` `type`* ("|" `constructor` `type`*)*
 
