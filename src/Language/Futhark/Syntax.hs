@@ -846,7 +846,10 @@ data ExpBase f vn
     -- of bytes.
     StringLit [Word8] SrcLoc
   | Hole (f StructType) SrcLoc
-  | Var (QualName vn) (f StructType) SrcLoc
+  | -- | A reference to a bound name. We have a type annotation here, often
+    -- called the "reference type", that contains the instantiation of of the
+    -- declaration type, in case the name is polymorphic.
+    Var (QualName vn) (f StructType) SrcLoc
   | -- | A parenthesized expression.
     Parens (ExpBase f vn) SrcLoc
   | QualParens (QualName vn, SrcLoc) (ExpBase f vn) SrcLoc

@@ -53,6 +53,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Various `script input` problems related to arrays of records.
 
+* Exotic errors in lambda lifting and monomorphisation that could cause compiler
+  crashes or invalid results, for programs that made subtle use of complicated
+  sizes.
+
 ## [0.30.1]
 
 ### Added

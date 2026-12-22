@@ -86,6 +86,9 @@ instance Eq ReplacedExp where
 
 type ExpReplacements = [(ReplacedExp, VName)]
 
+-- | Expressions erased into 'anySize's, with their equivalence classes.
+type AnySizes = [(ReplacedExp, Int)]
+
 canCalculate :: S.Set VName -> ExpReplacements -> ExpReplacements
 canCalculate scope mapping = do
   filter
@@ -179,7 +182,7 @@ type Lifts = M.Map (VName, MonoType) (VName, InferSizeArgs)
 data MonoState = MonoState
   { sVNameSource :: !VNameSource,
     sExpReplacements :: ExpReplacements,
-    sAnySizes :: [(ReplacedExp, Int)],
+    sAnySizes :: AnySizes,
     sLifts :: Lifts,
     sLiftedNames :: S.Set VName,
     sValBinds :: [ValBind]
@@ -307,7 +310,8 @@ scoping argset m = do
   putExpReplacements $ filter ((`notElem` map snd here) . snd) new <> old
   calculateDims e here
 
--- Given instantiated type of function, produce the arguments it must be
+-- Given instantiated type of function at a reference, with its sizes as
+-- expressions (see 'transformFNameType'), produce the arguments it must be
 -- applied to: its size arguments, and @()@ for a polymorphic value.
 type InferSizeArgs = StructType -> MonoM [Exp]
 
@@ -407,7 +411,8 @@ replaceExp e =
 --
 -- Repeated occurrences of the same expression are mapped to the same
 -- equivalence class, so that size equalities implied by the original
--- expression are not lost.
+-- expression are not lost. The expression is recorded in 'sAnySizes', where
+-- 'dimMapping' finds it.
 anySizeForType :: Exp -> MonoM Exp
 anySizeForType e = do
   let e' = ReplacedExp e
@@ -421,11 +426,7 @@ anySizeForType e = do
 
 transformFName :: SrcLoc -> QualName VName -> StructType -> MonoM Exp
 transformFName loc fname ft = do
-  -- The type 't' is later matched structurally, syntactically, against the
-  -- callee's own declared signature (in 'inferSizeArgs', via 'dimMapping'),
-  -- so it must stay fully precise here, even if we are currently inside the
-  -- return type of some outer higher-order parameter.
-  t' <- transformFNameType ft
+  (t', exp_t) <- transformFNameType ft
   let mono_t = monoType ft
   if isIntrinsic (qualLeaf fname)
     then pure $ var fname t'
@@ -435,13 +436,13 @@ transformFName loc fname ft = do
       case (maybe_fname, maybe_funbind) of
         -- The function has already been monomorphised.
         (Just (fname', infer), _) ->
-          applyArgs fname' (toRes Nonfresh t') <$> infer t'
+          applyArgs fname' (toRes Nonfresh t') <$> infer exp_t
         -- An intrinsic function.
         (Nothing, Nothing) -> pure $ var fname t'
         -- A polymorphic function.
         (Nothing, Just funbind) -> do
           (fname', infer) <- monomorphiseBinding funbind mono_t
-          applyArgs fname' (toRes Nonfresh t') <$> infer t'
+          applyArgs fname' (toRes Nonfresh t') <$> infer exp_t
   where
     var fname' t' = Var fname' (Info t') loc
 
@@ -492,59 +493,57 @@ transformType = traverseDims onDim
               | PosImmediate <- pos -> replaceExp e'
               | otherwise -> anySizeForType e'
 
--- | Like 'transformType', but replaces every non-trivial size, regardless of
--- where it occurs, with a reference to a fresh named size variable (see
--- 'replaceExp'), rather than erasing sizes found within higher-order
--- parameter/return types into an 'anySize'. Note that this does not turn any
--- of these sizes into an actual parameter of anything: the resulting type has
--- exactly the same 'Arrow' structure (and hence the same arity) as the input.
--- The named variables are merely placeholders, used only so that
--- 'dimMapping' can structurally line this reconstructed type up against the
--- callee's own declared signature - whose *own* analogous sizes did, when
--- the callee itself was monomorphised, become real explicit parameters - so
--- that 'inferSizeArgs' can read off a concrete argument expression for each
--- of those parameters. Used only to reconstruct the type of a plain function
--- *reference* (in 'transformFName'); that is why it must stay fully precise,
--- even through further nested 'Arrow's - which, for this particular type,
--- are simply the callee's own remaining curried parameters, not necessarily
--- higher-order values. This also means we cannot use 'traverseDims' here
--- (unlike in 'transformType'): a size hoisted from deep within this type may
--- refer to a curried parameter bound by some enclosing 'Arrow' in the very
--- same type, so each 'Arrow' we cross must, before returning, re-scope any
--- such size locally to its own return type (via 'transformRetTypeSizesWith').
--- See Note [Higher-Order Parameter Sizes].
-transformFNameType :: TypeBase Size o -> MonoM (TypeBase Size o)
-transformFNameType typ =
-  case typ of
-    Scalar scalar ->
-      Scalar <$> transformScalarSizes scalar
-    Array o shape scalar ->
-      Array o <$> mapM onDim shape <*> transformScalarSizes scalar
+-- | Transform the type of a reference to a function, keeping every size, even
+-- within higher-order parameter and return types (where 'transformType' erases
+-- it into an 'anySize'). Returns:
+--
+-- 1. The type of the reference, in which every non-trivial size is replaced
+-- with a named size variable (see 'replaceExp'). The 'Arrow's of this type are
+-- the function's curried parameters, and a size may refer to one of them, so
+-- each 'Arrow' is transformed with 'transformRetTypeSizesWith'.
+--
+-- 2. The type with the transformed size expressions themselves, which
+-- 'inferSizeArgs' matches against the function's declared type.
+--
+--  See Note [Higher-Order Parameter Sizes].
+transformFNameType :: TypeBase Size o -> MonoM (TypeBase Size o, TypeBase Size o)
+transformFNameType t = do
+  t' <- onType t
+  pure (first fst t', first snd t')
   where
-    transformScalarSizes :: ScalarTypeBase Size o -> MonoM (ScalarTypeBase Size o)
-    transformScalarSizes (Record fs) =
-      Record <$> traverse transformFNameType fs
-    transformScalarSizes (Sum cs) =
-      Sum <$> (traverse . traverse) transformFNameType cs
-    transformScalarSizes (Arrow as argName d argT retT) =
-      Arrow as argName d
-        <$> transformFNameType argT
-        <*> transformRetTypeSizesWith transformFNameType argset retT
+    -- Each size is paired with the size expression it stands for.
+    onType :: TypeBase Size o' -> MonoM (TypeBase (Size, Size) o')
+    onType (Scalar scalar) =
+      Scalar <$> onScalar scalar
+    onType (Array o shape scalar) =
+      Array o <$> traverse onDim shape <*> onScalar scalar
+
+    onScalar :: ScalarTypeBase Size o' -> MonoM (ScalarTypeBase (Size, Size) o')
+    onScalar (Record fs) =
+      Record <$> traverse onType fs
+    onScalar (Sum cs) =
+      Sum <$> (traverse . traverse) onType cs
+    onScalar (Arrow as pname d pt rt) =
+      Arrow as pname d
+        <$> onType pt
+        <*> transformRetTypeSizesWith onType argset rt
       where
         argset =
-          case argName of
+          case pname of
             Unnamed -> mempty
             Named vn -> S.singleton vn
-    transformScalarSizes (TypeVar o qn args) =
+    onScalar (TypeVar o qn args) =
       TypeVar o qn <$> mapM onArg args
       where
         onArg (TypeArgDim dim) = TypeArgDim <$> onDim dim
-        onArg (TypeArgType ty) = TypeArgType <$> transformFNameType ty
-    transformScalarSizes ty@Prim {} = pure ty
+        onArg (TypeArgType ty) = TypeArgType <$> onType ty
+    onScalar (Prim pt) = pure $ Prim pt
 
     onDim e
-      | Just _ <- isAnySize e = pure e
-      | otherwise = replaceExp =<< transformExp e
+      | Just _ <- isAnySize e = pure (e, e)
+      | otherwise = do
+          e' <- transformExp e
+          (,e') <$> replaceExp e'
 
 -- | Transform the sizes of a return type using the given size transformer,
 -- given the set of parameter names newly in scope for this return type (usually
@@ -553,10 +552,10 @@ transformFNameType typ =
 -- be a top-level named parameter (those names are not in scope outside), so it
 -- is instead added to the return type's own existentially-bound sizes.
 transformRetTypeSizesWith ::
-  (TypeBase Size o -> MonoM (TypeBase Size o)) ->
+  (TypeBase Size o -> MonoM (TypeBase d o)) ->
   S.Set VName ->
   RetTypeBase Size o ->
-  MonoM (RetTypeBase Size o)
+  MonoM (RetTypeBase d o)
 transformRetTypeSizesWith f argset (RetType dims ty) = do
   ty' <- withArgs argset $ withMono dims $ f ty
   rl <- parametrizing argset
@@ -924,44 +923,42 @@ transformPat = traverse transformType
 
 type DimInst = M.Map VName Size
 
+-- | Map the sizes of the declared type of a function, whose non-trivial sizes
+-- have been replaced as given by the 'ExpReplacements' or erased as given by
+-- the 'AnySizes', to the corresponding sizes of the type at a reference.
 dimMapping ::
   (Monoid o) =>
   TypeBase Size o ->
   TypeBase Size o ->
   ExpReplacements ->
-  ExpReplacements ->
+  AnySizes ->
   DimInst
-dimMapping t1 t2 r1 r2 = execState (matchDims onDims t1 t2) mempty
+dimMapping t1 t2 r any_sizes = execState (matchDims onDims t1 t2) mempty
   where
-    revMap = map (\(k, v) -> (v, k))
-    named1 = revMap r1
-    named2 = revMap r2
+    named = map (\(k, v) -> (v, k)) r
+    erased = map (\(k, v) -> (v, k)) any_sizes
 
-    onDims bound e1 e2 = do
+    onDims (_, bound) e1 e2 = do
       onExps bound e1 e2
       pure e1
 
-    -- XXX: It is intentional that we throw away the 'bound'
-    -- information after looking up ExpReplacements, as there are
-    -- cases (particularly including the function types that occur
-    -- after lambda lifting) where some troublesome shadowing occurs,
-    -- and the names are not actually locally bound. We cannot just
-    -- ignore the bound information entirely, and expect that any
-    -- instantiation uses only names in scope at the outer level, due
-    -- to truly exotic cases like entry-lifted.fut, where the real
-    -- sizes were not visible to the type checker. Arguably that is
-    -- the thing that should be fixed, but it requires fiddling with
-    -- the defunctorisation of size-lifted types.
+    -- An instantiation cannot use the names bound within the type at the
+    -- reference. We cannot expect that every instantiation uses only names in
+    -- scope at the outer level, due to truly exotic cases like
+    -- entry-lifted.fut, where the real sizes were not visible to the type
+    -- checker. Arguably that is the thing that should be fixed, but it requires
+    -- fiddling with the defunctorisation of size-lifted types.
 
     onExps bound (Var v _ _) e = do
       unless (any (`elem` bound) $ freeVarsInExp e) $
         modify (M.insert (qualLeaf v) e)
-      case lookup (qualLeaf v) named1 of
-        Just rexp -> onExps mempty (unReplaced rexp) e
+      case lookup (qualLeaf v) named of
+        Just rexp -> onExps bound (unReplaced rexp) e
         Nothing -> pure ()
-    onExps _bound e (Var v _ _)
-      | Just rexp <- lookup (qualLeaf v) named2 =
-          onExps mempty e (unReplaced rexp)
+    onExps bound e1 e2
+      | Just i <- isAnySize e1,
+        Just rexp <- lookup i erased =
+          onExps bound (unReplaced rexp) e2
     onExps bound e1 e2
       | Just es <- similarExps e1 e2 =
           mapM_ (uncurry $ onExps bound) es
@@ -969,11 +966,9 @@ dimMapping t1 t2 r1 r2 = execState (matchDims onDims t1 t2) mempty
 
     freeVarsInExp = fvVars . freeInExp
 
-inferSizeArgs :: [TypeParam] -> StructType -> ExpReplacements -> StructType -> MonoM [Exp]
-inferSizeArgs tparams bind_t bind_r t = do
-  r <- (<>) <$> getExpReplacements <*> asks envParametrized
-  let dinst = dimMapping bind_t t bind_r r
-  mapM (tparamArg dinst) tparams
+inferSizeArgs :: [TypeParam] -> StructType -> ExpReplacements -> AnySizes -> StructType -> MonoM [Exp]
+inferSizeArgs tparams bind_t bind_r bind_any t =
+  mapM (tparamArg $ dimMapping bind_t t bind_r bind_any) tparams
   where
     tparamArg dinst tp =
       case M.lookup (typeParamName tp) dinst of
@@ -1185,6 +1180,7 @@ monomorphiseBinding (PolyBinding (entry, name, tparams, params0, rettype0, body,
       withArgs (args <> shape_names) $
         hardTransformRetType rettype
   extNaming <- getExpReplacements <* putExpReplacements mempty
+  bind_any <- gets sAnySizes
   scope <- S.union shape_names <$> askScope'
   let (rettype'', new_params) = arrowArg scope args arg_params rettype'
       bind_t' = substTypesAny (`M.lookup` substs') bind_t
@@ -1214,8 +1210,8 @@ monomorphiseBinding (PolyBinding (entry, name, tparams, params0, rettype0, body,
         -- need any explicit size arguments (checked by type checker).
         | isJust entry = const $ pure []
         | poly_value =
-            fmap (<> [TupLit [] loc]) . inferSizeArgs shape_params_explicit bind_t'' bind_r
-        | otherwise = inferSizeArgs shape_params_explicit bind_t'' bind_r
+            fmap (<> [TupLit [] loc]) . inferSizeArgs shape_params_explicit bind_t'' bind_r bind_any
+        | otherwise = inferSizeArgs shape_params_explicit bind_t'' bind_r bind_any
 
   addLifted name inst_t (name', infer)
 
@@ -1438,57 +1434,61 @@ transformProg decs = do
 -- Normally, when 'transformType' (via 'onDim') encounters a size that is some
 -- non-trivial expression rather than a single variable or a constant (say, 'm *
 -- n'), it hoists that expression into a fresh named size parameter, tracked via
--- 'ExpReplacements' ('replaceExp'). Any function that ends up with such a
--- parameter in its (monomorphised) signature has it turned into an explicit
--- leading argument, and every reference to that function must then be augmented
--- with a concrete argument for it. This augmentation happens in
--- 'inferSizeArgs', which tries to recover a concrete expression for the
--- parameter by structurally comparing the callee's own declared type against
--- the type at the point of reference ('dimMapping').
+-- 'ExpReplacements' ('replaceExp'). If no parameter's shape determines such a
+-- parameter, it becomes an explicit leading argument of the monomorphised
+-- function, and every reference to that function must then be augmented with a
+-- concrete argument for it. This augmentation happens in 'inferSizeArgs', which
+-- tries to recover a concrete expression for the parameter by structurally
+-- comparing the callee's own declared type against the type at the point of
+-- reference ('dimMapping').
 --
--- This works fine as long as the expression's free variables are all reliably
--- available, spelled out the same way, at every place the function is
--- referenced. But consider (#2230):
+-- This works fine as long as the expression's free variables are all available,
+-- spelled out the same way, at every place the function is referenced. But
+-- consider (#2230):
 --
 --   def f (n: i64) (m: i64) (g: f64 -> [m ** n]f64) = g 0
 --   entry main n m = f n m (\x -> replicate (m ** n) x)
 --
--- Here 'm ** n' only occurs as the return size of a *parameter* of 'f' (the
+-- Here 'm ** n' only occurs as the return size of a /parameter/ of 'f' (the
 -- higher-order function 'g'), not as a size of 'f' itself. Because
 -- 'transformFName' processes the bare reference to 'f' before its arguments
 -- have been applied, 'dimMapping' has no way to know, at that point, that the
 -- surrounding application happens to supply concrete values for 'n' and 'm'.
 -- (In general it may not even be a full application - 'f' could be passed
--- onward as a value.) 'inferSizeArgs' then has no honest answer and used to
--- fall back to inserting a literal '0' as the argument, which will then be
--- treated as ground truth by the internaliser.
+-- onward as a value.) 'inferSizeArgs' then has no answer and falls back to
+-- inserting a literal '0' as the argument, which will then be treated as ground
+-- truth by the internaliser.
 --
--- The same thing happens if the problematic size instead occurs in the *
--- argument* type of a returned or parameter-bound function, e.g.
+-- The same thing happens if the problematic size instead occurs in the
+-- /argument/ type of a returned or parameter-bound function, e.g.
 --
 --   def f (n: i64) (m: i64) =
 --     \(g: [m ** n]f64 -> f64) -> g (replicate (m ** n) 0.0)
 --   entry main n m = f n m (\x -> head x)
 --
--- (see @test.fut@ in the repository root at the time of writing). 'd = m ** n'
--- is here unwitnessed by anything else in 'f's own signature, so it again
--- becomes an explicit parameter of 'f' that 'inferSizeArgs' cannot recover at
--- the unsaturated reference to 'f'.
+-- 'd = m ** n' is here unwitnessed by anything else in 'f's own signature, so it
+-- again becomes an explicit parameter of 'f' that 'inferSizeArgs' cannot recover
+-- at the unsaturated reference to 'f'.
 --
 -- The fix implemented here recognises that a size occurring anywhere in the
--- type of a higher-order (function-valued) parameter or return value - whether
--- describing what it consumes or what it produces - is different in kind from
--- an ordinary size: the function that declares it (here 'f') always has the
--- free variables it depends on in scope, since such a size can only be built
--- from parameters of the enclosing function itself. So nothing ever needs its
--- value threaded in externally as an explicit argument; the enclosing function
--- can always reconstruct it itself, wherever it actually needs it (to type the
+-- type of a higher-order parameter or return value is different in kind from an
+-- ordinary size: the function that declares it (here 'f') always has the free
+-- variables it depends on in scope, since such a size can only be built from
+-- parameters of the enclosing function itself. So nothing ever needs its value
+-- threaded in externally as an explicit argument; the enclosing function can
+-- always reconstruct it itself, wherever it actually needs it (to type the
 -- result of calling 'g', to build an array to pass to 'g', or just to pass it
--- on to a further nested 'Arrow'). We erase the expression into a fresh
--- 'anySize' right where it occurs, instead of pretending we can reconstruct it
--- as an explicit argument (see Note [AnySize]). Since the size is never turned
--- into an explicit parameter of 'f' in the first place, there is also nothing
--- for 'inferSizeArgs' to fail to supply.
+-- on to a further nested 'Arrow'). We erase the size expression into a fresh
+-- 'anySize' where it occurs, instead of pretending we can reconstruct it as an
+-- explicit argument (see Note [AnySize]). Since the size is never turned into
+-- an explicit parameter of 'f' in the first place, there is also nothing for
+-- 'inferSizeArgs' to fail to supply. A size parameter that occurs in such a
+-- size must still be supplied, however, and the size may be all that determines
+-- it, as for 'k' in
+--
+--   def f [k] (g: [k+1]i64 -> i64) = k
+--
+-- so 'dimMapping' matches the erased expression that the 'anySize' stands for.
 --
 -- Deciding when we are in "the type of a higher-order parameter or return
 -- value" is the job of the 'DimPos' that 'traverseDims' reports for each
@@ -1496,20 +1496,12 @@ transformProg decs = do
 -- 'Arrow', while 'PosParam'/'PosReturn' mean it is on the argument or return
 -- side of one (we treat the two identically). 'transformType' is thus
 -- simply 'traverseDims' with a callback that hoists at 'PosImmediate' and
--- erases to an 'anySize' otherwise; unlike the hand-rolled traversal this
--- replaced, it gets the structural recursion through 'Record'/'Sum'/'Arrow'
--- for free. The one place that cannot use 'traverseDims' directly is
--- 'transformFNameType', which must stay precise through every nested
--- 'Arrow' regardless of position (see its docstring for why).
+-- erases to an 'anySize' otherwise. 'transformFNameType' cannot use
+-- 'traverseDims', as it keeps every size regardless of position, and must
+-- transform the return type of each 'Arrow' with 'transformRetTypeSizesWith'.
 --
--- Repeated occurrences of the same original expression within one binding group
--- (e.g. the same higher-order parameter's size mentioned twice, or two
--- different higher-order parameters sharing a size) are mapped to the same
--- 'anySize' equivalence class via the 'sAnySizes' cache in 'MonoState', rather
--- than each minting a fresh one, mirroring 'sizesForPat' below. Two erasures
--- that end up in *different* equivalence classes (e.g. one introduced while
--- processing 'f's own parameter list, another introduced independently at some
--- call site's reconstructed argument type) are not a problem: 'anySize'
--- equivalence classes are only ever compared within a single binding group,
--- never across independent functions or call sites, so there is nothing to keep
--- synchronised between the two.
+-- Every occurrence of the same expression (e.g. the same higher-order
+-- parameter's size mentioned twice, or two different higher-order parameters
+-- sharing a size) is mapped to the same 'anySize' equivalence class via the
+-- 'sAnySizes' cache in 'MonoState'. The cache is never reset, so this holds
+-- throughout the program.

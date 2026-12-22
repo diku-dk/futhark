@@ -3,6 +3,7 @@
 -- 'LetFun's or 'Lambda's.
 module Futhark.Internalise.LiftLambdas (transformProg) where
 
+import Control.Monad.Identity
 import Control.Monad.Reader
 import Control.Monad.State
 import Data.Bifunctor
@@ -16,6 +17,7 @@ import Futhark.MonadFreshNames
 import Futhark.Util (nubOrd)
 import Language.Futhark
 import Language.Futhark.Traversals
+import Language.Futhark.TypeChecker.Types (Subst (..), Substitutable (..))
 
 data Env = Env
   { envReplace :: M.Map VName (StructType -> Exp),
@@ -85,6 +87,49 @@ bindingForm While {} = id
 toRet :: TypeBase Size o -> TypeBase Size Freshness
 toRet = second (const Nonfresh)
 
+-- | Rename the references to the given names.
+renameNames :: (ASTMappable x) => M.Map VName VName -> x -> x
+renameNames substs = runIdentity . astMap mapper
+  where
+    mapper =
+      ASTMapper
+        { mapOnExp = astMap mapper,
+          mapOnName = \v -> pure $ v {qualLeaf = fromMaybe (qualLeaf v) $ M.lookup (qualLeaf v) substs},
+          mapOnStructType = astMap mapper,
+          mapOnParamType = astMap mapper,
+          mapOnResRetType = astMap mapper
+        }
+
+-- | The type of a reference to the lifted function after the parameters for the
+-- free variables, meaning including instantiations of size- and type parameters
+-- (this last part is easy). We need to do this because we may have renamed some
+-- free variables (when we turned them into parameters in the reference type)
+-- that occur in the instantiation of size parameters. Consider this example:
+--
+-- @
+-- entry main (n: i64) =
+--   let f [k] (xs: [k+n]i64) = k + length xs
+--   in f (iota (n+n) :> [n+n]i64)
+-- @
+--
+-- Here the instantiation of @f@ is @k => n@, but when we reference the lifted
+-- function, we should produce the type @(n': i64) -> (xs: [n+n']i64) -> i64@
+-- (note the free @n@ has been renamed) - that is, we distinguish the two @n@s,
+-- even though they are the same in the type of the original reference.
+instantiatedType :: S.Set VName -> S.Set VName -> StructType -> StructType -> StructType
+instantiatedType params tparams orig_type decl_type =
+  runIdentity $ matchDims onDims orig_type decl_type
+  where
+    onDims _ orig_d decl_d
+      | S.disjoint (fvVars $ freeInExp decl_d) params = pure orig_d
+      | otherwise =
+          let inst = sizeInst decl_d orig_d
+           in pure $ applySubst (fmap ExpSubst . (`M.lookup` inst)) decl_d
+
+    sizeInst (Var v _ _) e
+      | qualLeaf v `S.member` tparams = M.singleton (qualLeaf v) e
+    sizeInst e1 e2 = foldMap (foldMap (uncurry sizeInst)) $ similarExps e1 e2
+
 liftFunction :: VName -> [TypeParam] -> [Pat ParamType] -> ResRetType -> Exp -> LiftM (StructType -> Exp)
 liftFunction fname tparams params (RetType dims ret) funbody = do
   -- Find free variables
@@ -125,22 +170,41 @@ liftFunction fname tparams params (RetType dims ret) funbody = do
         valBindEntryPoint = Nothing
       }
 
+  -- In the types of references to this function, we generate fresh names for
+  -- the parameters for the free variables, in order to avoid name capture in
+  -- the size-dependent type (where parameter names are visible). This is
+  -- important because in references to this function, we may have instantiated
+  -- a size parameter with one of those free variables.
+  param_names <- mapM (newName . fst) free_ts
+  let rename :: (ASTMappable x) => x -> x
+      rename = renameNames $ M.fromList $ zip (map fst free_ts) param_names
+      free_params = zip3 param_names (map fst free_ts) (map (rename . snd) free_ts)
+      decl_type = funType (rename params) (RetType dims (rename ret))
+
   pure $ \orig_type ->
-    apply
-      orig_type
-      (Var (qualName fname) (Info (augType free_ts orig_type)) mempty)
-      $ free_dims ++ free_nondims
+    let ret_type =
+          RetType [] . toRet $
+            instantiatedType (S.fromList param_names) (S.fromList $ map typeParamName tparams) orig_type decl_type
+        fname_t = appliedType free_params ret_type
+        fname_v = Var (qualName fname) (Info fname_t) mempty
+     in apply fname_v free_params ret_type
   where
     mkParam (v, t) = Id v (Info (toParam Observe t)) mempty
-    freeVar (v, t) = Var (qualName v) (Info t) mempty
-    augType rem_free orig_type = funType (map mkParam rem_free) $ RetType [] $ toRet orig_type
+    freeParam (p, _, t) = mkParam (p, t)
 
-    apply :: StructType -> Exp -> [(VName, StructType)] -> Exp
-    apply _ f [] = f
-    apply orig_type f (p : rem_ps) =
-      let inner_ret = AppRes (augType rem_ps orig_type) mempty
-          inner = mkApply f [(Nothing, freeVar p)] inner_ret
-       in apply orig_type inner rem_ps
+    appliedType rem_params = funType (map freeParam rem_params)
+
+    -- A free-variable argument is substituted for its parameter in the rest of
+    -- the type.
+    apply f [] _ = f
+    apply f ((p, v, t) : rem_params) ret_type =
+      let subst :: (ASTMappable x) => x -> x
+          subst = renameNames $ M.singleton p v
+          rem_params' = map (\(p', v', t') -> (p', v', subst t')) rem_params
+          ret_type' = subst ret_type
+          arg = Var (qualName v) (Info (toStruct t)) mempty
+          f' = mkApply f [(Nothing, arg)] $ AppRes (appliedType rem_params' ret_type') mempty
+       in apply f' rem_params' ret_type'
 
 transformSubExps :: ASTMapper LiftM
 transformSubExps = identityMapper {mapOnExp = transformExp}

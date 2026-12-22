@@ -415,7 +415,7 @@ dimMapping ::
   M.Map VName SizeSubst
 dimMapping t1 t2 = execState (matchDims f t1 t2) mempty
   where
-    f bound d1@(Var v _ _) d2
+    f (_, bound) d1@(Var v _ _) d2
       | Just s <- dimSubst (S.fromList bound) d2 = d1 <$ modify (M.insert (qualLeaf v) s)
     f _ d1 _ = pure d1
 

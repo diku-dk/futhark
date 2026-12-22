@@ -394,20 +394,21 @@ setApplyLoc :: SrcLoc -> Exp -> Exp
 setApplyLoc loc (AppExp (Apply f args _) info) = AppExp (Apply f args loc) info
 setApplyLoc _ e = e
 
--- | Match the dimensions of otherwise assumed-equal types.  The
--- combining function is also passed the names bound within the type
--- (from named parameters or return types).
+-- | Match the dimensions of otherwise assumed-equal types. The combining
+-- function is also passed the names bound within each of the types (from named
+-- parameters or return types), which need not be the same. Where the second
+-- type has a type variable, the first type may have any type, which is kept.
 matchDims ::
   forall o m d1 d2.
   (Monoid o, Monad m) =>
-  ([VName] -> d1 -> d2 -> m d1) ->
+  (([VName], [VName]) -> d1 -> d2 -> m d1) ->
   TypeBase d1 o ->
   TypeBase d2 o ->
   m (TypeBase d1 o)
 matchDims onDims = matchDims' mempty
   where
     matchDims' ::
-      forall o'. (Monoid o') => [VName] -> TypeBase d1 o' -> TypeBase d2 o' -> m (TypeBase d1 o')
+      forall o'. (Monoid o') => ([VName], [VName]) -> TypeBase d1 o' -> TypeBase d2 o' -> m (TypeBase d1 o')
     matchDims' bound t1 t2 =
       case (t1, t2) of
         (Array u1 shape1 et1, Array u2 shape2 et2) ->
@@ -425,7 +426,10 @@ matchDims onDims = matchDims' mempty
         ( Scalar (Arrow als1 p1 d1 a1 (RetType dims1 b1)),
           Scalar (Arrow als2 p2 _d2 a2 (RetType dims2 b2))
           ) ->
-            let bound' = mapMaybe paramName [p1, p2] <> dims1 <> dims2 <> bound
+            let bound' =
+                  ( maybeToList (paramName p1) <> dims1 <> fst bound,
+                    maybeToList (paramName p2) <> dims2 <> snd bound
+                  )
              in Scalar
                   <$> ( Arrow (als1 <> als2) p1 d1
                           <$> matchDims' bound' a1 a2
@@ -445,7 +449,8 @@ matchDims onDims = matchDims' mempty
     matchTypeArg _ a _ = pure a
 
     onShapes bound shape1 shape2 =
-      Shape <$> zipWithM (onDims bound) (shapeDims shape1) (shapeDims shape2)
+      let (dims1, dims1_rest) = splitAt (shapeRank shape2) $ shapeDims shape1
+       in Shape . (<> dims1_rest) <$> zipWithM (onDims bound) dims1 (shapeDims shape2)
 
 -- | Set the annotation of a type - that is, its 'Diet' or 'Freshness',
 -- or nothing at all.  If the type is a record or sum type, the
