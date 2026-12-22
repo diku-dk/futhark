@@ -30,11 +30,13 @@ initialEnv = Env mempty mempty
 data LiftState = State
   { stateNameSource :: VNameSource,
     stateValBinds :: [ValBind],
-    stateGlobal :: S.Set VName
+    stateGlobal :: S.Set VName,
+    -- | The transformed types of references (see 'transformRefType').
+    stateRefTypes :: M.Map StructType StructType
   }
 
 initialState :: VNameSource -> LiftState
-initialState src = State src mempty $ S.fromList $ M.keys intrinsics
+initialState src = State src mempty (S.fromList $ M.keys intrinsics) mempty
 
 newtype LiftM a = LiftM (ReaderT Env (State LiftState) a)
   deriving (Functor, Applicative, Monad, MonadReader Env, MonadState LiftState)
@@ -246,14 +248,29 @@ transformExp (AppExp (Loop sizes pat args form body loc) appres) = do
     body' <- bindingForm form' $ transformExp body
     pure $ AppExp (Loop sizes pat (LoopInitExplicit args') form' body' loc) appres
 transformExp (Var v (Info t) loc) = do
-  t' <- transformType t
+  t' <- transformRefType t
   -- Note that function-typed variables can only occur in expressions,
   -- not in other places where VNames/QualNames can occur.
   asks $ maybe (Var v (Info t') loc) ($ t') . M.lookup (qualLeaf v) . envReplace
 transformExp e = astMap transformSubExps e
 
+-- | Transform the type of a reference, caching the result. Since we also
+-- recursively transform the references in sizes of the type, which will
+-- eventually hit this function via 'transformExp', we get away with only
+-- transforming each type once per top level function.
+transformRefType :: StructType -> LiftM StructType
+transformRefType t = do
+  prev <- gets $ M.lookup t . stateRefTypes
+  case prev of
+    Just t' -> pure t'
+    Nothing -> do
+      t' <- transformType t
+      modify $ \s -> s {stateRefTypes = M.insert t t' $ stateRefTypes s}
+      pure t'
+
 transformValBind :: ValBind -> LiftM ()
 transformValBind vb = do
+  modify $ \s -> s {stateRefTypes = mempty}
   e <-
     bindingParams (map typeParamName $ valBindTypeParams vb) (valBindParams vb) $
       transformExp (valBindBody vb)
