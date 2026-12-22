@@ -60,6 +60,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Size annotations that refer to local functions were mishandled by lambda
   lifting.
 
+* Unknown sizes in function parameters were not detected if those functions were
+  passed directly to another function.
+
 ## [0.30.1]
 
 ### Added

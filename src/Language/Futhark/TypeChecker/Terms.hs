@@ -321,7 +321,11 @@ unscopeUnknown t = do
     isUnknown _ _ = False
     (witnesses, _) = determineSizeWitnesses $ toStruct t
 
+-- | Replace the sizes that refer to the given names, which are going out of
+-- scope, with existential sizes. An unknown size that occurs only in function
+-- parameters is an error.
 unscopeType ::
+  (Pretty o) =>
   SrcLoc ->
   [VName] ->
   TypeBase Size o ->
@@ -329,8 +333,17 @@ unscopeType ::
 unscopeType tloc unscoped t
   -- Fast-path for common case where 't' has no free variables in unscoped.
   | not (any (`elem` unscoped) (fvVars (freeInType t))) = pure (t, [])
-  | otherwise =
-      sizeFree tloc (find (`elem` unscoped) . fvVars . freeInExp) t
+  | otherwise = do
+      (t', ext) <- sizeFree tloc (find (`elem` unscoped) . fvVars . freeInExp) t
+      case find (`S.member` paramOnlySizes t') ext of
+        Just k -> do
+          notes <- dimNotes tloc $ sizeFromName (qualName k) mempty
+          typeError tloc notes . withIndexLink "unknown-param-def" $
+            "Unknown size"
+              <+> dquotes (prettyName k)
+              <+> "in parameter of a function in the type:"
+              </> indent 2 (pretty t')
+        Nothing -> pure (t', ext)
 
 checkExp :: Exp -> TermTypeM Exp
 checkExp (Var qn (Info t) loc) = do
@@ -958,13 +971,16 @@ dimUses = flip execState mempty . traverseDims f
       where
         fv = freeInExp e `freeWithout` bound
 
--- | Whether any of these sizes occurs free in a parameter type of a
--- function type, but not in the immediate type. Such a size cannot be
--- bound by any part of the type.
-onlyInParams :: Names -> TypeBase Size o -> Bool
-onlyInParams vs t = any (`S.member` vs) (params `S.difference` produced)
+-- | The sizes that occur free in a parameter type of a function type, but not
+-- in the immediate type. Such a size cannot be bound by any part of the type.
+paramOnlySizes :: TypeBase Size o -> Names
+paramOnlySizes t = params `S.difference` produced
   where
     (produced, params) = dimUses t
+
+-- | Whether any of these sizes is in 'paramOnlySizes'.
+onlyInParams :: Names -> TypeBase Size o -> Bool
+onlyInParams vs = not . S.disjoint vs . paramOnlySizes
 
 existentialParamError :: (Located loc) => loc -> Doc () -> TermTypeM a
 existentialParamError loc problem =

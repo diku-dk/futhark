@@ -1,5 +1,5 @@
 -- ==
--- error: Cannot generalise
+-- error: Unknown size.*in parameter
 
 def foo n =
   let (m, _) = (n + 1, true)

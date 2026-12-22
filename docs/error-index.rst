@@ -430,12 +430,12 @@ into a separate ``let``-binding preceding the problematic expressions.
 
 .. _unknown-param-def:
 
-"Unknown size *x* in parameter of *y*"
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+"Unknown size *x* in parameter..."
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-This error occurs when you define a function that can never be
-applied, as it requires an input of a specific size, and that size is
-an :term:`unknown size`.  Somewhat contrived example:
+This error occurs when you define a function that can never be applied as it
+requires an input of a specific size, and that size is an :term:`unknown size`.
+Somewhat contrived example:
 
 .. code-block:: futhark
 
@@ -465,8 +465,8 @@ function body itself:
          let y = y_any :> [length ys]bool
          in true
 
-This requires a check at run-time, but it is the only way to
-accomplish this in Futhark.
+This requires a check at run-time, but it is the best way to accomplish this in
+Futhark.
 
 .. _existential-param-ret:
 
