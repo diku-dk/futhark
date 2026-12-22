@@ -182,6 +182,9 @@ type Lifts = M.Map (VName, MonoType) (VName, InferSizeArgs)
 data MonoState = MonoState
   { sVNameSource :: !VNameSource,
     sExpReplacements :: ExpReplacements,
+    -- | The replacements of size expressions, by the untransformed expressions
+    -- (see 'transformSize').
+    sUntransformedReplacements :: M.Map Exp (VName, Exp),
     sAnySizes :: AnySizes,
     sLifts :: Lifts,
     sLiftedNames :: S.Set VName,
@@ -210,7 +213,7 @@ runMonoM src (MonoM m) =
   )
   where
     ((), final_state) = runState (runReaderT m initial_env) initial_state
-    initial_state = MonoState src mempty mempty mempty mempty mempty
+    initial_state = MonoState src mempty mempty mempty mempty mempty mempty
     initial_env = Env mempty mempty mempty mempty
 
 lookupFun :: VName -> MonoM (Maybe PolyBinding)
@@ -381,8 +384,9 @@ maybeNormalisedSize (Var qn _ loc) = Just $ sizeFromName qn loc
 maybeNormalisedSize (IntLit v _ loc) = Just $ IntLit v (Info i64) loc
 maybeNormalisedSize _ = Nothing
 
--- | Creates a new expression replacement if needed, this always produces normalised sizes.
--- (e.g. single variable or constant)
+-- | Replace a transformed size expression with a normalised size (a variable or
+-- a constant): the expression itself if it is already normalised, and otherwise
+-- the name of its replacement, which is created if none is in scope.
 replaceExp :: Exp -> MonoM Exp
 replaceExp e =
   case maybeNormalisedSize e of
@@ -398,6 +402,35 @@ replaceExp e =
           vn <- newVName $ sizeVarName e
           putExpReplacements . ((e', vn) :) =<< getExpReplacements
           pure $ sizeFromName (qualName vn) (srclocOf e)
+
+-- | Transform a size expression into a normalised size (see 'replaceExp'),
+-- returning also the transformed expression. A replacement that is still
+-- pending or parametrized is found by the untransformed expression, which is
+-- then not transformed again (see Note [Untransformed Size Expressions]).
+transformSize :: Exp -> MonoM (Exp, Exp)
+transformSize e = do
+  prev <- gets $ M.lookup e . sUntransformedReplacements
+  in_scope <- maybe (pure False) (inScope . fst) prev
+  case prev of
+    Just (vn, e')
+      | in_scope -> pure (sizeFromName (qualName vn) (srclocOf e), e')
+    _ -> do
+      e' <- transformExp e
+      d <- replaceExp e'
+      case (maybeNormalisedSize e', d) of
+        (Nothing, Var (QualName [] vn) _ _) ->
+          modify $ \s ->
+            s
+              { sUntransformedReplacements =
+                  M.insert e (vn, e') $ sUntransformedReplacements s
+              }
+        _ -> pure ()
+      pure (d, e')
+  where
+    inScope vn = do
+      pending <- any ((== vn) . snd) <$> getExpReplacements
+      param <- asks $ any ((== vn) . snd) . envParametrized
+      pure $ pending || param
 
 -- | Turn a non-trivial size expression occurring in a *type* into an
 -- 'anySize', rather than trying to hoist it into a named size parameter that
@@ -485,13 +518,12 @@ transformType = traverseDims onDim
   where
     onDim _ pos e
       | Just _ <- isAnySize e = pure e
+      | PosImmediate <- pos = fst <$> transformSize e
       | otherwise = do
           e' <- transformExp e
           case maybeNormalisedSize e' of
             Just e'' -> pure e''
-            Nothing
-              | PosImmediate <- pos -> replaceExp e'
-              | otherwise -> anySizeForType e'
+            Nothing -> anySizeForType e'
 
 -- | Transform the type of a reference to a function, keeping every size, even
 -- within higher-order parameter and return types (where 'transformType' erases
@@ -541,9 +573,7 @@ transformFNameType t = do
 
     onDim e
       | Just _ <- isAnySize e = pure (e, e)
-      | otherwise = do
-          e' <- transformExp e
-          (,e') <$> replaceExp e'
+      | otherwise = transformSize e
 
 -- | Transform the sizes of a return type using the given size transformer,
 -- given the set of parameter names newly in scope for this return type (usually
@@ -1505,3 +1535,30 @@ transformProg decs = do
 -- sharing a size) is mapped to the same 'anySize' equivalence class via the
 -- 'sAnySizes' cache in 'MonoState'. The cache is never reset, so this holds
 -- throughout the program.
+
+-- Note [Untransformed Size Expressions]
+--
+-- The sizes in the type of a local variable may mention other local variables,
+-- whose types may in turn have sizes that mention yet others. Consider
+--
+--   let (_, ls1 : [n - f ls0]a)         = span p ls0
+--   let (_, ls2 : [n - f ls0 - f ls1]a) = span p ls1
+--
+-- where the reference to 'ls1' in the type of 'ls2' is annotated with the type
+-- of 'ls1'. Each size thus contains the previous one twice: directly, and in
+-- the annotation of a reference, meaning transforming the type of every
+-- reference anew takes time exponential in the length of such a chain. The type
+-- of a reference to a size-polymorphic function, such as 'f', contains such
+-- sizes too, namely those of its arguments.
+--
+-- Therefore 'transformSize' memoises replacements by the untransformed
+-- expression. The replacement of each size in the type of 'ls1' is made when
+-- the binding of 'ls1' is transformed, and is in scope wherever 'ls1' is: it is
+-- either parametrized in the body of the 'LetPat' (if it depends on what that
+-- binds; see 'parametrizing'), or pending until an enclosing 'scoping' binds
+-- it. A replacement that is no longer in scope was bound in an expression that
+-- has been left, so its name cannot be reused.
+--
+-- Looking up the untransformed expression also makes equal size expressions
+-- that contain a section share a replacement, as the transformations of a section are never
+-- equal: each is a lambda with fresh names.

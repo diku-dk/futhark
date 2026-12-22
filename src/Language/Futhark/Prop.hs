@@ -1533,7 +1533,7 @@ similarSlices slice1 slice2
 -- underlying expresssion unification. We assume that the expressions
 -- have the same type.
 similarExps :: Exp -> Exp -> Maybe [(Exp, Exp)]
-similarExps e1 e2 | bareExp e1 == bareExp e2 = Just []
+similarExps e1 e2 | e1 == e2 = Just []
 similarExps e1 e2 | Just e1' <- stripExp e1 = similarExps e1' e2
 similarExps e1 e2 | Just e2' <- stripExp e2 = similarExps e1 e2'
 similarExps (IntLit x _ _) (Literal v _) =

@@ -140,9 +140,19 @@ instance Foldable NoInfo where
 instance Traversable NoInfo where
   traverse _ NoInfo = pure NoInfo
 
--- | Some information.  The dual to t'NoInfo'
+-- | Some information.  The dual to t'NoInfo'.
+--
+-- All values of this type are considered equal, so comparing syntax ignores its
+-- annotations. The principle is that syntax that is otherwise equal ought also
+-- have the same annotations.
 newtype Info a = Info {unInfo :: a}
-  deriving (Eq, Ord, Show)
+  deriving (Show)
+
+instance Eq (Info a) where
+  _ == _ = True
+
+instance Ord (Info a) where
+  compare _ _ = EQ
 
 instance Functor Info where
   fmap f (Info x) = Info $ f x
@@ -1058,11 +1068,11 @@ deriving instance (Show (NoInfo t), Show vn) => Show (PatBase NoInfo vn t)
 
 deriving instance (Eq (NoInfo t)) => Eq (PatBase NoInfo VName t)
 
-deriving instance (Eq (Info t)) => Eq (PatBase Info VName t)
+deriving instance Eq (PatBase Info VName t)
 
 deriving instance (Ord (NoInfo t)) => Ord (PatBase NoInfo VName t)
 
-deriving instance (Ord (Info t)) => Ord (PatBase Info VName t)
+deriving instance Ord (PatBase Info VName t)
 
 instance Located (PatBase f vn t) where
   locOf (TuplePat _ loc) = locOf loc
