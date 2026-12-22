@@ -208,45 +208,66 @@ liftFunction fname tparams params (RetType dims ret) funbody = do
           f' = mkApply f [(Nothing, arg)] $ AppRes (appliedType rem_params' ret_type') mempty
        in apply f' rem_params' ret_type'
 
+-- | Transform the subexpressions of an expression, including the sizes in its
+-- types, as those may refer to local functions.
 transformSubExps :: ASTMapper LiftM
-transformSubExps = identityMapper {mapOnExp = transformExp}
+transformSubExps =
+  identityMapper
+    { mapOnExp = transformExp,
+      mapOnStructType = transformType,
+      mapOnParamType = transformType,
+      mapOnResRetType = transformRetType
+    }
 
 transformType :: TypeBase Exp o -> LiftM (TypeBase Exp o)
 transformType = bitraverse transformExp pure
 
-transformPat :: PatBase Info VName (TypeBase Exp o) -> LiftM (PatBase Info VName (TypeBase Exp o))
-transformPat = traverse transformType
+transformRetType :: ResRetType -> LiftM ResRetType
+transformRetType (RetType dims t) = RetType dims <$> transformType t
+
+transformPat :: (ASTMappable (PatBase Info VName t)) => PatBase Info VName t -> LiftM (PatBase Info VName t)
+transformPat = astMap transformSubExps
+
+transformAppRes :: Info AppRes -> LiftM (Info AppRes)
+transformAppRes = traverse $ astMap transformSubExps
 
 transformExp :: Exp -> LiftM Exp
 transformExp (AppExp (LetFun (fname, _) (tparams, params, _, Info ret, funbody) body _) _) = do
-  funbody' <- bindingParams (map typeParamName tparams) params $ transformExp funbody
+  params' <- mapM transformPat params
+  ret' <- transformRetType ret
+  funbody' <- bindingParams (map typeParamName tparams) params' $ transformExp funbody
   fname' <- newVName $ "lifted_" <> baseName fname
-  lifted_call <- liftFunction fname' tparams params ret funbody'
+  lifted_call <- liftFunction fname' tparams params' ret' funbody'
   replacing fname lifted_call $ transformExp body
 transformExp e@(Lambda params body _ (Info ret) _) = do
-  body' <- bindingParams [] params $ transformExp body
+  params' <- mapM transformPat params
+  ret' <- transformRetType ret
+  body' <- bindingParams [] params' $ transformExp body
   fname <- newVName "lifted_lambda"
-  liftFunction fname [] params ret body' <*> pure (typeOf e)
+  liftFunction fname [] params' ret' body' <*> transformType (typeOf e)
 transformExp (AppExp (LetPat sizes pat e body loc) appres) = do
   e' <- transformExp e
   pat' <- transformPat pat
   body' <- bindingLetPat (map sizeName sizes) pat' $ transformExp body
-  pure $ AppExp (LetPat sizes pat' e' body' loc) appres
+  AppExp (LetPat sizes pat' e' body' loc) <$> transformAppRes appres
 transformExp (AppExp (Match e cases loc) appres) = do
   e' <- transformExp e
   cases' <- mapM transformCase cases
-  pure $ AppExp (Match e' cases' loc) appres
+  AppExp (Match e' cases' loc) <$> transformAppRes appres
   where
-    transformCase (CasePat case_pat case_e case_loc) =
-      CasePat case_pat
-        <$> bindingLetPat [] case_pat (transformExp case_e)
+    transformCase (CasePat case_pat case_e case_loc) = do
+      case_pat' <- transformPat case_pat
+      CasePat case_pat'
+        <$> bindingLetPat [] case_pat' (transformExp case_e)
         <*> pure case_loc
 transformExp (AppExp (Loop sizes pat args form body loc) appres) = do
   args' <- transformExp $ loopInitExp args
-  bindingParams sizes [pat] $ do
+  pat' <- transformPat pat
+  bindingParams sizes [pat'] $ do
     form' <- astMap transformSubExps form
     body' <- bindingForm form' $ transformExp body
-    pure $ AppExp (Loop sizes pat (LoopInitExplicit args') form' body' loc) appres
+    AppExp (Loop sizes pat' (LoopInitExplicit args') form' body' loc)
+      <$> transformAppRes appres
 transformExp (Var v (Info t) loc) = do
   t' <- transformRefType t
   -- Note that function-typed variables can only occur in expressions,

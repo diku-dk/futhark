@@ -57,6 +57,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   crashes or invalid results, for programs that made subtle use of complicated
   sizes.
 
+* Size annotations that refer to local functions were mishandled by lambda
+  lifting.
+
 ## [0.30.1]
 
 ### Added
