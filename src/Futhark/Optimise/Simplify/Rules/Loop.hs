@@ -150,8 +150,12 @@ hoistLoopInvariantLoopParams vtable pat aux (merge, form, loopbody) = do
               p_init == resSubExp resExp,
               p_res == Var pat_name =
                 True
-            -- (3) It is a statically empty array.
-            | isJust $ isEmptyArray (paramType mergeParam) = True
+            -- (3) It is a statically empty array, where all existential
+            -- parameters are already known to be invariant.
+            | isJust $ isEmptyArray (paramType mergeParam) =
+                allExistentialInvariant
+                  (namesFromList $ map (identName . fst) invariant)
+                  mergeParam
             | otherwise = False
     checkInvariance
       (_pat_name, (mergeParam, mergeInit), resExp)

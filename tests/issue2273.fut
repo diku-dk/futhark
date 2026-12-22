@@ -241,6 +241,6 @@ module SI (v: real) = {
 local open SI f32
 local open units
 
-entry velocity = lift 10 * m / s
+entry velocity = lift 10 * m * s / s
 entry time = lift 100 * s
 entry distance = velocity * time

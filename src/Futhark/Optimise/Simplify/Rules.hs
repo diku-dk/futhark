@@ -118,11 +118,20 @@ isScratch _ = False
 -- Scratch, and maybe that helps remove more code.
 toScratch :: (BuilderOps rep) => TopDownRuleGeneric rep
 -- If an expression produces an array with a constant zero anywhere in its
--- shape, just turn that into a Scratch.
-toScratch _ (Let pat@(Pat [pe]) aux e)
-  | not $ isScratch e,
+-- shape, turn that into a Scratch, for expressions where that is safe. Other
+-- expressions, in particular function calls, may contain or depend on safety
+-- checks for the shape, and Scratch does need the shape to be valid since is
+-- allocated an array of that shape.
+toScratch _ (Let pat@(Pat [pe]) aux (BasicOp op))
+  | safe op,
     Just (pt, shape) <- isEmptyArray $ patElemType pe =
       Simplify $ auxing aux $ letBind pat $ BasicOp $ Scratch pt $ shapeDims shape
+  where
+    safe (Replicate shape _) = intConst Int64 0 `elem` shapeDims shape
+    safe Iota {} = True
+    safe (ArrayLit [] _) = True
+    safe ArrayVal {} = True
+    safe _ = False
 -- If we depend on a certificate that is constant False (and so will always
 -- fail), then clearly there is no need to compute this.
 toScratch vtable (Let pat aux e)
