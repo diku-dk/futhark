@@ -676,13 +676,15 @@ internaliseExp desc (E.ArrayLit es (Info arr_t) loc)
                 ks
             pure $ I.BasicOp $ I.ArrayLit ks' rt
 
-      -- A single element array always fits.
+      -- The elements have the row shape, so we need to check only when there
+      -- are none. A single element array always fits.
+      let k = intConst Int64 $ genericLength es
+          row_shapes = map arrayDims rowtypes
       cs <-
-        if length es <= 1
-          then pure mempty
-          else
-            assertShapeFits $
-              map ((intConst Int64 (genericLength es) :) . arrayDims) rowtypes
+        assertShapeFits $ case es of
+          [] -> [(k : r, shapeFits r) | r <- row_shapes]
+          [_] -> []
+          _ -> [(k : r, outerFits k r) | r <- row_shapes]
       certifying cs . mapM (letSubExp desc)
         =<< if null es'
           then mapM (arraylit []) rowtypes
@@ -1812,11 +1814,16 @@ isIntrinsicFunction qname args = do
       arr' <- internaliseExpToVars "map_arr" arr
       arr_ts <- mapM lookupType arr'
       lam' <- internaliseLambdaCoerce lam $ map rowType arr_ts
+      -- The row shape must also be checked, as the lambda is not applied when
+      -- the array is empty. We don't bother checking for row shapes that are
+      -- the same as the input.
       let w = arraysSize 0 arr_ts
-          new_shapes =
-            filter ((`notElem` map (sort . arrayDims) arr_ts) . sort) $
-              map ((w :) . arrayDims) (lambdaReturnType lam')
-      cs <- assertShapeFits new_shapes
+          row_shapes =
+            filter ((`notElem` map (sort . arrayDims) arr_ts) . sort . (w :)) $
+              map arrayDims (lambdaReturnType lam')
+      cs <- assertShapeFits $ do
+        r <- row_shapes
+        pure (w : r, shapeFits r .&&. outerFits w r)
       certifying cs . letTupExp' desc . I.Op . I.Screma w arr' =<< I.mapSOAC lam'
     handleSOACs [lam, ne, arr] "reduce" = Just $ \desc ->
       internaliseScanOrReduce desc "reduce" reduce (lam, ne, arr)
@@ -1901,12 +1908,9 @@ isIntrinsicFunction qname args = do
       old_dim <- I.arraysSize 0 <$> mapM lookupType arrs
       dim_ok <-
         letSubExp "dim_ok" <=< toExp $
-          pe64 old_dim .==. pe64 n'
-            * pe64 m'
-              .&&. pe64 n'
-              .>=. 0
-              .&&. pe64 m'
-              .>=. 0
+          (pe64 old_dim .==. (pe64 n' * pe64 m'))
+            .&&. (pe64 n' .>=. 0)
+            .&&. (pe64 m' .>=. 0)
       dim_ok_cert <-
         assert "dim_ok_cert" dim_ok $
           ErrorMsg
@@ -1919,8 +1923,9 @@ isIntrinsicFunction qname args = do
               "]"
             ]
       arr_ts <- mapM lookupType arrs
-      count_cert <-
-        assertShapeFits $ map (([n', m'] <>) . drop 1 . arrayDims) arr_ts
+      count_cert <- assertShapeFits $ do
+        r <- map (drop 1 . arrayDims) arr_ts
+        pure (n' : m' : r, outerFits m' r .&&. outerFits n' (m' : r))
       certifying (dim_ok_cert <> count_cert) $
         forM arrs $ \arr' -> do
           arr_t <- lookupType arr'
@@ -1960,7 +1965,7 @@ isIntrinsicFunction qname args = do
       x_ts <- mapM lookupType xs
       concat_ok <-
         letSubExp "concat_ok" <=< toExp . foldr (.&&.) (pe64 ressize .>=. 0) $
-          map (shapeFits . (ressize :)) (nubOrd $ map (drop 1 . arrayDims) x_ts)
+          map (outerFits ressize) (nubOrd $ map (drop 1 . arrayDims) x_ts)
       concat_cert <-
         assert "concat_cert" concat_ok . errorMsg $
           [ "Concatenation of arrays of lengths ",
@@ -2251,28 +2256,33 @@ errorMsg = ErrorMsg . compact
       compact (ErrorString (x <> y) : parts)
     compact (x : y) = x : compact y
 
--- | Compute whether an array of this shape has no more elements than fit in an
--- @i64@.
+-- | A shape is valid when its dimensions are nonnegative and the product of the
+-- nonzero dimensions fits in an @i64@.
 shapeFits :: [SubExp] -> TPrimExp Bool VName
-shapeFits dims =
-  foldr (.&&.) true $ zipWith fits (scanl1 mulWrap ds) (drop 1 ds)
+shapeFits [] = true
+shapeFits (d : s) = 0 .<=. pe64 d .&&. shapeFits s .&&. outerFits d s
+
+-- | Compute whether adding an outer dimension of this nonnegative size to a
+-- valid shape produces a valid shape.
+outerFits :: SubExp -> [SubExp] -> TPrimExp Bool VName
+outerFits d s
+  | n == 1 = true
+  | otherwise = pe64 d .<=. safeQuot64 largestInt64 n
   where
-    ds = map pe64 $ filter (/= intConst Int64 1) dims
-    fits n d = n .<=. safeQuot64 largestInt64 (sMax64 1 d)
-    -- A product overflows only if an earlier conjunct is false, but we should
-    -- make sure it is defined anyway.
+    n = foldr (mulWrap . sMax64 1 . pe64) 1 s
+    -- The product overflows only if the shape is not valid, but we should make
+    -- sure it is defined anyway.
     mulWrap x y = isInt64 $ constFoldPrimExp $ untyped x ~*~ untyped y
 
--- | Assert 'shapeFits' for arrays of these shapes.
-assertShapeFits :: [[SubExp]] -> InternaliseM Certs
+-- | Assert that arrays of these shapes are valid, each by a condition that
+-- ensures it.
+assertShapeFits :: [([SubExp], TPrimExp Bool VName)] -> InternaliseM Certs
 assertShapeFits = fmap mconcat . mapM assertShape . nubOrd
   where
-    assertShape dims
+    assertShape (dims, ok)
       | ok == true = pure mempty
       | otherwise = do
           ok' <- letSubExp "elem_count_ok" =<< toExp ok
           assert "elem_count_cert" ok' . errorMsg $
-            "Array of shape " : concatMap dimMsg dims <> [" has too many elements."]
-      where
-        ok = shapeFits dims
+            "Array of shape " : concatMap dimMsg dims <> [" is invalid."]
     dimMsg d = ["[", ErrorVal int64 d, "]"]
