@@ -310,6 +310,10 @@ class Server:
         dims = tuple(self._parse_ints(args[2 : 2 + rank]))
         if len(dims) != rank or any(d < 0 for d in dims):
             raise self.Failure("Expected %d valid dimensions" % rank)
+        if not shape_is_valid(dims):
+            raise self.Failure(
+                "Array with %d dimensions has an invalid shape" % rank
+            )
         vnames = args[2 + rank :]
         if len(vnames) != np.prod(dims, dtype=np.int64):
             raise self.Failure(

@@ -785,8 +785,6 @@ void cmd_new_array(struct server_state *s, const char *args[]) {
 
   int64_t* dims = alloca((size_t)a->rank * sizeof(int64_t));
 
-  int64_t n_values = 1;
-
   for (int i = 0; i < a->rank; ++i) {
     const char *size_arg = get_arg(args, 2+i);
     char* end;
@@ -799,14 +797,18 @@ void cmd_new_array(struct server_state *s, const char *args[]) {
       return;
     }
 
-    if (size != 0 && n_values > INT64_MAX / size) {
-      failure();
-      printf("Array with %d dimensions has too many elements.\n", a->rank);
-      return;
-    }
-
     dims[i] = size;
-    n_values *= size;
+  }
+
+  if (!shape_is_valid(dims, a->rank)) {
+    failure();
+    printf("Array with %d dimensions has an invalid shape.\n", a->rank);
+    return;
+  }
+
+  int64_t n_values = 1;
+  for (int i = 0; i < a->rank; ++i) {
+    n_values *= dims[i];
   }
 
   if (num_args - a->rank != n_values) {

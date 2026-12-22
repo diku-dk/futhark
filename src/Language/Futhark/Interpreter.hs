@@ -461,6 +461,15 @@ bad loc env s = stacking loc env $ do
   liftF . ExtOpError . InterpreterError $
     "Error at\n" <> prettyStacktrace 0 ss <> s
 
+-- | Fail if this value contains an array whose shape is not valid.
+checkArrayShape :: SrcLoc -> Env -> Value -> EvalM Value
+checkArrayShape loc env v =
+  case invalidArrayShape $ valueShape v of
+    Nothing -> pure v
+    Just ds ->
+      bad loc env $
+        "Array of shape " <> foldMap (\d -> "[" <> prettyText d <> "]") ds <> " is invalid."
+
 trace :: T.Text -> Value -> EvalM ()
 trace w v = do
   -- Printing a value requires having it in full.
@@ -1111,13 +1120,13 @@ eval _ (StringLit vs _) =
   pure $
     toArray' ShapeLeaf $
       map (ValuePrim . UnsignedValue . Int8Value . fromIntegral) vs
-eval env (ArrayLit [] (Info t) _) = do
+eval env (ArrayLit [] (Info t) loc) = do
   t' <- typeValueShape env $ toStruct t
-  pure $ toArray t' []
-eval env (ArrayLit (v : vs) _ _) = do
+  checkArrayShape loc env $ toArray t' []
+eval env (ArrayLit (v : vs) _ loc) = do
   v' <- eval env v
   vs' <- mapM (eval env) vs
-  pure $ toArray' (valueShape v') (v' : vs')
+  checkArrayShape loc env $ toArray' (valueShape v') (v' : vs')
 eval _ (ArrayVal vs _ _) =
   -- Probably will not ever be used.
   pure $ toArray' ShapeLeaf $ map ValuePrim vs
@@ -2046,7 +2055,8 @@ initialCtx =
             ([_, _], ret_t)
               | rowshape <- typeShape $ stripArray 1 ret_t -> do
                   xs' <- snd <$> fromArray xs
-                  toArray' rowshape <$> mapM (apply noLoc mempty f) xs'
+                  checkArrayShape mempty mempty . toArray' rowshape
+                    =<< mapM (apply noLoc mempty f) xs'
             _ ->
               error $
                 "Invalid arguments to map intrinsic:\n"
@@ -2408,7 +2418,7 @@ initialCtx =
         (xs_shape, xs') <- fromArray xs
         (_, ys') <- fromArray ys
         let ShapeDim _ rowshape = xs_shape
-        pure $ toArray' rowshape $ xs' ++ ys'
+        checkArrayShape mempty mempty $ toArray' rowshape $ xs' ++ ys'
     def "transpose" = Just $
       fun1 $ \xs -> do
         (xs_shape, xs') <- fromArray xs
@@ -2444,7 +2454,11 @@ initialCtx =
                 <> "]["
                 <> prettyText (asInt64 m)
                 <> "]"
-          else pure $ toArray shape $ map (toArray rowshape) $ chunk (asInt m) xs'
+          else
+            checkArrayShape mempty mempty $
+              toArray shape $
+                map (toArray rowshape) $
+                  chunk (asInt m) xs'
     def "manifest" = Just $ fun1 pure
     def "jvp2" = Just $ fun3 doJVP2
     def "vjp2" = Just $ fun3 doVJP2

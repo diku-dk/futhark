@@ -7,6 +7,7 @@ module Language.Futhark.Interpreter.Values
     Shape (..),
     ValueShape,
     typeShape,
+    invalidArrayShape,
 
     -- * Values
     Value (..),
@@ -79,6 +80,22 @@ instance (Pretty d) => Pretty (Shape d) where
     where
       ppConstr (name, fs) = sep $ ("#" <> pretty name) : map pretty fs
       cs' = map ppConstr $ M.toList cs
+
+-- | The dimensions of an array in a value of this shape that is not valid, if
+-- there is one. An array is valid if its dimensions are nonnegative and the
+-- product of the nonzero ones fits in an @i64@.
+invalidArrayShape :: ValueShape -> Maybe [Int64]
+invalidArrayShape = go []
+  where
+    go ds (ShapeDim d s) = go (d : ds) s
+    go ds ShapeLeaf
+      | valid ds = Nothing
+      | otherwise = Just $ reverse ds
+    go ds (ShapeRecord fs) = listToMaybe $ mapMaybe (go ds) $ M.elems fs
+    go ds (ShapeSum cs) = listToMaybe $ foldMap (mapMaybe (go ds)) $ M.elems cs
+    valid ds =
+      all (>= 0) ds
+        && product (map (max 1 . toInteger) ds) <= toInteger (maxBound :: Int64)
 
 emptyShape :: ValueShape -> Bool
 emptyShape (ShapeDim d s) = d == 0 || emptyShape s

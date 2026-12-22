@@ -10,6 +10,17 @@ import struct
 import sys
 
 
+def shape_is_valid(shape):
+    """Whether an array of this shape is valid: every dimension is nonnegative
+    and the product of the nonzero ones fits in an i64."""
+    n = 1
+    for d in map(int, shape):
+        if d < 0:
+            return False
+        n *= max(d, 1)
+    return n <= np.iinfo(np.int64).max
+
+
 class ReaderInput:
     def __init__(self, f):
         self.f = f
@@ -379,7 +390,7 @@ def read_str_empty_array(f, type_name, rank):
         parse_specific_string(f, "[")
         dims += [int(parse_int(f))]
         parse_specific_string(f, "]")
-    if np.prod(dims) != 0:
+    if 0 not in dims or not shape_is_valid(dims):
         raise ValueError
     parse_specific_string(f, type_name)
     parse_specific_char(f, b")")
@@ -676,11 +687,22 @@ def read_array(f, expected_type, rank):
         )
 
     shape = []
-    elem_count = 1
     for i in range(rank):
         bin_size = read_bin_i64(f)
-        elem_count *= bin_size
+        if bin_size < 0:
+            panic(
+                1,
+                "binary-input: dimension %i does not fit in signed 64-bit integer.\n",
+                i,
+            )
         shape.append(bin_size)
+    if not shape_is_valid(shape):
+        panic(
+            1,
+            "binary-input: array with %i dimensions has an invalid shape.\n",
+            rank,
+        )
+    elem_count = int(np.prod(shape, dtype=np.int64))
 
     bin_fmt = FUTHARK_PRIMTYPES[bin_type_enum]["bin_format"]
 

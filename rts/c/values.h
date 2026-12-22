@@ -1,5 +1,23 @@
 // Start of values.h.
 
+// Whether an array of this shape is valid: every dimension is nonnegative and
+// the product of the nonzero ones fits in an int64_t.
+static int shape_is_valid(const int64_t *shape, int64_t dims) {
+  int64_t n = 1;
+  for (int64_t i = 0; i < dims; i++) {
+    if (shape[i] < 0) {
+      return 0;
+    }
+    if (shape[i] != 0) {
+      if (n > INT64_MAX / shape[i]) {
+        return 0;
+      }
+      n *= shape[i];
+    }
+  }
+  return 1;
+}
+
 //// Text I/O
 
 typedef int (*writer)(FILE*, const void*);
@@ -202,10 +220,10 @@ static int read_str_empty_array(FILE *f, char *buf, int bufsize,
     return 1;
   }
 
-  // Check whether the array really is empty.
+  // Check whether the array really is empty, and that its shape is valid.
   for (int i = 0; i < dims; i++) {
     if (shape[i] == 0) {
-      return 0;
+      return !shape_is_valid(shape, dims);
     }
   }
 
@@ -658,7 +676,6 @@ static int read_bin_array(FILE *f,
                   (int)dims, bin_primtype->type_name);
   }
 
-  int64_t elem_count = 1;
   for (int i=0; i<dims; i++) {
     uint64_t bin_shape;
     ret = (int)fread(&bin_shape, sizeof(bin_shape), 1, f);
@@ -668,11 +685,15 @@ static int read_bin_array(FILE *f,
     if (bin_shape > INT64_MAX) {
       futhark_panic(1, "binary-input: dimension %i does not fit in signed 64-bit integer.\n", i);
     }
-    if (bin_shape != 0 && elem_count > INT64_MAX / (int64_t)bin_shape) {
-      futhark_panic(1, "binary-input: array with %d dimensions has too many elements.\n", (int)dims);
-    }
-    elem_count *= bin_shape;
-    shape[i] = bin_shape;
+    shape[i] = (int64_t)bin_shape;
+  }
+  if (!shape_is_valid(shape, dims)) {
+    futhark_panic(1, "binary-input: array with %d dimensions has an invalid shape.\n", (int)dims);
+  }
+
+  int64_t elem_count = 1;
+  for (int i=0; i<dims; i++) {
+    elem_count *= shape[i];
   }
 
   int64_t elem_size = expected_type->size;
