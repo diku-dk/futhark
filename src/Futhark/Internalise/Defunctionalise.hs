@@ -94,9 +94,18 @@ firstOrder e = (e, dynamic $ typeOf e)
 
 -- | Bind the name of a top-level binding to its static value, if known.
 topBinding :: ValBind -> Maybe StaticVal -> M.Map VName Global
-topBinding valbind =
-  M.singleton (valBindName valbind)
-    . uncurry Global (first (map typeParamName) $ valBindTypeScheme valbind)
+topBinding valbind sv =
+  M.insert
+    (valBindName valbind)
+    (uncurry Global (first (map typeParamName) $ valBindTypeScheme valbind) sv)
+    ext_sizes
+  where
+    i64 = Scalar $ Prim $ Signed Int64
+    Info (RetType ret_dims _) = valBindRetType valbind
+    ext_sizes
+      | null (valBindParams valbind) =
+          M.fromList [(d, Global [] i64 $ Just $ dynamic i64) | d <- ret_dims]
+      | otherwise = mempty
 
 localEnv :: (Env -> Env) -> DefM a -> DefM a
 localEnv f = local $ second f
