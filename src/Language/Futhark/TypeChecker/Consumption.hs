@@ -275,11 +275,15 @@ updateAliases src_als _ _ = error $ "updateAliases: no such field in " <> pretty
 data Entry a
   = Consumable {entryAliases :: a}
   | Nonconsumable {entryAliases :: a}
+  | -- | Consumable, but not in the size expression being checked; see
+    -- 'inSize'.
+    InSize {entryAliases :: a}
   deriving (Eq, Ord, Show)
 
 instance Functor Entry where
   fmap f (Consumable als) = Consumable $ f als
   fmap f (Nonconsumable als) = Nonconsumable $ f als
+  fmap f (InSize als) = InSize $ f als
 
 data CheckEnv = CheckEnv
   { envVtable :: M.Map VName (Entry TypeAliases),
@@ -397,6 +401,20 @@ noConsumable = local $ \env -> env {envVtable = M.map f $ envVtable env}
   where
     f = Nonconsumable . entryAliases
 
+-- | Check expressions that may be used as size expressions.  A size expression
+-- may be evaluated anew, before the expression or binding it appears in, so it
+-- may consume nothing.
+inSize :: CheckM a -> CheckM a
+inSize = local $ \env -> env {envVtable = M.map f $ envVtable env}
+  where
+    f (Consumable als) = InSize als
+    f e = e
+
+-- | 'inSize' if the condition holds.
+inSizeIf :: Bool -> CheckM a -> CheckM a
+inSizeIf True = inSize
+inSizeIf False = id
+
 addError :: (Located loc) => loc -> Notes -> Doc () -> CheckM ()
 addError loc notes e = modify $ \s ->
   s {stateErrors = DL.snoc (stateErrors s) (TypeError (locOf loc) notes e)}
@@ -498,7 +516,7 @@ bindingPat ::
   CheckM (a, TypeAliases) ->
   CheckM (a, TypeAliases)
 bindingPat p t m = do
-  void . noConsumable $ traversePat pure (fmap fst . checkExp) p
+  void . inSize $ traversePat pure (fmap fst . checkExp) p
   second (second (unscope (patNames p))) <$> local bind m
   where
     bind env =
@@ -512,10 +530,31 @@ bindingPat p t m = do
 bindingParam :: Pat ParamType -> CheckM (a, TypeAliases) -> CheckM (a, TypeAliases)
 bindingParam = bindingParamAliasing mempty
 
--- | Check the size expressions in a type.  A size expression may be evaluated
--- before the expression or binding it appears in, so it may consume nothing.
+-- | Check the size expressions in a type.
 checkSizes :: (Bifoldable t) => t Exp a -> CheckM ()
-checkSizes = noConsumable . bitraverse_ checkExp pure
+checkSizes = inSize . bitraverse_ checkExp pure
+
+-- | Whether the argument for the parameter at this index of a function type may
+-- end up in a size.
+sizeParam :: TypeBase Size u -> Int -> Bool
+sizeParam (Scalar (Arrow _ p _ _ (RetType _ rt))) i
+  | i > 0 = sizeParam rt (i - 1)
+  | Named v <- p = v `S.member` fvVars (freeInType rt)
+sizeParam _ _ = False
+
+-- | Whether the expression bound by a let-binding may end up in a size.
+sizeBinding :: Pat StructType -> Exp -> Bool
+sizeBinding p body =
+  case (patternType p, patNames p) of
+    (Scalar (Prim (Signed Int64)), [v]) ->
+      v `S.member` fvVars (freeInType (typeOf body))
+    _ -> False
+
+checkSlice :: [DimIndex] -> CheckM [DimIndex]
+checkSlice = mapM onDimIndex
+  where
+    onDimIndex d@DimFix {} = checkSubExps d
+    onDimIndex d@DimSlice {} = inSize $ checkSubExps d
 
 -- | Like 'bindingParam', but every component of the parameter also aliases the
 -- given aliases.
@@ -598,23 +637,24 @@ consumed vs = modify $ \s -> s {stateConsumed = stateConsumed s <> vs}
 consumeAliases :: Loc -> Aliases -> CheckM ()
 consumeAliases loc als = do
   vtable <- asks envVtable
-  let isBad v =
-        case v `M.lookup` vtable of
-          Just (Nonconsumable {}) -> True
-          Just _ -> False
-          Nothing -> True
-      checkIfConsumable AliasFree {} = pure ()
+  let checkIfConsumable AliasFree {} = pure ()
       checkIfConsumable AliasSelf =
         addError
           loc
           mempty
           "Consuming a value that may have internal aliases."
       checkIfConsumable a
-        | Just v <- aliasVar a,
-          isBad v = do
-            v' <- describeName v
-            addError loc mempty . withIndexLink "not-consumable" $
-              "Consuming" <+> v' <> ", which is not consumable."
+        | Just v <- aliasVar a =
+            case v `M.lookup` vtable of
+              Just Consumable {} -> pure ()
+              Just InSize {} -> do
+                v' <- describeName v
+                addError loc mempty . withIndexLink "size-expression-consume" $
+                  "Consuming" <+> v' <+> "in an expression that may be used as a size."
+              _ -> do
+                v' <- describeName v
+                addError loc mempty . withIndexLink "not-consumable" $
+                  "Consuming" <+> v' <> ", which is not consumable."
       checkIfConsumable _ = pure ()
       -- Mention local variables before globals.
       global = maybe False (`M.notMember` vtable) . aliasVar
@@ -1290,7 +1330,8 @@ checkExp :: Exp -> CheckM (Exp, TypeAliases)
 checkExp (AppExp (Apply f args loc) appres) = do
   -- Futhark evaluates the arguments of an application from right to left, and
   -- then the function.
-  args' <- NE.reverse <$> traverse (traverse checkArg) (NE.reverse args)
+  let checkArgAt i = traverse $ inSizeIf (sizeParam (typeOf f) i) . checkArg
+  args' <- NE.reverse <$> sequence (NE.reverse $ NE.zipWith checkArgAt (0 NE.:| [1 ..]) args)
   f_fresh <- case f of
     Var qn (Info t) floc -> do
       -- It is important to use the checked arguments here, as their refined
@@ -1317,7 +1358,7 @@ checkExp (AppExp (Loop sparams pat loopinit form body loc) appres) = do
 
 --
 checkExp (AppExp (LetPat sizes p e body loc) appres) = do
-  (e', e_als) <- checkBound "Let-bound expression" e
+  (e', e_als) <- inSizeIf (sizeBinding p body) $ checkBound "Let-bound expression" e
   bindingPat p e_als $ do
     (body', body_als) <- checkExp body
     pure
@@ -1371,8 +1412,8 @@ checkExp (AppExp (LetFun fname (typarams, params, retdecl, Info (RetType ext ret
 
 --
 checkExp (AppExp (BinOp (op, oploc) (Info op_t) (x, xp) (y, yp) loc) appres) = do
-  (x', x_als) <- checkArg x
-  (y', y_als) <- checkArg y
+  (x', x_als) <- inSizeIf (sizeParam op_t 0) $ checkArg x
+  (y', y_als) <- inSizeIf (sizeParam op_t 1) $ checkArg y
   op_t' <- parametricFreshness op op_t [typeOf x', typeOf y']
   op_als <- observeVar (locOf oploc) op op_t'
   res_als <- checkApply loc (Just op) op_als [(x', x_als), (y', y_als)]
@@ -1415,7 +1456,7 @@ checkExp (AppExp (LetWith dst src steps ve body loc) appres) = do
   where
     isIndex UpdateStepSlice {} = True
     isIndex _ = False
-    checkStep (UpdateStepSlice slice) = UpdateStepSlice <$> checkSubExps slice
+    checkStep (UpdateStepSlice slice) = UpdateStepSlice <$> checkSlice slice
     checkStep (UpdateStepField f) = pure $ UpdateStepField f
 --
 checkExp (Update src steps ve t loc) = do
@@ -1436,7 +1477,7 @@ checkExp (Update src steps ve t loc) = do
   where
     isIndex UpdateStepSlice {} = True
     isIndex _ = False
-    checkStep (UpdateStepSlice slice) = UpdateStepSlice <$> checkSubExps slice
+    checkStep (UpdateStepSlice slice) = UpdateStepSlice <$> checkSlice slice
     checkStep (UpdateStepField f) = pure $ UpdateStepField f
 
 -- Cases that simply propagate aliases directly.
@@ -1452,7 +1493,7 @@ checkExp (OpSectionLeft op ftype arg arginfo retinfo loc) = do
   let (Info (_, arg_t, _), Info (pn, pt2)) = arginfo
       (Info ret, _) = retinfo
   als <- observeVar (locOf loc) op (unInfo ftype)
-  (arg', arg_als) <- checkSectionArg als arg_t arg
+  (arg', arg_als) <- inSizeIf (sizeParam (unInfo ftype) 0) $ checkSectionArg als arg_t arg
   pure
     ( OpSectionLeft op ftype arg' arginfo retinfo loc,
       Scalar $ Arrow (aliases arg_als <> aliases als) pn (diet pt2) (toStruct pt2) ret
@@ -1461,7 +1502,7 @@ checkExp (OpSectionRight op ftype arg arginfo retinfo loc) = do
   let (Info (pn, pt2), Info (_, arg_t, _)) = arginfo
       Info ret = retinfo
   als <- observeVar (locOf loc) op (unInfo ftype)
-  (arg', arg_als) <- checkSectionArg als arg_t arg
+  (arg', arg_als) <- inSizeIf (sizeParam (unInfo ftype) 1) $ checkSectionArg als arg_t arg
   pure
     ( OpSectionRight op ftype arg' arginfo retinfo loc,
       Scalar $ Arrow (aliases arg_als <> aliases als) pn (diet pt2) (toStruct pt2) ret
@@ -1471,7 +1512,7 @@ checkExp (UpdateSection steps t loc) = do
   pure (UpdateSection steps' t loc, unknownAliases (unInfo t))
   where
     checkStep (UpdateStepField f) = pure $ UpdateStepField f
-    checkStep (UpdateStepSlice slice) = UpdateStepSlice <$> checkSubExps slice
+    checkStep (UpdateStepSlice slice) = UpdateStepSlice <$> checkSlice slice
 checkExp (Coerce e te t loc) = do
   (e', e_als) <- checkExp e
   checkSizes te
@@ -1482,7 +1523,7 @@ checkExp (Ascript e te loc) = do
   pure (Ascript e' te loc, e_als)
 checkExp (AppExp (Index v slice loc) appres) = do
   (v', v_als) <- checkExp v
-  slice' <- checkSubExps slice
+  slice' <- checkSlice slice
   checkIfConsumed (locOf loc) $ aliases v_als
   pure
     ( AppExp (Index v' slice' loc) appres,
@@ -1538,7 +1579,8 @@ checkExp (RecordLit fs loc) = do
       pure (RecordFieldImplicit name t floc, (baseName (unLoc name), name_als))
 
 -- Cases that create alias-free values.
-checkExp e@(AppExp Range {} _) = noAliases e
+-- The type checker may use the bounds as size expressions.
+checkExp e@(AppExp Range {} _) = inSize $ noAliases e
 checkExp e@IntLit {} = noAliases e
 checkExp e@FloatLit {} = noAliases e
 checkExp e@Literal {} = noAliases e

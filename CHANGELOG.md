@@ -63,6 +63,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Unknown sizes in function parameters were not detected if those functions were
   passed directly to another function.
 
+* Consuming expressions are no longer allowed in inferred sizes. (#2523)
+
 ## [0.30.1]
 
 ### Added

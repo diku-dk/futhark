@@ -238,6 +238,27 @@ but this puts a binding into a size expression, which is invalid.
 Therefore, the type checker invents an :term:`unknown size`
 variable, say ``l``, and assigns ``a`` the type ``[l]i32``.
 
+.. _size-expression-consume:
+
+"Consuming *x* in an expression that may be used as a size."
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To illustrate this error, consider the following program
+
+.. code-block:: futhark
+
+   def consume (xs: *[]i64): i64 = xs[0]
+
+   def main (xs: *[]i64) =
+     let a = iota (consume xs)
+     in ...
+
+Intuitively, the type of ``a`` should be ``[consume xs]i64``, but this puts a
+consumption of the array ``xs`` into a size expression, which is invalid, as a
+size expression may be evaluated multiple times. The easiest workaround is to
+``copy`` the array so that it is not consumed, but in practice this case is so
+rare that if you encounter it, you are probably doing something dubious.
+
 .. _size-expression-bind-forbidden:
 
 "Size expression with binding is forbidden."

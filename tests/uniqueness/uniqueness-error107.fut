@@ -1,6 +1,6 @@
 -- A size expression cannot consume anything.
 -- ==
--- error: Consuming "ys", which is not consumable
+-- error: Consuming "ys" in an expression that may be used as a size
 
 def f (xs: *[]i32) : i64 = length xs
 
