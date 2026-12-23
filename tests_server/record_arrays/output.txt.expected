@@ -17,7 +17,7 @@ Expected 1 values, but got 0.
 Unknown variable: bad
 %%% OK
 %%% FAILURE
-Array with 2 dimensions has too many elements.
+Array with 2 dimensions has an invalid shape.
 %%% OK
 %%% FAILURE
 Unknown variable: bad
