@@ -108,9 +108,7 @@ data AllocEnv fromrep torep = AllocEnv
     -- | The set of names that are known to be constants at
     -- kernel compile time.
     envConsts :: S.Set VName,
-    -- | The memory space for function parameters. Currently we assume these are
-    -- all in the same space. The result must still be in the allocSpace. This
-    -- could be made more flexible.
+    -- | The memory space of the parameters and results of a function.
     funSpace :: Name -> Space,
     allocInOp :: Op fromrep -> AllocM fromrep torep (Op torep),
     envExpHints :: Exp torep -> AllocM fromrep torep [ExpHint]
@@ -569,19 +567,32 @@ allocPermArray ::
   VName ->
   AllocM fromrep torep (VName, VName)
 allocPermArray space perm s v = do
+  v' <- newVName $ s <> "_desired_form"
+  mem <- manifestAs space perm v' v
+  pure (mem, v')
+
+-- | Bind the name to a Manifest of the array, in new memory in the given space
+-- and with its dimensions permuted as given. Returns the memory.
+manifestAs ::
+  (Allocable fromrep torep inner) =>
+  Space ->
+  [Int] ->
+  VName ->
+  VName ->
+  AllocM fromrep torep VName
+manifestAs space perm v' v = do
   t <- lookupType v
   case t of
     Array pt shape o -> do
       mem <- allocForArray t space
-      v' <- newVName $ s <> "_desired_form"
       let info =
             MemArray pt shape o . ArrayIn mem $
               LMAD.permute (LMAD.iota 0 $ map pe64 $ arrayDims t) perm
           pat = Pat [PatElem v' info]
       addStm $ Let pat (defAux ()) $ BasicOp $ Manifest v perm
-      pure (mem, v')
+      pure mem
     _ ->
-      error $ "allocPermArray: " ++ prettyString t
+      error $ "manifestAs: " ++ prettyString t
 
 ensurePermArray ::
   (Allocable fromrep torep inner) =>
@@ -648,22 +659,26 @@ explicitAllocationsGeneric def_space handleOp hints =
   Pass "explicit allocations" "Transform program to explicit memory representation" $ \prog ->
     let spaceForfun :: Name -> Space
         spaceForfun =
+          -- The parameters of an entry point are in the space of the public
+          -- array types, so ignore #[cpu_function] on them.
           let f fd
-                | "cpu_function" `inAttrs` funDefAttrs fd = Just (funDefName fd, DefaultSpace)
+                | "cpu_function" `inAttrs` funDefAttrs fd,
+                  isNothing $ funDefEntryPoint fd =
+                    Just (funDefName fd, DefaultSpace)
                 | otherwise = Nothing
               table = M.fromList $ mapMaybe f $ progFuns prog
            in \fname -> fromMaybe def_space $ M.lookup fname table
-     in intraproceduralTransformationWithConsts onStms (allocInFun spaceForfun) prog
+     in intraproceduralTransformationWithConsts (onStms spaceForfun) (allocInFun spaceForfun) prog
   where
-    onStms stms =
-      runAllocM def_space (const def_space) handleOp hints $ collectStms_ $ allocInStms stms $ pure ()
+    onStms spaceForFun stms =
+      runAllocM def_space spaceForFun handleOp hints $ collectStms_ $ allocInStms stms $ pure ()
 
     allocInFun spaceForFun consts (FunDef entry attrs fname rettype params fbody) = do
       let space = spaceForFun fname
       runAllocM space spaceForFun handleOp hints . inScopeOf consts $
         allocInFParams (map (,space) params) $ \params' -> do
           (fbody', mem_rets) <-
-            allocInFunBody (map (const $ Just def_space) rettype) fbody
+            allocInFunBody (map (const $ Just space) rettype) fbody
           let num_extra_params = length params' - length params
               num_extra_rets = length mem_rets
               -- The mem_pals is an over-approximation, like in the case for Apply.
@@ -672,7 +687,7 @@ explicitAllocationsGeneric def_space handleOp hints =
               rettype' =
                 map (,mem_als) mem_rets
                   ++ zip
-                    (memoryInRetType def_space (length mem_rets) (map fst rettype))
+                    (memoryInRetType space (length mem_rets) (map fst rettype))
                     (map (shiftRetAls num_extra_params num_extra_rets . snd) rettype)
           pure $ FunDef entry attrs fname rettype' params' fbody'
 
@@ -779,6 +794,25 @@ allocInStm ::
   (Allocable fromrep torep inner) =>
   Stm fromrep ->
   AllocM fromrep torep ()
+allocInStm (Let (Pat pes) aux e@(Apply fname _ _ _)) = do
+  fun_space <- askFunSpace fname
+  space <- askDefaultSpace
+  if fun_space == space
+    then addStm =<< allocsForStm (map patElemIdent pes) aux e
+    else do
+      -- The function results are in the space of the function, so Manifest the
+      -- arrays in the space we need.
+      (idents, copies) <- mapAndUnzipM (fromFunSpace space) pes
+      addStm =<< allocsForStm idents aux e
+      sequence_ copies
+  where
+    fromFunSpace space pe
+      | r <- arrayRank (patElemType pe),
+        r > 0 = do
+          ident <- newIdent' (<> "_fun_space") $ patElemIdent pe
+          let copy = manifestAs space [0 .. r - 1] (patElemName pe) (identName ident)
+          pure (ident, void copy)
+      | otherwise = pure (patElemIdent pe, pure ())
 allocInStm (Let (Pat pes) aux e) =
   addStm =<< allocsForStm (map patElemIdent pes) aux e
 
@@ -984,20 +1018,19 @@ allocInExp (Loop merge form (Body () bodystms bodyres)) =
           pure $ subExpsRes valctx <> zipWith SubExpRes (map resCerts bodyres) valres'
       pure $ Loop merge' form body'
 allocInExp (Apply fname args rettype loc) = do
-  arg_space <- askFunSpace fname
-  res_space <- askDefaultSpace
-  args' <- funcallArgs arg_space args
+  space <- askFunSpace fname
+  args' <- funcallArgs space args
   args_ts <- mapM (subExpType . fst) args'
   -- We assume that every array is going to be in its own memory. Further, we
   -- assume that every result memory block can alias any argument memory block.
   -- This is an overapproximation that can be loosened in the future.
   let mem_als = RetAls (map fst $ filter (isMem . snd) $ zip [0 ..] args_ts) mempty
-      mems = replicate num_arrays (MemMem res_space, mem_als)
+      mems = replicate num_arrays (MemMem space, mem_als)
       num_extra_args = length args' - length args
       rettype' =
         mems
           ++ zip
-            (memoryInRetType res_space num_arrays (map fst rettype))
+            (memoryInRetType space num_arrays (map fst rettype))
             (map (shiftRetAls num_extra_args num_arrays . snd) rettype)
   pure $ Apply fname args' rettype' loc
   where
