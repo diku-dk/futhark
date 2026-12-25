@@ -191,13 +191,15 @@ def initialise_opencl_object(
     )
     zero_bookkeeping(self)
 
-    if "default_group_size" in user_sizes:
-        default_group_size = user_sizes["default_group_size"]
-        del user_sizes["default_group_size"]
+    for k in ["default_thread_block_size", "default_group_size"]:
+        if k in user_sizes:
+            default_group_size = user_sizes[k]
+            del user_sizes[k]
 
-    if "default_num_groups" in user_sizes:
-        default_num_groups = user_sizes["default_num_groups"]
-        del user_sizes["default_num_groups"]
+    for k in ["default_grid_size", "default_num_groups"]:
+        if k in user_sizes:
+            default_num_groups = user_sizes[k]
+            del user_sizes[k]
 
     if "default_tile_size" in user_sizes:
         default_tile_size = user_sizes["default_tile_size"]
