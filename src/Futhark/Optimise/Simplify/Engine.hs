@@ -370,7 +370,10 @@ protectLoopHoisted merge form m = do
           | Just (_, cond_init) <-
               find ((== cond) . paramName . fst) merge ->
               pure cond_init
-          | otherwise -> pure $ constant True -- infinite loop
+          | otherwise ->
+              -- The condition is loop-invariant, so the loop is either infinite
+              -- or (if initially false) never entered at all.
+              pure $ Var cond
         ForLoop _ it bound ->
           letSubExp "loop_nonempty" $
             BasicOp $
