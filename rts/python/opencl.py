@@ -286,7 +286,7 @@ def initialise_opencl_object(
             self.sizes[k]["value"] = default_value
         elif max_value != None and v["value"] > max_value:
             sys.stderr.write(
-                "Note: Device limits {} to {} (down from {}\n".format(
+                "Note: Device limits {} to {} (down from {})\n".format(
                     k, max_value, v["value"]
                 )
             )
