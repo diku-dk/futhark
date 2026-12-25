@@ -108,6 +108,7 @@ int futhark_context_config_set_tuning_param(struct futhark_context_config *cfg,
   if (strcmp(param_name, "default_grid_size") == 0 ||
       strcmp(param_name, "default_num_groups") == 0) {
     cfg->gpu.default_grid_size = new_value;
+    cfg->gpu.default_grid_size_changed = 1;
     return 0;
   }
   if (strcmp(param_name, "default_threshold") == 0) {
