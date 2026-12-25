@@ -895,7 +895,7 @@ static void setup_opencl_with_command_queue(struct futhark_context *ctx,
       max_value = max_thread_block_size;
       default_value = ctx->cfg->gpu.default_block_size;
     } else if (strstr(size_class, "grid_size") == size_class) {
-      max_value = max_thread_block_size; // Futhark assumes this constraint.
+      max_value = ctx->max_grid_size;
       default_value = ctx->cfg->gpu.default_grid_size;
       // XXX: as a quick and dirty hack, use twice as many threads for
       // histograms by default.  We really should just be smarter

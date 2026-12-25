@@ -152,7 +152,7 @@ def initialise_opencl_object(
     self.max_thread_block_size = max_group_size
     self.max_tile_size = max_tile_size
     self.max_threshold = 0
-    self.max_grid_size = 0
+    self.max_grid_size = 1 << 31  # No limit.
 
     self.max_shared_memory = int(self.device.local_mem_size)
 
@@ -262,7 +262,7 @@ def initialise_opencl_object(
             max_value = max_group_size
             default_value = default_group_size
         elif v["class"] == "grid_size":
-            max_value = max_group_size  # Intentional!
+            max_value = self.max_grid_size
             default_value = default_num_groups
         elif v["class"] == "tile_size":
             max_value = max_tile_size
