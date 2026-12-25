@@ -633,120 +633,151 @@ static int gpu_lmad_copy(struct futhark_context* ctx, const char* provenance,
     }                                                                   \
   }
 
-static int
-lmad_copy_elements_host2gpu(struct futhark_context *ctx, const char *provenance,
-                            size_t elem_size,
-                            int r,
-                            gpu_mem dst, int64_t dst_offset, int64_t dst_strides[r],
-                            unsigned char* src, int64_t src_offset, int64_t src_strides[r],
-                            int64_t shape[r]) {
-  (void)ctx; (void)provenance; (void)elem_size; (void)r;
-  (void)dst; (void)dst_offset; (void)dst_strides;
-  (void)src; (void)src_offset; (void)src_strides;
-  (void)shape;
-  set_error(ctx, strdup("Futhark runtime limitation:\nCannot copy unstructured array from host to GPU.\n"));
-  return 1;
-}
+// We can only do memcpy-like transfers between CPU and GPU, so to handle
+// strided arrays we go through a staging buffer that represents the array in
+// row-major order.
+struct staging {
+  int64_t strides[8]; // Row-major.
+  size_t nbytes;
+  unsigned char *host;
+  gpu_mem gpu;
+  size_t gpu_size;
+};
 
-static int
-lmad_copy_elements_gpu2host (struct futhark_context *ctx, const char *provenance,
-                             size_t elem_size,
-                             int r,
-                             unsigned char* dst, int64_t dst_offset, int64_t dst_strides[r],
-                             gpu_mem src, int64_t src_offset, int64_t src_strides[r],
-                             int64_t shape[r]) {
-  (void)ctx; (void)provenance; (void)elem_size; (void)r;
-  (void)dst; (void)dst_offset; (void)dst_strides;
-  (void)src; (void)src_offset; (void)src_strides;
-  (void)shape;
-  set_error(ctx, strdup("Futhark runtime limitation:\nCannot copy unstructured array from GPU to host.\n"));
-  return 1;
-}
-
-static int lmad_copy_host2gpu(struct futhark_context* ctx, const char* provenance,
-                              size_t elem_size, bool sync,
-                              int r,
-                              gpu_mem dst, int64_t dst_offset, int64_t dst_strides[r],
-                              unsigned char* src, int64_t src_offset, int64_t src_strides[r],
-                              int64_t shape[r]) {
-  log_copy(ctx, "Host to GPU", provenance, r, dst_offset, dst_strides,
-           src_offset, src_strides, shape);
-  int64_t size = elem_size;
-  for (int i = 0; i < r; i++) { size *= shape[i]; }
-  if (size == 0) { return FUTHARK_SUCCESS; }
-  int64_t k, n, m;
-  if (lmad_memcpyable(r, dst_strides, src_strides, shape)) {
-    if (ctx->logging) {
-      lock_lock(&ctx->log_lock);
-      fprintf(ctx->log, "## Flat copy\n\n");
-      lock_unlock(&ctx->log_lock);
-    }
-    return memcpy_host2gpu(ctx, provenance,
-                           sync,
-                           dst, dst_offset*elem_size,
-                           src, src_offset*elem_size,
-                           size);
-  } else {
-    if (ctx->logging) {
-      lock_lock(&ctx->log_lock);
-      fprintf(ctx->log, "## General copy\n\n");
-      lock_unlock(&ctx->log_lock);
-    }
-    int error;
-    error = lmad_copy_elements_host2gpu
-      (ctx, provenance,
-       elem_size, r,
-       dst, dst_offset, dst_strides,
-       src, src_offset, src_strides,
-       shape);
-    if (error == 0 && sync) {
-      error = futhark_context_sync(ctx);
-    }
-    return error;
+static int staging_alloc(struct futhark_context *ctx, struct staging *s,
+                         size_t elem_size, int r, int64_t shape[r]) {
+  if (r > 8) {
+    set_error(ctx, strdup("Futhark runtime limitation:\nCannot copy array of greater than rank 8.\n"));
+    return 1;
   }
+  int64_t n = 1;
+  for (int i = r-1; i >= 0; i--) {
+    s->strides[i] = n;
+    n *= shape[i];
+  }
+  s->nbytes = n * elem_size;
+  s->host = malloc(s->nbytes);
+  if (s->host == NULL) {
+    set_error(ctx, msgprintf("Failed to allocate %lld bytes of host memory.\n",
+                             (long long)s->nbytes));
+    return FUTHARK_OUT_OF_MEMORY;
+  }
+  int error = gpu_alloc(ctx, ctx->log, s->nbytes, "staging", &s->gpu, &s->gpu_size);
+  if (error != FUTHARK_SUCCESS) {
+    free(s->host);
+  }
+  return error;
 }
 
-static int lmad_copy_gpu2host(struct futhark_context* ctx, const char* provenance,
-                              size_t elem_size, bool sync,
-                              int r,
-                              unsigned char* dst, int64_t dst_offset, int64_t dst_strides[r],
-                              gpu_mem src, int64_t src_offset, int64_t src_strides[r],
-                              int64_t shape[r]) {
-  log_copy(ctx, "Host to GPU", provenance, r, dst_offset, dst_strides,
-           src_offset, src_strides, shape);
-  int64_t size = elem_size;
-  for (int i = 0; i < r; i++) { size *= shape[i]; }
-  if (size == 0) { return FUTHARK_SUCCESS; }
-  int64_t k, n, m;
-  if (lmad_memcpyable(r, dst_strides, src_strides, shape)) {
-    if (ctx->logging) {
-      lock_lock(&ctx->log_lock);
-      fprintf(ctx->log, "## Flat copy\n\n");
-      lock_unlock(&ctx->log_lock);
-    }
-    return memcpy_gpu2host(ctx, provenance,
-                           sync,
-                           dst, dst_offset*elem_size,
-                           src, src_offset*elem_size,
-                           size);
-  } else {
-    if (ctx->logging) {
-      lock_lock(&ctx->log_lock);
-      fprintf(ctx->log, "## General copy\n\n");
-      lock_unlock(&ctx->log_lock);
-    }
-    int error;
-    error = lmad_copy_elements_gpu2host
-      (ctx, provenance, elem_size, r,
-       dst, dst_offset, dst_strides,
-       src, src_offset, src_strides,
-       shape);
-    if (error == 0 && sync) {
-      error = futhark_context_sync(ctx);
-    }
-    return error;
-  }
+static void staging_free(struct futhark_context *ctx, struct staging *s) {
+  gpu_free(ctx, s->gpu, s->gpu_size, "staging");
+  free(s->host);
 }
+
+#define GEN_LMAD_COPY_HOST2GPU(NAME, ELEM_TYPE)                         \
+  static int lmad_copy_host2gpu_##NAME                                  \
+  (struct futhark_context* ctx, const char* provenance, bool sync,      \
+   int r,                                                               \
+   gpu_mem dst, int64_t dst_offset, int64_t dst_strides[r],             \
+   unsigned char* src, int64_t src_offset, int64_t src_strides[r],      \
+   int64_t shape[r]) {                                                  \
+    log_copy(ctx, "Host to GPU", provenance, r, dst_offset, dst_strides, \
+             src_offset, src_strides, shape);                           \
+    int64_t size = sizeof(ELEM_TYPE);                                   \
+    for (int i = 0; i < r; i++) { size *= shape[i]; }                   \
+    if (size == 0) { return FUTHARK_SUCCESS; }                          \
+    if (lmad_memcpyable(r, dst_strides, src_strides, shape)) {          \
+      if (ctx->logging) {                                               \
+        lock_lock(&ctx->log_lock);                                      \
+        fprintf(ctx->log, "## Flat copy\n\n");                          \
+        lock_unlock(&ctx->log_lock);                                    \
+      }                                                                 \
+      return memcpy_host2gpu(ctx, provenance, sync,                     \
+                             dst, dst_offset*sizeof(ELEM_TYPE),         \
+                             src, src_offset*sizeof(ELEM_TYPE),         \
+                             size);                                     \
+    }                                                                   \
+    if (ctx->logging) {                                                 \
+      lock_lock(&ctx->log_lock);                                        \
+      fprintf(ctx->log, "## General copy\n\n");                         \
+      lock_unlock(&ctx->log_lock);                                      \
+    }                                                                   \
+    struct staging s;                                                   \
+    int error = staging_alloc(ctx, &s, sizeof(ELEM_TYPE), r, shape);    \
+    if (error != FUTHARK_SUCCESS) {                                     \
+      return error;                                                     \
+    }                                                                   \
+    lmad_copy_##NAME(ctx, r,                                            \
+                     (ELEM_TYPE*)s.host, 0, s.strides,                  \
+                     (ELEM_TYPE*)src, src_offset, src_strides, shape);  \
+    /* Blocking, as the host buffer is freed below. */                  \
+    error = memcpy_host2gpu(ctx, provenance, true,                      \
+                            s.gpu, 0, s.host, 0, s.nbytes);             \
+    if (error == FUTHARK_SUCCESS) {                                     \
+      error = lmad_copy_gpu2gpu_##NAME(ctx, provenance, r,              \
+                                       dst, dst_offset, dst_strides,    \
+                                       s.gpu, 0, s.strides, shape);     \
+    }                                                                   \
+    staging_free(ctx, &s);                                              \
+    if (error == FUTHARK_SUCCESS && sync) {                             \
+      error = futhark_context_sync(ctx);                                \
+    }                                                                   \
+    return error;                                                       \
+  }
+
+#define GEN_LMAD_COPY_GPU2HOST(NAME, ELEM_TYPE)                         \
+  static int lmad_copy_gpu2host_##NAME                                  \
+  (struct futhark_context* ctx, const char* provenance, bool sync,      \
+   int r,                                                               \
+   unsigned char* dst, int64_t dst_offset, int64_t dst_strides[r],      \
+   gpu_mem src, int64_t src_offset, int64_t src_strides[r],             \
+   int64_t shape[r]) {                                                  \
+    log_copy(ctx, "GPU to host", provenance, r, dst_offset, dst_strides, \
+             src_offset, src_strides, shape);                           \
+    int64_t size = sizeof(ELEM_TYPE);                                   \
+    for (int i = 0; i < r; i++) { size *= shape[i]; }                   \
+    if (size == 0) { return FUTHARK_SUCCESS; }                          \
+    if (lmad_memcpyable(r, dst_strides, src_strides, shape)) {          \
+      if (ctx->logging) {                                               \
+        lock_lock(&ctx->log_lock);                                      \
+        fprintf(ctx->log, "## Flat copy\n\n");                          \
+        lock_unlock(&ctx->log_lock);                                    \
+      }                                                                 \
+      return memcpy_gpu2host(ctx, provenance, sync,                     \
+                             dst, dst_offset*sizeof(ELEM_TYPE),         \
+                             src, src_offset*sizeof(ELEM_TYPE),         \
+                             size);                                     \
+    }                                                                   \
+    if (ctx->logging) {                                                 \
+      lock_lock(&ctx->log_lock);                                        \
+      fprintf(ctx->log, "## General copy\n\n");                         \
+      lock_unlock(&ctx->log_lock);                                      \
+    }                                                                   \
+    struct staging s;                                                   \
+    int error = staging_alloc(ctx, &s, sizeof(ELEM_TYPE), r, shape);    \
+    if (error != FUTHARK_SUCCESS) {                                     \
+      return error;                                                     \
+    }                                                                   \
+    error = lmad_copy_gpu2gpu_##NAME(ctx, provenance, r,                \
+                                     s.gpu, 0, s.strides,               \
+                                     src, src_offset, src_strides,      \
+                                     shape);                            \
+    if (error == FUTHARK_SUCCESS) {                                     \
+      /* Blocking, as the host buffer is read below. */                 \
+      error = memcpy_gpu2host(ctx, provenance, true,                    \
+                              s.host, 0, s.gpu, 0, s.nbytes);           \
+    }                                                                   \
+    if (error == FUTHARK_SUCCESS) {                                     \
+      lmad_copy_##NAME(ctx, r,                                          \
+                       (ELEM_TYPE*)dst, dst_offset, dst_strides,        \
+                       (ELEM_TYPE*)s.host, 0, s.strides, shape);        \
+    }                                                                   \
+    staging_free(ctx, &s);                                              \
+    if (error == FUTHARK_SUCCESS && sync) {                             \
+      error = futhark_context_sync(ctx);                                \
+    }                                                                   \
+    return error;                                                       \
+  }
 
 GEN_MAP_TRANSPOSE_GPU2GPU(1b, uint8_t)
 GEN_MAP_TRANSPOSE_GPU2GPU(2b, uint16_t)
@@ -762,5 +793,15 @@ GEN_LMAD_COPY_GPU2GPU(1b, uint8_t)
 GEN_LMAD_COPY_GPU2GPU(2b, uint16_t)
 GEN_LMAD_COPY_GPU2GPU(4b, uint32_t)
 GEN_LMAD_COPY_GPU2GPU(8b, uint64_t)
+
+GEN_LMAD_COPY_HOST2GPU(1b, uint8_t)
+GEN_LMAD_COPY_HOST2GPU(2b, uint16_t)
+GEN_LMAD_COPY_HOST2GPU(4b, uint32_t)
+GEN_LMAD_COPY_HOST2GPU(8b, uint64_t)
+
+GEN_LMAD_COPY_GPU2HOST(1b, uint8_t)
+GEN_LMAD_COPY_GPU2HOST(2b, uint16_t)
+GEN_LMAD_COPY_GPU2HOST(4b, uint32_t)
+GEN_LMAD_COPY_GPU2HOST(8b, uint64_t)
 
 // End of gpu.h

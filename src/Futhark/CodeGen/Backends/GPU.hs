@@ -193,7 +193,8 @@ copygpu2gpu _ t shape dst (dstoffset, dststride) src (srcoffset, srcstride) = do
 
 copyhost2gpu :: GC.DoCopy op s
 copyhost2gpu sync t shape dst (dstoffset, dststride) src (srcoffset, srcstride) = do
-  let r = length shape
+  let fname = "lmad_copy_host2gpu_" <> show (primByteSize t :: Int) <> "b"
+      r = length shape
       dststride_inits = [[C.cinit|$exp:e|] | Count e <- dststride]
       srcstride_inits = [[C.cinit|$exp:e|] | Count e <- srcstride]
       shape_inits = [[C.cinit|$exp:e|] | Count e <- shape]
@@ -201,9 +202,8 @@ copyhost2gpu sync t shape dst (dstoffset, dststride) src (srcoffset, srcstride) 
   GC.stm
     [C.cstm|
          if ((err =
-                lmad_copy_host2gpu
-                         (ctx, $exp:provenance,
-                         $int:(primByteSize t::Int), $exp:sync', $int:r,
+                $id:fname
+                         (ctx, $exp:provenance, $exp:sync', $int:r,
                           $exp:dst, $exp:(unCount dstoffset),
                           (typename int64_t[]){ $inits:dststride_inits },
                           $exp:src, $exp:(unCount srcoffset),
@@ -219,7 +219,8 @@ copyhost2gpu sync t shape dst (dstoffset, dststride) src (srcoffset, srcstride) 
 
 copygpu2host :: GC.DoCopy op s
 copygpu2host sync t shape dst (dstoffset, dststride) src (srcoffset, srcstride) = do
-  let r = length shape
+  let fname = "lmad_copy_gpu2host_" <> show (primByteSize t :: Int) <> "b"
+      r = length shape
       dststride_inits = [[C.cinit|$exp:e|] | Count e <- dststride]
       srcstride_inits = [[C.cinit|$exp:e|] | Count e <- srcstride]
       shape_inits = [[C.cinit|$exp:e|] | Count e <- shape]
@@ -227,9 +228,8 @@ copygpu2host sync t shape dst (dstoffset, dststride) src (srcoffset, srcstride) 
   GC.stm
     [C.cstm|
          if ((err =
-                lmad_copy_gpu2host
-                         (ctx, $exp:provenance,
-                          $int:(primByteSize t::Int), $exp:sync', $int:r,
+                $id:fname
+                         (ctx, $exp:provenance, $exp:sync', $int:r,
                           $exp:dst, $exp:(unCount dstoffset),
                           (typename int64_t[]){ $inits:dststride_inits },
                           $exp:src, $exp:(unCount srcoffset),

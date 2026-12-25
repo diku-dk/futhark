@@ -21,8 +21,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * A bug in forward-mode differentiation of horizontally fused `scan` and `reduce`.
 
 * The `#[cpu_function]` attribute was broken in various ways: it now works on
-  entry points, you can use such functions in top-level values, and they can
-  call other functions that return arrays.
+  entry points, you can use such functions in top-level values, they can call
+  other functions that return arrays, and you can pass them strided arrays.
 
 ## [1.0.1]
 
