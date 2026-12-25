@@ -484,15 +484,18 @@ soacInputsWithTangents xs = do
   xs_tans <- mapM (pushTanShape <=< tangent) xs
   pure $ interleave xs xs_tans
 
-soacResPat :: Int -> Int -> Pat Type -> ADM (Pat Type, [(Pat Type, VName)])
-soacResPat scan_res red_res (Pat pes) = do
+-- | Add tangents to the pattern of a SOAC. The SOAC produces the tangents of
+-- array results with the vector dimension innermost, non-reduction results are
+-- bound to fresh names, which are then returned along with the patterns they
+-- must be transposed into.
+soacResPat :: Int -> Pat Type -> ADM (Pat Type, [(Pat Type, VName)])
+soacResPat red_res (Pat pes) = do
   pes_tan <- mapM newTan pes
   bimap (Pat . interleave pes) mconcat . unzip <$> zipWithM tweakPatElem [0 ..] pes_tan
   where
-    isRedRes i = i >= scan_res && i < scan_res + red_res
     tweakPatElem i pe@(PatElem v v_t) = do
       tan_shape <- askShape
-      if isRedRes i || tan_shape == mempty || arrayShape v_t == tan_shape || isAcc v_t
+      if i < red_res || tan_shape == mempty || arrayShape v_t == tan_shape || isAcc v_t
         then pure (pe, [])
         else do
           let perm = vecPerm tan_shape v_t
@@ -501,7 +504,7 @@ soacResPat scan_res red_res (Pat pes) = do
 
 fwdSOAC :: Pat Type -> StmAux () -> SOAC SOACS -> ADM ()
 fwdSOAC pat aux (Screma size xs (ScremaForm f scs reds post_lam)) = do
-  (pat', to_transpose) <- soacResPat (scanResults scs) (redResults reds) pat
+  (pat', to_transpose) <- soacResPat (redResults reds) pat
   xs' <- soacInputsWithTangents xs
   f' <- fwdLambda f
   scs' <- mapM fwdScan scs
@@ -546,7 +549,7 @@ fwdSOAC pat aux (Stream size xs accs lam) = do
 fwdSOAC pat aux (Hist w arrs ops bucket_fun) = do
   -- TODO: this is probably not very efficient in the vector case as we end up
   -- with a dreadful update operator that involves arrays.
-  (pat', to_transpose) <- soacResPat 0 0 pat
+  (pat', to_transpose) <- soacResPat 0 pat
   ops' <- mapM fwdHist ops
   bucket_fun' <- fwdHistBucket bucket_fun
   arrs' <- soacInputsWithTangents arrs
@@ -588,7 +591,7 @@ fwdSOAC pat aux (WithVJP args lam _) = do
 fwdSOAC (Pat pes) aux (FlatMap w arrs lam) = do
   -- We do not bother to create tangents for the metadata part of the result.
   let (meta_pes, val_pes) = splitAt 4 pes
-  (Pat val_pes', to_transpose) <- soacResPat 0 0 $ Pat val_pes
+  (Pat val_pes', to_transpose) <- soacResPat 0 $ Pat val_pes
   let pat' = Pat $ meta_pes <> val_pes'
   arrs' <- soacInputsWithTangents arrs
   lam' <- fwdFlatMapLambda lam

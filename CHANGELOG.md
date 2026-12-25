@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Segmented reductions with a nonstandard (very large) grid size could produce
   nondeterministic results (#2647).
 
+* A bug in forward-mode differentiation of horizontally fused `scan` and `reduce`.
+
 ## [1.0.1]
 
 ### Added
