@@ -4,29 +4,29 @@
 -- ==
 -- tags { autodiff }
 
-def later_use (ys: []f64) =
+def later_use (ys: []f32) =
   let r = loop acc = ys for _i < 2 do map (* 2) acc
-  in f64.sum (map2 (*) r ys)
+  in f32.sum (map2 (*) r ys)
 
 -- ==
 -- entry: later_use_jvp later_use_vjp
--- input { [1.0, 2.0, 3.0] }
--- output { [8.0, 16.0, 24.0] }
+-- input { [1f32, 2f32, 3f32] }
+-- output { [8f32, 16f32, 24f32] }
 
-entry later_use_jvp [n] (ys: [n]f64) =
+entry later_use_jvp [n] (ys: [n]f32) =
   tabulate n (\i -> jvp later_use ys (replicate n 0 with [i] = 1))
 
-entry later_use_vjp (ys: []f64) = vjp later_use ys 1
+entry later_use_vjp (ys: []f32) = vjp later_use ys 1
 
-def free_in_map [n] (xs: [n]f64) (ys: [n]f64) : [n]f64 =
+def free_in_map [n] (xs: [n]f32) (ys: [n]f32) : [n]f32 =
   map (\p -> (loop acc = ys for _i < 2 do map (* p) acc)[0]) xs
 
 -- ==
 -- entry: free_in_map_jvp free_in_map_vjp
--- input { [1.0, 2.0, 3.0] [4.0, 5.0, 6.0] }
--- output { [36.0, 0.0, 0.0] }
+-- input { [1f32, 2f32, 3f32] [4f32, 5f32, 6f32] }
+-- output { [36f32, 0f32, 0f32] }
 
-entry free_in_map_jvp [n] (xs: [n]f64) (ys: [n]f64) =
-  tabulate n (\i -> f64.sum (map2 (*) xs (jvp (free_in_map xs) ys (replicate n 0 with [i] = 1))))
+entry free_in_map_jvp [n] (xs: [n]f32) (ys: [n]f32) =
+  tabulate n (\i -> f32.sum (map2 (*) xs (jvp (free_in_map xs) ys (replicate n 0 with [i] = 1))))
 
-entry free_in_map_vjp [n] (xs: [n]f64) (ys: [n]f64) = vjp (free_in_map xs) ys xs
+entry free_in_map_vjp [n] (xs: [n]f32) (ys: [n]f32) = vjp (free_in_map xs) ys xs
