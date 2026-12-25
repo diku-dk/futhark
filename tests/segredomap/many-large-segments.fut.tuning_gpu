@@ -1,0 +1,2 @@
+default_grid_size=2048
+default_thread_block_size=256

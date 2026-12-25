@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+* Segmented reductions with a nonstandard (very large) grid size could produce
+  nondeterministic results (#2647).
+
 ## [1.0.1]
 
 ### Added

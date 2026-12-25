@@ -558,19 +558,9 @@ largeSegmentsReduction (Pat segred_pes) num_tblocks tblock_size strategy (chunk_
 
   reds_block_res_arrs <- groupResultArrays (tvSize num_virtblocks) tblock_size_se segbinops
 
-  -- In principle we should have a counter for every segment.  Since
-  -- the number of segments is a dynamic quantity, we would have to
-  -- allocate and zero out an array here, which is expensive.
-  -- However, we exploit the fact that the number of segments being
-  -- reduced at any point in time is limited by the number of
-  -- threadblocks. If we bound the number of threadblocks, we can get away
-  -- with using that many counters, so we use the bookkeeping counters (see
-  -- 'Imp.Bookkeeping'), indexed by the segment modulo their number.  FIXME:
-  -- Is this limit checked anywhere?  There are other places in the compiler
-  -- that will fail if the block count exceeds the maximum block size, which
-  -- is at most 1024 anyway.
-  counters <- bookkeepingArray Imp.BookkeepingCounters
-  let num_counters = Imp.bookkeepingSize Imp.BookkeepingCounters
+  -- We need counters if segments span blocks.
+  counters <-
+    zeroedCounters $ fromBoolExp (blocks_per_segment .>. 1) * num_segments
 
   let attrs =
         (defKernelAttrs num_tblocks tblock_size)
@@ -634,7 +624,7 @@ largeSegmentsReduction (Pat segred_pes) num_tblocks tblock_size strategy (chunk_
               (zip3 segred_pess slugs new_lambdas)
               counters
               sync_arr
-              (flat_segment_id `rem` fromIntegral num_counters)
+              flat_segment_id
 
           one_block_per_segment =
             sComment "first thread in block saves final result to memory" $

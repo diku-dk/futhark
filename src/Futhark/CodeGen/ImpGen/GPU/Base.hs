@@ -33,6 +33,7 @@ module Futhark.CodeGen.ImpGen.GPU.Base
     fenceForArrays,
     updateAcc,
     bookkeepingArray,
+    zeroedCounters,
     isPrimParam,
     kernelConstToExp,
     getSize,
@@ -199,6 +200,27 @@ bookkeepingArray b = do
     desc = case b of
       Imp.BookkeepingCounters -> "counters"
       Imp.BookkeepingLocks -> "locks"
+
+-- | An array of the given number of 32-bit counters, all zero. These are the
+-- bookkeeping counters if there are enough of them, so a kernel must reset the
+-- counters when it is done using them, by setting them to zero.
+zeroedCounters :: Imp.TExp Int64 -> CallKernelGen VName
+zeroedCounters n = do
+  num_counters <- dPrimV "num_counters" n
+  mem <- sDeclareMem "counters_mem" (Space "device")
+  counters <- sArrayInMem "counters" int32 (Shape [tvSize num_counters]) mem
+  sIf
+    (tvExp num_counters .>. fromInteger (Imp.bookkeepingSize Imp.BookkeepingCounters))
+    ( do
+        sAlloc_ mem (Imp.bytes $ 4 * tvExp num_counters) (Space "device")
+        sReplicate counters $ intConst Int32 0
+    )
+    ( do
+        bookkeeping_mem <- sDeclareMem "bookkeeping_counters_mem" (Space "device")
+        sOp $ Imp.GetBookkeeping bookkeeping_mem Imp.BookkeepingCounters
+        emit $ Imp.SetMem mem bookkeeping_mem (Space "device")
+    )
+  pure counters
 
 compileThreadExp :: ExpCompiler GPUMem KernelEnv Imp.KernelOp
 compileThreadExp (Pat [pe]) (BasicOp (Opaque _ se)) =
