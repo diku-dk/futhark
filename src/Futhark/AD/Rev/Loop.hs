@@ -15,7 +15,7 @@ import Futhark.IR.SOACS
 import Futhark.Tools
 import Futhark.Transform.Rename
 import Futhark.Transform.Substitute
-import Futhark.Util (nubOrd, traverseFold)
+import Futhark.Util (traverseFold)
 
 -- | A convenience function to bring the components of a for-loop into
 -- scope and throw an error if the passed 'Exp' is not a for-loop.
@@ -299,8 +299,7 @@ restore stms_adj loop_params' i' =
 -- parts of the loop.
 data LoopInfo a = LoopInfo
   { loopRes :: a,
-    loopFree :: a,
-    loopVals :: a
+    loopFree :: a
   }
   deriving (Functor, Foldable, Traversable, Show)
 
@@ -312,14 +311,10 @@ revLoop diffStms pat loop =
       \loop' val_pats' form' i' _it' _bound' body' -> do
         let loop_params = map fst val_pats
             (loop_params', loop_vals') = unzip val_pats'
-            getVName Constant {} = Nothing
-            getVName (Var v) = Just v
             loop_vnames =
               LoopInfo
                 { loopRes = mapMaybe subExpResVName $ bodyResult body',
-                  loopFree =
-                    namesToList (freeIn loop') \\ mapMaybe getVName loop_vals',
-                  loopVals = nubOrd $ mapMaybe getVName loop_vals'
+                  loopFree = namesToList $ freeIn loop'
                 }
 
         renameLoopTape $ M.fromList $ zip (map paramName loop_params) (map paramName loop_params')
@@ -347,13 +342,11 @@ revLoop diffStms pat loop =
 
                 loop_res_adjs <- mapM (lookupAdjVal . paramName) loop_params'
                 loop_free_adjs <- mapM lookupAdjVal $ loopFree loop_vnames
-                loop_vals_adjs <- mapM lookupAdjVal $ loopVals loop_vnames
 
                 pure $
                   LoopInfo
                     { loopRes = loop_res_adjs,
-                      loopFree = loop_free_adjs,
-                      loopVals = loop_vals_adjs
+                      loopFree = loop_free_adjs
                     }
             (substs, restore_stms) <-
               collectStms $ restore stms_adj loop_params' i'
@@ -373,13 +366,10 @@ revLoop diffStms pat loop =
               letTupExp "loop_adj" $
                 substituteNames restore_true_deps $
                   Loop val_pat_adjs_list form' body_adj
-            let (loop_res_adjs, loop_free_var_val_adjs) =
+            let (loop_res_adjs, loop_free_adjs) =
                   splitAt (length $ loopRes loop_adjs) adjs'
-                (loop_free_adjs, loop_val_adjs) =
-                  splitAt (length $ loopFree loop_adjs) loop_free_var_val_adjs
             returnSweepCode $ do
               zipWithM_ insAdj (loopFree loop_vnames) loop_free_adjs
-              zipWithM_ insAdj (loopVals loop_vnames) loop_val_adjs
               zipWithM_ updateSubExpAdj loop_vals' loop_res_adjs
 
 -- | Transforms a loop into its reverse-mode derivative.
