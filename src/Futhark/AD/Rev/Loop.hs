@@ -378,9 +378,9 @@ revLoop diffStms pat loop =
                 (loop_free_adjs, loop_val_adjs) =
                   splitAt (length $ loopFree loop_adjs) loop_free_var_val_adjs
             returnSweepCode $ do
-              zipWithM_ updateSubExpAdj loop_vals' loop_res_adjs
               zipWithM_ insAdj (loopFree loop_vnames) loop_free_adjs
-              zipWithM_ updateAdj (loopVals loop_vnames) loop_val_adjs
+              zipWithM_ insAdj (loopVals loop_vnames) loop_val_adjs
+              zipWithM_ updateSubExpAdj loop_vals' loop_res_adjs
 
 -- | Transforms a loop into its reverse-mode derivative.
 diffLoop :: (Stms SOACS -> ADM ()) -> Pat Type -> StmAux () -> Exp SOACS -> ADM () -> ADM ()
