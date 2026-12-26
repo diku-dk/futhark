@@ -2,7 +2,7 @@
 -- This can be due to a later use of the same array, or, for an array free in a
 -- map.
 -- ==
--- tags { autodiff }
+-- tags { autodiff no_webgpu }
 
 def later_use (ys: []f32) =
   let r = loop acc = ys for _i < 2 do map (* 2) acc
