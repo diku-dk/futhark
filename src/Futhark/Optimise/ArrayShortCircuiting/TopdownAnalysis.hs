@@ -12,7 +12,8 @@ module Futhark.Optimise.ArrayShortCircuiting.TopdownAnalysis
     getDirAliasedIxfn,
     getDirAliasedIxfn',
     addInvAliasesVarTab,
-    areAnyAliased,
+    mayAlias,
+    arrayMemory,
     isInScope,
     nonNegativesInPat,
   )
@@ -20,6 +21,7 @@ where
 
 import Data.Map.Strict qualified as M
 import Data.Maybe
+import Futhark.Analysis.MemAlias qualified as MemAlias
 import Futhark.Analysis.PrimExp.Convert
 import Futhark.IR.Aliases
 import Futhark.IR.GPUMem as GPU
@@ -35,8 +37,6 @@ type InvAlias = Maybe (LMAD -> LMAD)
 
 type VarAliasTab = M.Map VName (VName, DirAlias, InvAlias)
 
-type MemAliasTab = M.Map VName Names
-
 data TopdownEnv rep = TopdownEnv
   { -- | contains the already allocated memory blocks
     alloc :: AllocTab,
@@ -50,9 +50,9 @@ data TopdownEnv rep = TopdownEnv
     --   @let b = a[slc]@ it should add the binding
     --   @ b |-> (a, `slice` slc )@
     v_alias :: VarAliasTab,
-    -- | keeps track of memory block aliasing.
-    --   this needs to be implemented
-    m_alias :: MemAliasTab,
+    -- | The memory blocks that memory may be, as computed by
+    -- "Futhark.Analysis.MemAlias".
+    m_alias :: MemAlias.MemAliases,
     -- | Contains symbol information about the variables in the program. Used to
     -- determine if a variable is non-negative.
     nonNegatives :: Names,
@@ -199,6 +199,15 @@ updateTopdownEnv env stm =
       nonNegatives = nonNegatives env <> nonNegativesInPat (stmPat stm)
     }
 
+-- | May any of these memory blocks be any of those?
+mayAlias :: TopdownEnv rep -> Names -> Names -> Bool
+mayAlias = MemAlias.mayAlias . m_alias
+
+-- | The memory blocks of the arrays among these names.
+arrayMemory :: (HasMemBlock (Aliases rep)) => TopdownEnv rep -> Names -> Names
+arrayMemory td_env =
+  foldMap (oneName . memName) . mapMaybe (`getScopeMemInfo` scope td_env) . namesToList
+
 nonNegativesInPat :: (Typed rep) => Pat rep -> Names
 nonNegativesInPat (Pat elems) =
   foldMap (namesFromList . mapMaybe subExpVar . arrayDims . typeOf) elems
@@ -304,12 +313,3 @@ addInvAliasesVarTab td_env vtab x
                       vartab' = M.insert x0 coal vtab
                    in addInvAliasesVarTab td_env vartab' x0
 addInvAliasesVarTab _ _ _ = Nothing
-
-areAliased :: TopdownEnv rep -> VName -> VName -> Bool
-areAliased _ m_x m_y =
-  -- this is a dummy implementation
-  m_x == m_y
-
-areAnyAliased :: TopdownEnv rep -> VName -> [VName] -> Bool
-areAnyAliased td_env m_x =
-  any (areAliased td_env m_x)

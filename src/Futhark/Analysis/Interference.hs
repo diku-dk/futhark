@@ -5,6 +5,7 @@ module Futhark.Analysis.Interference (Graph, analyseProgGPU) where
 
 import Control.Monad
 import Control.Monad.Reader
+import Data.Bifunctor (bimap)
 import Data.Foldable (toList)
 import Data.Function ((&))
 import Data.Functor ((<&>))
@@ -227,7 +228,8 @@ analyseLambda lumap inuse = analyseBody lumap inuse . lambdaBody
 analyseProgGPU :: Prog GPUMem -> Graph VName
 analyseProgGPU prog = onConsts (progConsts prog) <> foldMap onFun (progFuns prog)
   where
-    (consts_aliases, funs_aliases) = MemAlias.analyzeGPUMem prog
+    (consts_aliases, funs_aliases) =
+      bimap MemAlias.symmetric (fmap MemAlias.symmetric) $ MemAlias.analyzeGPUMem prog
     (lumap_consts, lumap) = LastUse.lastUseGPUMem $ AnlAls.aliasAnalysis prog
     onFun f =
       applyAliases (fromMaybe mempty $ M.lookup (funDefName f) funs_aliases) $

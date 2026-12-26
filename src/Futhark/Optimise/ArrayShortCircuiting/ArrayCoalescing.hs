@@ -24,6 +24,7 @@ import Data.Sequence (Seq (..))
 import Data.Set qualified as S
 import Futhark.Analysis.AlgSimplify qualified as AlgSimplify
 import Futhark.Analysis.LastUse
+import Futhark.Analysis.MemAlias qualified as MemAlias
 import Futhark.Analysis.PrimExp.Convert
 import Futhark.IR.Aliases
 import Futhark.IR.GPUMem as GPU
@@ -120,6 +121,7 @@ mkCoalsTab :: (MonadFreshNames m) => Prog (Aliases SeqMem) -> m (M.Map Name Coal
 mkCoalsTab prog =
   mkCoalsTabProg
     (lastUseSeqMem prog)
+    (snd $ MemAlias.analyzeSeqMem $ removeProgAliases prog)
     (ShortCircuitReader shortCircuitSeqMem genSSPointInfoSeqMem hostSpaceOK)
     (ComputeScalarTableOnOp $ const $ const $ pure mempty)
     prog
@@ -130,6 +132,7 @@ mkCoalsTabGPU :: (MonadFreshNames m) => Prog (Aliases GPUMem) -> m (M.Map Name C
 mkCoalsTabGPU prog =
   mkCoalsTabProg
     (lastUseGPUMem prog)
+    (snd $ MemAlias.analyzeGPUMem $ removeProgAliases prog)
     (ShortCircuitReader shortCircuitGPUMem genSSPointInfoGPUMem (==))
     (ComputeScalarTableOnOp (computeScalarTableMemOp computeScalarTableGPUMem))
     prog
@@ -140,6 +143,7 @@ mkCoalsTabMC :: (MonadFreshNames m) => Prog (Aliases MCMem) -> m (M.Map Name Coa
 mkCoalsTabMC prog =
   mkCoalsTabProg
     (lastUseMCMem prog)
+    (snd $ MemAlias.analyzeMCMem $ removeProgAliases prog)
     (ShortCircuitReader shortCircuitMCMem genSSPointInfoMCMem hostSpaceOK)
     (ComputeScalarTableOnOp (computeScalarTableMemOp computeScalarTableMCMem))
     prog
@@ -148,11 +152,12 @@ mkCoalsTabMC prog =
 mkCoalsTabProg ::
   (MonadFreshNames m, Coalesceable rep inner) =>
   LUTabProg ->
+  M.Map Name MemAlias.MemAliases ->
   ShortCircuitReader rep ->
   ComputeScalarTableOnOp rep ->
   Prog (Aliases rep) ->
   m (M.Map Name CoalsTab)
-mkCoalsTabProg (_, lutab_prog) r computeScalarOnOp prog =
+mkCoalsTabProg (_, lutab_prog) mem_aliases r computeScalarOnOp prog =
   fmap M.fromList . mapM onFun . progFuns $ prog
   where
     consts_scope = scopeOf (progConsts prog)
@@ -175,6 +180,7 @@ mkCoalsTabProg (_, lutab_prog) r computeScalarOnOp prog =
             emptyTopdownEnv
               { scope = consts_scope <> scopeOfFParams fpars,
                 alloc = consuming_mems,
+                m_alias = mem_aliases M.! fname,
                 scalarTable = scalar_table,
                 nonNegatives = foldMap paramSizes fpars
               }
@@ -465,7 +471,7 @@ shortCircuitSegOpHelper num_reds lvlOK lvl lutab pat@(Pat ps0) pat_certs space0 
               foldMap
                 ( \case
                     PatElem _ (_, MemArray _ _ _ (ArrayIn p_mem p_ixf))
-                      | p_mem `nameIn` alsmem entry ->
+                      | mayAlias td_env (alsmem entry) (oneName p_mem) ->
                           ixfunToAccessSummary p_ixf
                     _ -> mempty
                 )
@@ -749,17 +755,18 @@ mkCoalsTabStm _ (Let (Pat [pe]) _ e) td_env bu_env
       pure $ bu_env {scals = M.insert (patElemName pe) primexp (scals bu_env)}
 mkCoalsTabStm lutab (Let patt _ (Match _ cases defbody _)) td_env bu_env = do
   let pat_val_elms = patElems patt
-      -- ToDo: 1. we need to record existential memory blocks in alias table on the top-down pass.
-      --       2. need to extend the scope table
+      returned =
+        concatMap (map resSubExp . bodyResult) (defbody : map caseBody cases)
 
       --  i) Filter @activeCoals@ by the 2ND AND 5th safety conditions:
       (activeCoals0, inhibit0) =
-        filterSafetyCond2and5
-          (activeCoals bu_env)
-          (inhibit bu_env)
-          (scals bu_env)
-          td_env
-          pat_val_elms
+        failPassedMemory returned $
+          filterSafetyCond2and5
+            (activeCoals bu_env)
+            (inhibit bu_env)
+            (scals bu_env)
+            td_env
+            pat_val_elms
 
       -- ii) extend @activeCoals@ by transfering the pattern-elements bindings existent
       --     in @activeCoals@ to the body results of the then and else branches, but only
@@ -881,12 +888,13 @@ mkCoalsTabStm lutab (Let pat _ (Loop arginis lform body)) td_env bu_env = do
       --  array we're trying to merge should happen before the allocation of the
       --  merge target and the index function should be translateable.
       (actv0, inhibit0) =
-        filterSafetyCond2and5
-          (activeCoals bu_env)
-          (inhibit bu_env)
-          (scals bu_env)
-          td_env
-          pat_val_elms
+        failPassedMemory (map snd arginis <> map resSubExp bdy_ress) $
+          filterSafetyCond2and5
+            (activeCoals bu_env)
+            (inhibit bu_env)
+            (scals bu_env)
+            td_env
+            pat_val_elms
       -- ii) Extend @activeCoals@ by transfering the pattern-elements bindings
       --     existent in @activeCoals@ to the loop-body results, but only if:
       --       (a) the pattern element is a candidate for coalescing,        &&
@@ -1401,8 +1409,8 @@ mkCoalsHelper3PatternMatch stm lutab td_env bu_env = do
                       Nothing ->
                         ind_y
                  in (m_y, Just m_y_space, alias_fn ind, oneName m_x <> y_al, x_deps0, certs <> certs'')
-          m_b_aliased_m_yx = areAnyAliased td_env m_b [m_yx] -- m_b \= m_yx
-          -- Finally update the @activeCoals@ table with a fresh
+          m_b_aliased_m_yx = mayAlias td_env (oneName m_b) (oneName m_yx)
+       in -- Finally update the @activeCoals@ table with a fresh
           --   binding for @m_b@; if such one exists then overwrite.
           -- Also, add all variables from the alias chain of @b@ to
           --   @vartab@, for example, in the case of a sequence:
@@ -1412,10 +1420,11 @@ mkCoalsHelper3PatternMatch stm lutab td_env bu_env = do
           --   @ x[j] = b @
           -- Then @b1@ and @b0@ should also be added to @vartab@ if
           --   @alias1@ and @alias0@ are invertible, otherwise fail early!
-       in case space_yx of
+          case space_yx of
             Just space_yx'
               | not m_b_aliased_m_yx,
-                isInScope td_env m_yx -> -- nameIn m_yx (alloc td_env)
+                isInScope td_env m_yx, -- nameIn m_yx (alloc td_env)
+                not $ readsDestination knd b mem_yx_al ->
                   let mem_info = Coalesced knd (MemBlock tp_b shp_b m_yx ind_yx) M.empty
                       opts' =
                         if m_yx == m_x
@@ -1444,6 +1453,14 @@ mkCoalsHelper3PatternMatch stm lutab td_env bu_env = do
                                   (certs <> certs')
                            in M.insert m_b coal_etry acc
             _ -> acc
+
+    -- The body of a map short-circuit point runs after the source has been
+    -- written to the destination, so it must not read the destination through
+    -- any other array.
+    readsDestination MapCoal b dst_mems =
+      let free = freeIn (stmExp stm) `namesSubtract` oneName b
+       in mayAlias td_env dst_mems $ free <> arrayMemory td_env free
+    readsDestination _ _ _ = False
 
 -- | Information about a particular short-circuit point
 type SSPointInfo =
@@ -1725,6 +1742,13 @@ data MemBodyResult = MemBodyResult
     bodyName :: VName,
     bodyMem :: VName
   }
+
+-- | Fail the coalescing of every memory block that is passed as a value, as the
+-- result of a branch or the initial value or result of a loop parameter. The
+-- array in that memory is then also bound with the index function given by
+-- the type of the pattern or parameter, which coalescing does not change.
+failPassedMemory :: [SubExp] -> (CoalsTab, InhibitTab) -> (CoalsTab, InhibitTab)
+failPassedMemory ses tabs = foldl markFailedCoal tabs $ subExpVars ses
 
 -- | Results in pairs of pattern-blockresult pairs of (var name, mem block)
 --   for those if-patterns that are candidates for coalescing.

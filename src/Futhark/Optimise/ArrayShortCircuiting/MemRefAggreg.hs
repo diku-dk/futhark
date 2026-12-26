@@ -211,22 +211,26 @@ recordMemRefUses td_env bu_env stm =
               (_, inhibit_tab1) = foldl markFailedCoal (failed_tab, inhibit_tab) $ M.keys failed_tab
            in (active_tab1, inhibit_tab1)
   where
-    stm_free = freeIn $ stmExp stm
+    -- Includes the pattern, which names the memory that the statement writes
+    -- its results to.
+    stm_free = freeIn stm
+    stm_mems = stm_free <> arrayMemory td_env stm_free
     touchesCoal m_b entry =
-      (namesFromList (m_b : dstmem entry : M.keys (vartab entry)) <> alsmem entry)
-        `namesIntersect` stm_free
+      namesFromList (m_b : M.keys (vartab entry)) `namesIntersect` stm_mems
+        || mayAlias td_env (oneName (dstmem entry) <> alsmem entry) stm_mems
 
+    -- The source is compared by name, as no name bound while it lives can refer
+    -- to its memory: passing it to a branch, loop, or function fails the
+    -- coalescing.
     checkOverlapAndExpand (stm_wrts, stm_uses) active_tab (m_b, etry) =
-      let alias_m_b = getAliases mempty m_b
-          stm_uses' = filter ((`notNameIn` alias_m_b) . tupFst) stm_uses
-          all_aliases = foldl getAliases mempty $ namesToList $ alsmem etry
-          ixfns = map tupThd $ filter ((`nameIn` all_aliases) . tupSnd) stm_uses'
+      let stm_uses' = filter ((/= m_b) . tupFst) stm_uses
+          ixfns = map tupThd $ filter (mayAlias td_env (alsmem etry) . oneName . tupSnd) stm_uses'
           lmads' = mapMaybe mbLmad ixfns
           lmads'' =
             if length lmads' == length ixfns
               then Set $ S.fromList lmads'
               else Undeterminable
-          wrt_ixfns = map tupThd $ filter ((`nameIn` alias_m_b) . tupFst) stm_wrts
+          wrt_ixfns = map tupThd $ filter ((== m_b) . tupFst) stm_wrts
           wrt_tmps = mapMaybe mbLmad wrt_ixfns
           prev_use =
             translateAccessSummary (scope td_env) (scalarTable td_env) $
@@ -255,10 +259,6 @@ recordMemRefUses td_env bu_env stm =
     tupFst (a, _, _) = a
     tupSnd (_, b, _) = b
     tupThd (_, _, c) = c
-    getAliases acc m =
-      oneName m
-        <> acc
-        <> fromMaybe mempty (M.lookup m (m_alias td_env))
     mbLmad indfun
       | Just subs <- freeVarSubstitutions (scope td_env) (scals bu_env) indfun =
           Just $ LMAD.substitute subs indfun

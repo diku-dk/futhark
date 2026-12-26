@@ -3,7 +3,10 @@
 module Futhark.Analysis.MemAlias
   ( analyzeSeqMem,
     analyzeGPUMem,
+    analyzeMCMem,
     aliasesOf,
+    mayAlias,
+    symmetric,
     MemAliases,
   )
 where
@@ -14,15 +17,24 @@ import Data.Bifunctor
 import Data.Function ((&))
 import Data.Functor ((<&>))
 import Data.Map qualified as M
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, mapMaybe, maybeToList)
 import Data.Set qualified as S
-import Futhark.IR.GPUMem
+import Futhark.IR.GPUMem as GPU
+import Futhark.IR.MCMem as MC
 import Futhark.IR.SeqMem
 import Futhark.Util
 import Futhark.Util.Pretty
 
--- For our purposes, memory aliases are a bijective function: If @a@ aliases
--- @b@, @b@ also aliases @a@. However, this relationship is not transitive. Consider for instance the following:
+-- | Maps the name of a memory block to the names of memory blocks that it may
+-- be. Memory bound by a branch, a loop or a function call may be any memory
+-- that is passed to or returned from it. Records only the aliases of memory
+-- blocks, however we can compute "memory aliases" of arrays by seeing whether
+-- the memory blocks are aliased according to this relation. This is useful as
+-- e.g. double buffering may put two arrays that are not aliased in the usual
+-- sense into the same memory block.
+--
+-- The aliasing relation is transitive, but not symmetric. Consider for instance
+-- the following:
 --
 -- @
 --   let xs@mem_1 =
@@ -32,8 +44,9 @@ import Futhark.Util.Pretty
 --       replicate j 1 @ mem_3
 -- @
 --
--- Here, @mem_1@ aliases both @mem_2@ and @mem_3@, each of which alias @mem_1@
--- but not each other.
+-- Here, @mem_1@ may be @mem_2@ or @mem_3@, but @mem_2@ and @mem_3@ are
+-- distinct. The 'symmetric' closure relates @mem_2@ and @mem_3@ to @mem_1@ as
+-- well.
 newtype MemAliases = MemAliases (M.Map VName Names)
   deriving (Show, Eq)
 
@@ -55,8 +68,16 @@ addAlias v1 v2 m =
 singleton :: VName -> Names -> MemAliases
 singleton v ns = MemAliases $ M.singleton v ns
 
+-- | The memory blocks that this memory is related to, not including itself.
 aliasesOf :: MemAliases -> VName -> Names
 aliasesOf (MemAliases m) v = fromMaybe mempty $ M.lookup v m
+
+-- | May any of these memory blocks be any of those?  Only meaningful for the
+-- relation produced by the analysis, not for its 'symmetric' closure.
+mayAlias :: MemAliases -> Names -> Names -> Bool
+mayAlias m xs ys = referents xs `namesIntersect` referents ys
+  where
+    referents vs = vs <> foldMap (aliasesOf m) (namesToList vs)
 
 isIn :: VName -> MemAliases -> Bool
 isIn v (MemAliases m) = v `S.member` M.keysSet m
@@ -65,18 +86,22 @@ newtype Env inner = Env {onInner :: MemAliases -> inner -> MemAliasesM inner Mem
 
 type MemAliasesM inner a = Reader (Env inner) a
 
+analyzeSegOp ::
+  (Mem rep inner, LetDec rep ~ LetDecMem) =>
+  MemAliases ->
+  SegOp lvl rep ->
+  MemAliasesM (inner rep) MemAliases
+analyzeSegOp m = flip analyzeStms m . bodyStms . segBody
+
 analyzeHostOp :: MemAliases -> HostOp NoOp GPUMem -> MemAliasesM (HostOp NoOp GPUMem) MemAliases
-analyzeHostOp m (SegOp (SegMap _ _ _ kbody)) =
-  analyzeStms (bodyStms kbody) m
-analyzeHostOp m (SegOp (SegRed _ _ _ kbody _)) =
-  analyzeStms (bodyStms kbody) m
-analyzeHostOp m (SegOp (SegScan _ _ _ kbody _ _)) =
-  analyzeStms (bodyStms kbody) m
-analyzeHostOp m (SegOp (SegHist _ _ _ kbody _)) =
-  analyzeStms (bodyStms kbody) m
+analyzeHostOp m (SegOp op) = analyzeSegOp m op
 analyzeHostOp m SizeOp {} = pure m
-analyzeHostOp m GPUBody {} = pure m
-analyzeHostOp m (OtherOp NoOp) = pure m
+analyzeHostOp m (GPUBody _ body) = analyzeStms (bodyStms body) m
+analyzeHostOp m (GPU.OtherOp NoOp) = pure m
+
+analyzeMCOp :: MemAliases -> MCOp NoOp MCMem -> MemAliasesM (MCOp NoOp MCMem) MemAliases
+analyzeMCOp m (ParOp par_op op) = foldM analyzeSegOp m $ maybeToList par_op <> [op]
+analyzeMCOp m (MC.OtherOp NoOp) = pure m
 
 analyzeStm ::
   (Mem rep inner, LetDec rep ~ LetDecMem) =>
@@ -115,7 +140,14 @@ analyzeStm m (Let pat _ (Loop params _ body)) = do
     & mapMaybe (filterFun m_body)
     & foldr (uncurry addAlias) m_body
     & pure
-analyzeStm m _ = pure m
+analyzeStm m (Let pat _ e) =
+  -- Memory bound by anything else, such as a function call, may be any memory
+  -- that is passed to it.
+  pure $ m <> foldMap bind (patElems pat)
+  where
+    bind (PatElem v (MemMem _)) =
+      singleton v $ namesFromList $ filter (`isIn` m) $ namesToList $ freeIn e
+    bind _ = mempty
 
 filterFun :: MemAliases -> (VName, SubExp) -> Maybe (VName, VName)
 filterFun m' (v, Var v') | v' `isIn` m' = Just (v, v')
@@ -156,11 +188,15 @@ transitiveClosure ma@(MemAliases m) =
 
 -- | Produce aliases for constants and for each function.
 analyzeSeqMem :: Prog SeqMem -> (MemAliases, M.Map Name MemAliases)
-analyzeSeqMem prog = completeBijection $ runReader (analyze prog) $ Env $ \x _ -> pure x
+analyzeSeqMem prog = runReader (analyze prog) $ Env $ \x _ -> pure x
 
 -- | Produce aliases for constants and for each function.
 analyzeGPUMem :: Prog GPUMem -> (MemAliases, M.Map Name MemAliases)
-analyzeGPUMem prog = completeBijection $ runReader (analyze prog) $ Env analyzeHostOp
+analyzeGPUMem prog = runReader (analyze prog) $ Env analyzeHostOp
+
+-- | Produce aliases for constants and for each function.
+analyzeMCMem :: Prog MCMem -> (MemAliases, M.Map Name MemAliases)
+analyzeMCMem prog = runReader (analyze prog) $ Env analyzeMCOp
 
 analyze ::
   (Mem rep inner, LetDec rep ~ LetDecMem) =>
@@ -171,8 +207,8 @@ analyze prog =
     <$> (progConsts prog & flip analyzeStms mempty <&> fixPoint transitiveClosure)
     <*> (progFuns prog & mapM analyzeFun <&> M.fromList <&> M.map (fixPoint transitiveClosure))
 
-completeBijection :: (MemAliases, M.Map Name MemAliases) -> (MemAliases, M.Map Name MemAliases)
-completeBijection (a, bs) = (f a, fmap f bs)
-  where
-    f ma@(MemAliases m) =
-      M.foldMapWithKey (\k ns -> foldMap (`singleton` oneName k) (namesToList ns)) m <> ma
+-- | Make the 'MemAliases' relation symmetric by making every alias relationship
+-- bidirectional.
+symmetric :: MemAliases -> MemAliases
+symmetric ma@(MemAliases m) =
+  M.foldMapWithKey (\k ns -> foldMap (`singleton` oneName k) (namesToList ns)) m <> ma

@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Simplification of indexing into `concat` could cause a compiler crash when the
   operands to the concatenation had been consumed.
 
+* Various bugs in short-circuiting that could cause invalid results.
+
 ## [1.0.1]
 
 ### Added
