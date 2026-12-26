@@ -2,13 +2,13 @@
 
 import sys
 import time
-import shlex  # For string splitting
 
 
 class Server:
     def __init__(self, ctx):
         self._ctx = ctx
         self._vars = {}
+        self._types = self._program_types()
 
     class Failure(BaseException):
         def __init__(self, msg):
@@ -78,6 +78,12 @@ class Server:
 
         in_vnames = args[2:]
         ins = [self._get_var(in_vname) for in_vname in in_vnames]
+        for v, t in zip(ins, entry["inputs"]):
+            if self._type_of(v) != t.lstrip("*"):
+                raise self.Failure(
+                    "Wrong input type.  Expected %s, got %s."
+                    % (t.lstrip("*"), self._type_of(v))
+                )
 
         try:
             runtime, vals = getattr(self._ctx, entry_fname)(*ins)
@@ -107,18 +113,31 @@ class Server:
             # Assuming PyOpenCL array.
             f.write(construct_binary_value(value.get()))
 
+    def _open(self, fname, mode):
+        try:
+            return open(fname, mode)
+        except OSError as e:
+            raise self.Failure("Failed to open %s: %s" % (fname, e.strerror))
+
     def _cmd_store(self, args):
         fname = self._get_arg(args, 0)
 
-        with open(fname, "wb") as f:
+        with self._open(fname, "wb") as f:
             for i in range(1, len(args)):
                 self._store_val(f, self._get_var(args[i]))
 
     def _restore_val(self, reader, typename):
+        if typename not in self._types:
+            raise self.Failure("Unknown type: %s" % typename)
         if typename in self._ctx.opaque_types:
+            # As in the C server, malformed data is a failure for an opaque
+            # type, while the value reader exits for a transparent one.
             vs = []
-            for t in self._ctx.opaque_types[typename]["payload"]:
-                vs += [read_value(t, reader)]
+            try:
+                for t in self._ctx.opaque_types[typename]["payload"]:
+                    vs += [read_value(t, reader)]
+            except SystemExit:
+                raise ValueError
             return self._opaque(typename, vs)
         else:
             return read_value(typename, reader)
@@ -130,7 +149,7 @@ class Server:
         fname = args[0]
         args = args[1:]
 
-        with open(fname, "rb") as f:
+        with self._open(fname, "rb") as f:
             reader = ReaderInput(f)
             while args != []:
                 vname = args[0]
@@ -153,8 +172,8 @@ class Server:
                 raise self.Failure("Expected EOF after reading values")
 
     def _cmd_types(self, args):
-        for k in self._ctx.opaques.keys():
-            print(k)
+        for t in self._types:
+            print(t)
 
     # Types and values.
     #
@@ -164,6 +183,18 @@ class Server:
 
     def _opaque(self, tname, payload):
         return opaque(tname, self._ctx.opaques, *payload)
+
+    def _program_types(self):
+        ts = set(self._ctx.opaque_types)
+        for e in self._ctx.entry_points.values():
+            ts.update(t.lstrip("*") for t in e["inputs"] + [e["output"]])
+        for t in self._ctx.opaque_types.values():
+            ts.update(ft for _, ft in t.get("fields", []))
+            for _, payload in t.get("variants", []):
+                ts.update(vt for vt, _ in payload)
+        return list(FUTHARK_PRIMTYPES) + sorted(
+            ts.difference(FUTHARK_PRIMTYPES)
+        )
 
     def _opaque_type(self, tname):
         if tname in self._ctx.opaque_types:
@@ -182,6 +213,8 @@ class Server:
         return rank, tname
 
     def _kind(self, tname):
+        if tname not in self._types:
+            raise self.Failure("Unknown type: %s" % tname)
         if tname in self._ctx.opaque_types:
             return self._ctx.opaque_types[tname]["kind"]
         elif self._split_type(tname)[0] == 0:
@@ -312,12 +345,12 @@ class Server:
             raise self.Failure("Expected %d valid dimensions" % rank)
         if not shape_is_valid(dims):
             raise self.Failure(
-                "Array with %d dimensions has an invalid shape" % rank
+                "Array with %d dimensions has an invalid shape." % rank
             )
         vnames = args[2 + rank :]
         if len(vnames) != np.prod(dims, dtype=np.int64):
             raise self.Failure(
-                "Expected %d values, but got %d"
+                "Expected %d values, but got %d."
                 % (np.prod(dims, dtype=np.int64), len(vnames))
             )
         elems = [self._payload(self._get_typed_var(v, et)) for v in vnames]
@@ -358,6 +391,10 @@ class Server:
                 "Index %s out of bounds for shape %s" % (idx, shape)
             )
         payload = [self._to_host(x) for x in self._payload(v)]
+        if any(
+            np.shape(x)[rank:] != np.shape(y) for x, y in zip(payload, val)
+        ):
+            raise self.Failure("Element shape differs from array shape")
         for x, y in zip(payload, val):
             x[idx] = self._to_host(y)
         self._vars[arr] = self._from_payload(self._type_of(v), payload)
@@ -488,11 +525,11 @@ class Server:
             if name == vname:
                 break
         else:
-            raise self.Failure("No such variant: %s" % vname)
+            raise self.Failure("No such variant")
         vnames = args[3:]
         if len(vnames) != len(vpayload):
             raise self.Failure(
-                "%d values expected but %d provided."
+                "%d values expected but %d values provided."
                 % (len(vpayload), len(vnames))
             )
         ts = self._opaque_type(tname)["payload"]
@@ -562,17 +599,34 @@ class Server:
         "attributes": _cmd_attributes,
     }
 
+    def _words(self, line):
+        words = []
+        i = 0
+        while True:
+            while i < len(line) and line[i].isspace():
+                i += 1
+            if i == len(line):
+                return words
+            if line[i] == '"':
+                j = line.find('"', i + 1)
+                if j < 0:
+                    return words
+                words += [line[i + 1 : j]]
+                i = j + 1
+            else:
+                j = i
+                while j < len(line) and not line[j].isspace():
+                    j += 1
+                words += [line[i:j]]
+                i = j
+
     def _process_line(self, line):
-        lex = shlex.shlex(line)
-        lex.quotes = '"'
-        lex.whitespace_split = True
-        lex.commenters = ""
-        words = list(lex)
+        words = self._words(line)
         if words == []:
             raise self.Failure("Empty line")
         else:
             cmd = words[0]
-            args = [w.strip('"') for w in words[1:]]
+            args = words[1:]
             if cmd in self._commands:
                 self._commands[cmd](self, args)
             else:

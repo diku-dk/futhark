@@ -827,7 +827,7 @@ jobs:
         cd tests_property && sh test.sh
 
     - run: |
-        cd tests_server && sh test.sh
+        cd tests_server && sh test.sh && BACKEND=python sh test.sh
 
     - run: |
         futhark doc -o prelude-docs /dev/null

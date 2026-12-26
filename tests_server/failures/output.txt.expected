@@ -1,0 +1,49 @@
+%%% OK
+i8
+i16
+i32
+i64
+u8
+u16
+u32
+u64
+f16
+f32
+f64
+bool
+(i32, bool)
+[][](i32, bool)
+[][]bool
+[][]i32
+[]f32
+[]s
+s
+%%% OK
+record
+%%% OK
+%%% FAILURE
+Unknown type: []i32
+%%% OK
+%%% OK
+%%% FAILURE
+Wrong input type.  Expected i32, got i64.
+%%% OK
+%%% FAILURE
+Unknown type: nosuchtype
+%%% OK
+%%% FAILURE
+Failed to open /no/such/file: No such file or directory
+%%% OK
+%%% FAILURE
+Failed to open /no/such/dir/x.bin: No such file or directory
+%%% OK
+%%% OK
+%%% OK
+%%% FAILURE
+Element shape differs from array shape
+%%% OK
+%%% FAILURE
+Empty line
+%%% OK
+%%% OK
+%%% OK

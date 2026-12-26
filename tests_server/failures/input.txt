@@ -1,0 +1,14 @@
+types
+kind "(i32, bool)"
+kind "[]i32"
+restore input.data n i64 k i32 big i64
+call main y big
+restore input.data x nosuchtype
+restore /no/such/file x i64
+store /no/such/dir/x.bin n
+call mk_ss xs n
+call mk_s s3 k
+set xs s3 0
+"unterminated
+call main y k
+store output.data.actual y

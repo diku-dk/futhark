@@ -144,4 +144,4 @@ test-property:
 
 # Run the tests in 'tests_server'. Note: does not do cabal run.
 test-server:
-	cd tests_server && sh test.sh
+	cd tests_server && sh test.sh && BACKEND=python sh test.sh
