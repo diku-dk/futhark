@@ -192,6 +192,7 @@ simplifyIndexing vtable seType idd (Slice inds) consuming consumed =
         -- simplification some time to cut down the concatenation to
         -- something smaller, before we start inlining.
         not $ any isConcat $ x : xs,
+        all (`ST.available` vtable) (x : xs),
         Just (ibef, DimFix i, iaft) <- focusNth d inds,
         Just (Prim res_t) <-
           (`setArrayDims` sliceDims (Slice inds))

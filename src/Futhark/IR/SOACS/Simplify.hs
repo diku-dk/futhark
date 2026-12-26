@@ -777,6 +777,7 @@ fuseConcatScatter vtable pat aux (Screma _ arrs form)
         x_w <- sizeOf x
         y_ws <- mapM sizeOf ys
         guard $ all (x_w ==) y_ws
+        guard $ all (`ST.available` vtable) (x : ys)
         pure (Right (x_w, p, x : ys, cs))
       Just (BasicOp (Reshape arr newshape), cs)
         | ReshapeCoerce <- reshapeKind newshape -> do

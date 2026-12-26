@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Intrablock flattening would mishandle certificates in some cases.
 
+* Simplification of indexing into `concat` could cause a compiler crash when the
+  operands to the concatenation had been consumed.
+
 ## [1.0.1]
 
 ### Added
