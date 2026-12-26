@@ -124,8 +124,9 @@ type is prefixed by `*`.
 ``clear``
 .........
 
-Clear all internal caches and counters maintained by the Futhark context.
-Corresponds to :c:func:`futhark_context_clear_caches`.
+Free all server variables and clear all internal caches and counters maintained
+by the Futhark context. The latter part corresponds to
+:c:func:`futhark_context_clear_caches`.
 
 ``kind`` *type*
 ...............

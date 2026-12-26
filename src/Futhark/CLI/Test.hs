@@ -457,7 +457,7 @@ runCompiledEntry futhark server program (InputOutputs entry run_cases) = do
               <> "; dataset: "
               <> runDescription run
 
-      context1 case_ctx $ do
+      context1 case_ctx . clearOnFailure $ do
         expected <- getExpectedResult futhark program entry run
 
         ins' <- valuesAsVars server entry (zip ins (map inputType input_types)) futhark program input_spec
@@ -474,6 +474,11 @@ runCompiledEntry futhark server program (InputOutputs entry run_cases) = do
                   (liftCommand (cmdFree server [out]))
 
         compareResult entry index program expected res
+
+    clearOnFailure m =
+      m `E.catchError` \e -> do
+        void $ liftIO $ cmdClear server
+        E.throwError e
 
 checkError :: (MonadError T.Text m) => ExpectedError -> T.Text -> m ()
 checkError (ThisError regex_s regex) err

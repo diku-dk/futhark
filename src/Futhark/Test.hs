@@ -440,9 +440,7 @@ getTupleElems ::
   m [V.Value]
 getTupleElems server v k = do
   -- We construct intermediate variables for the elements that we free at the
-  -- end. However, they are leaked if we have a failure along the way, and
-  -- getValueM may fail. This is not a big problem in practice we hope, as a
-  -- failing test results in the server being shut down soon after.
+  -- end. If getValueM fails, they are left on the server.
   let is = [0 .. k - 1]
       elem_vs = [v <> "_elem" <> showText i | i <- is]
   forM_ (zip is elem_vs) $ \(i, elem_v) ->
