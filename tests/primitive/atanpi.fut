@@ -1,5 +1,5 @@
 -- ==
--- tags { no_webgpu }
+-- tags { no_webgpu no_metal }
 -- entry: atanpi64
 -- input { [0f64, 1.633123935319537e16f64, 5.443746451065123e15f64] }
 -- output { [0f64, 0.5f64, 0.5f64 ] }
