@@ -459,6 +459,11 @@ compileExp e@(ValueExp (FloatValue (Float16Value v))) =
   if isInfinite v || isNaN v
     then GC.compileExp e
     else pure [C.cexp|$esc:(prettyString v <> "f16")|]
+-- ISPC gives an unsuffixed literal that fits in 32 bits an unsigned 32-bit
+-- type, so negating it would wrap before the cast to int64_t.
+compileExp (ValueExp (IntValue (Int64Value k)))
+  | k /= minBound =
+      pure [C.cexp|(typename int64_t)$llint:k|]
 compileExp (ValueExp val) =
   pure $ C.toExp val mempty
 compileExp (LeafExp v _) =
