@@ -139,7 +139,11 @@ intrablockParallelise map_in_block segments env inps dist_res _pat aux w arrs la
     let kbody' = kbody {bodyStms = read_input_stms <> bodyStms kbody}
         rts = map (length new_segments `stripArray`) result_ts
         lvl = SegBlock SegVirt Nothing
-        kstm = Let nested_pat aux $ Op $ SegOp $ SegMap lvl kspace rts kbody'
+        -- The certificates of the map may be segment-variant, but the caller
+        -- certifies the kernel with their lifted forms.
+        kstm =
+          Let nested_pat aux {stmAuxCerts = mempty} $
+            Op (SegOp $ SegMap lvl kspace rts kbody')
 
     pure $
       IntrablockResult

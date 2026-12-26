@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * `futhark fmt` would remove doc comments on `open` and `include`. These are now
   maintained, although they still do not show up in `futhark doc` output.
 
+* Intrablock flattening would mishandle certificates in some cases.
+
 ## [1.0.1]
 
 ### Added
