@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Various bugs in short-circuiting that could cause invalid results.
 
+* A bug in scalar code migration for GPU compilation could crash the compiler.
+
 ## [1.0.1]
 
 ### Added

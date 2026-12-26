@@ -126,13 +126,12 @@ shouldMoveStm (Let (Pat ((PatElem n _) : _)) _ (BasicOp _)) mt =
 shouldMoveStm (Let (Pat ((PatElem n _) : _)) _ Apply {}) mt =
   statusOf n mt /= StayOnHost
 shouldMoveStm (Let _ _ (Match cond _ _ _)) mt =
-  all ((== MoveToDevice) . (`statusOf` mt)) $ subExpVars cond
+  any ((== MoveToDevice) . (`statusOf` mt)) $ subExpVars cond
 shouldMoveStm (Let _ _ (Loop _ (ForLoop _ _ (Var n)) _)) mt =
   statusOf n mt == MoveToDevice
 shouldMoveStm (Let _ _ (Loop _ (WhileLoop n) _)) mt =
   statusOf n mt == MoveToDevice
 -- BasicOp and Apply statements might not bind any variables (shouldn't happen).
--- If statements might use a constant branch condition.
 -- For loop statements might use a constant number of iterations.
 -- HostOp statements cannot execute on device.
 -- WithAcc statements are never moved in their entirety.
