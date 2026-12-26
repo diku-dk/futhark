@@ -508,6 +508,10 @@ classifyStms irreg_mode funHasParallelism body_res = classify
     -- (3) Statements with sizes bound inside their own sequential control
     --     flow ('stmHasNonuniformInside').
     --
+    -- (4) Statements whose irregular results are used in another scalar group.
+    --     This is a variant of (1), but arises when a distributed statement
+    --     sits between the producer and the consumer, even if it uses neither.
+    --
     -- The initial set of forced statements may be seeded with the statements
     -- already known to be distributed, such that irregular arrays they consume
     -- are also distributed.
@@ -519,21 +523,44 @@ classifyStms irreg_mode funHasParallelism body_res = classify
         forcedTags forced =
           S.fromList
             [rt | stm <- S.toList forced, (_, DistInput rt _) <- distStmInputs stm]
+        -- Tags used in a different scalar group than the one producing them.
+        -- Groups are separated by the forced statements - see 'groupStms'.
+        crossGroupTags forced =
+          let ds' = toList ds
+              nextGroup i d
+                | d `S.member` forced = i + 1
+                | otherwise = i
+              group_ids = scanl nextGroup (0 :: Int) ds'
+              producers =
+                M.fromList
+                  [ (distResTag r, i)
+                  | (i, d) <- zip group_ids ds',
+                    r <- distStmResult d
+                  ]
+           in S.fromList
+                [ rt
+                | (i, d) <- zip group_ids ds',
+                  (_, DistInput rt _) <- distStmInputs d,
+                  Just j <- [M.lookup rt producers],
+                  i /= j
+                ]
         compoundIrregular stm =
           irreg_mode /= SequentialiseIrregularAll
             && not (isBasicOpDistStm stm)
             && not (null (irregularResults stm))
-        isForced forced stm =
+        isForced escaping stm =
           compoundIrregular stm
             || distStmHasNonuniformInside stm
             || any
               ( \r ->
                   distResName r `nameIn` body_res_names
-                    || distResTag r `S.member` forcedTags forced
+                    || distResTag r `S.member` escaping
               )
               (irregularResults stm)
         fixpoint forced =
-          let forced' = seed <> S.fromList (filter (isForced forced) $ toList ds)
+          let escaping = forcedTags forced <> crossGroupTags forced
+              forced' =
+                seed <> S.fromList (filter (isForced escaping) $ toList ds)
            in if forced' == forced then forced else fixpoint forced'
 
 -- | A result is external if it is used by a subsequent t'DistStm' or by the body
