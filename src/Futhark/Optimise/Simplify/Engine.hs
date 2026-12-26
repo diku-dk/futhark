@@ -686,11 +686,14 @@ isOp :: BlockPred rep
 isOp _ _ = blockWhen . isOpStm
   where
     isOpStm (Let _ _ Op {}) = True
+    isOpStm (Let _ _ Apply {}) = False
+    isOpStm (Let _ _ BasicOp {}) = False
     isOpStm (Let _ _ (Match _ cs def_body _)) =
       any (any isOpStm . bodyStms) $ def_body : map caseBody cs
     isOpStm (Let _ _ (Loop _ _ body)) =
       any isOpStm $ bodyStms body
-    isOpStm _ = False
+    isOpStm (Let _ _ (WithAcc _ lam)) =
+      any isOpStm $ bodyStms $ lambdaBody lam
 
 constructBody ::
   (SimplifiableRep rep) =>
