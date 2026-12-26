@@ -46,7 +46,7 @@ instance Format DocComment where
     where
       prefixes [] = []
       prefixes (l : ls) = comment (prefix "-- |" l) : map (comment . prefix "--") ls
-      prefix p s = if T.null s then p else p <> " " <> s -- Avoid trailing whitespace.
+      prefix p s = if T.null s then p else p <> s
 
 instance Format (Maybe DocComment) where
   fmt = maybe nil fmt

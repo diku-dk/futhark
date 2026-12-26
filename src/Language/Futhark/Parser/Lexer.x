@@ -54,7 +54,7 @@ tokens :-
 
   $white+                               ;
   @doc                     { tokenS $ DOC . T.intercalate "\n" .
-                                      map (T.drop 3 . T.stripStart) .
+                                      map (T.drop 2 . T.stripStart) .
                                            T.split (== '\n') . ("--"<>) .
                                            T.drop 4 }
   "--".*                   { tokenS COMMENT }
