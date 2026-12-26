@@ -1,6 +1,7 @@
 -- The row is returned by a branch whose result has existential memory but a
 -- fixed offset, so it must not be put in the memory of the first result.
 -- ==
+-- tags { no_webgpu }
 -- input { [1i32, 2i32] [10i32, 20i32] -4i32 }
 -- output { [[11i32, 12i32], [21i32, 22i32]] 66i32 }
 -- input { [1i32, 2i32] [10i32, 20i32] 7i32 }

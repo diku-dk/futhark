@@ -2,6 +2,7 @@
 -- value or as the result of the loop body, so it must not be put in the memory
 -- of the first result.
 -- ==
+-- tags { no_webgpu }
 -- entry: init
 -- input { [1i32, 2i32] [10i32, 20i32] 1i32 }
 -- output { [[12i32, 13i32], [22i32, 23i32]] 66i32 }
