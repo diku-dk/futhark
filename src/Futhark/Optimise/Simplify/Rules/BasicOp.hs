@@ -272,9 +272,11 @@ ruleBasicOp vtable pat aux (Rearrange v perm)
       -- Rearranging a rearranging: compose the permutations.
       Simplify . certifying v_cs . auxing aux . letBind pat . BasicOp $
         Rearrange e (perm `rearrangeCompose` perm2)
--- Rearranging a replicate where the outer dimension is left untouched.
+-- Rearranging a replicate where the outer dimension is left untouched. This
+-- includes copies, which are replicates of no dimensions.
 ruleBasicOp vtable pat aux (Rearrange v1 perm)
   | Just (BasicOp (Replicate dims (Var v2)), v1_cs) <- ST.lookupExp v1 vtable,
+    ST.available v2 vtable,
     num_dims <- shapeRank dims,
     (rep_perm, rest_perm) <- splitAt num_dims perm,
     not $ null rest_perm,
@@ -371,9 +373,8 @@ ruleBasicOp vtable pat aux (Reshape v2 v3_shape)
           letBind pat $ BasicOp (Rearrange v2' perm')
         _ ->
           Skip
--- Reshaping or transposing a copy is almost always better done by copying the
--- result instead, because that improves the likelihood that the copy will be
--- eliminated.
+-- Reshaping a copy is almost always better done by copying the result instead,
+-- because that improves the likelihood that the copy will be eliminated.
 ruleBasicOp vtable pat aux (Reshape v2 newshape)
   | Just (Replicate (Shape []) (Var v1), cs) <- ST.lookupBasicOp v2 vtable,
     ST.available v1 vtable =
@@ -381,14 +382,6 @@ ruleBasicOp vtable pat aux (Reshape v2 newshape)
         v1' <-
           certifying cs . auxing aux . letExp (baseName v1) . BasicOp $
             Reshape v1 newshape
-        letBind pat $ BasicOp $ Replicate (Shape []) (Var v1')
-ruleBasicOp vtable pat aux (Rearrange v2 perm)
-  | Just (Replicate (Shape []) (Var v1), cs) <- ST.lookupBasicOp v2 vtable,
-    ST.available v1 vtable =
-      Simplify $ do
-        v1' <-
-          certifying cs . auxing aux . letExp (baseName v1) . BasicOp $
-            Rearrange v1 perm
         letBind pat $ BasicOp $ Replicate (Shape []) (Var v1')
 ruleBasicOp _ _ _ _ =
   Skip
