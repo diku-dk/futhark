@@ -174,11 +174,13 @@ hoistBranchInvariant _ pat _ (cond, cases, defbody, MatchDec ret ifsort) =
               resSubExp defres
           hoisted i pe
 
-      -- Do all branches return values that are free in the
-      -- branch, and are we not the only pattern element?  The
-      -- latter is to avoid infinite application of this rule.
+      -- Do all branches return values that are free in the branch, and are we
+      -- not the only pattern element? The latter is to avoid infinite
+      -- application of this rule. Not done for a fallback match, which may be
+      -- replaced by its true branch only as a whole.
       | not $ namesIntersect bound_in_branches $ freeIn $ defres : case_reses,
         patSize pat > 1,
+        ifsort == MatchNormal,
         Prim _ <- patElemType pe = Left $ do
           bt <- expTypesFromPat $ Pat [pe]
           letBindNames [patElemName pe]
