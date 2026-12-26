@@ -368,6 +368,11 @@ class Server {
   }
 
   async _cmd_clear(args) {
+    for (var vname in this._vars) {
+      var v = this._vars[vname];
+      await this._free_value(v.type, v.value);
+    }
+    this._vars = {};
     this._check(await this._c('futhark_context_clear_caches'));
   }
 

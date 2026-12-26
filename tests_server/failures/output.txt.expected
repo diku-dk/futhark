@@ -47,3 +47,7 @@ Empty line
 %%% OK
 %%% OK
 %%% OK
+%%% OK
+%%% FAILURE
+Unknown variable: y
+%%% OK

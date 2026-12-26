@@ -12,3 +12,5 @@ set xs s3 0
 "unterminated
 call main y k
 store output.data.actual y
+clear
+type y

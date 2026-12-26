@@ -1,4 +1,5 @@
--- Failures that both servers must report and survive, and the types they list.
+-- Failures that both servers must report and survive, the types they list, and
+-- that 'clear' deletes the variables.
 
 type s [n] = #a i32 | #b ([n]f32) | #c
 

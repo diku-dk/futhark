@@ -50,6 +50,9 @@ class Server:
     def _cmd_dummy(self, args):
         pass
 
+    def _cmd_clear(self, args):
+        self._vars = {}
+
     def _cmd_free(self, args):
         for vname in args:
             self._check_var(vname)
@@ -573,7 +576,7 @@ class Server:
         "store": _cmd_store,
         "free": _cmd_free,
         "rename": _cmd_rename,
-        "clear": _cmd_dummy,
+        "clear": _cmd_clear,
         "pause_profiling": _cmd_dummy,
         "unpause_profiling": _cmd_dummy,
         "report": _cmd_dummy,
