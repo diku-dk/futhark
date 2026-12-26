@@ -1461,13 +1461,13 @@ evalDec env (ValDec (ValBind _ v _ _ (Info ret) tparams ps fbody _ _ _)) = local
   binding <- evalValBinding env v tparams ps ret fbody
   sizes <- extEnv
   pure $ mempty {envTerm = M.singleton v binding} <> sizes
-evalDec env (OpenDec me _) = do
+evalDec env (OpenDec me _ _) = do
   (me_env, me') <- evalModExp env me
   case me' of
     Module me'' -> pure $ me'' <> me_env
     _ -> error "Expected Module"
-evalDec env (ImportDec name name' loc) =
-  evalDec env $ LocalDec (OpenDec (ModImport name name' loc) loc) loc
+evalDec env (ImportDec name name' doc loc) =
+  evalDec env $ LocalDec (OpenDec (ModImport name name' loc) doc loc) loc
 evalDec env (LocalDec d _) = evalDec env d
 evalDec _env ModTypeDec {} = pure mempty
 evalDec env (TypeDec (TypeBind v _ ps _ (Info (RetType dims t)) _ _)) = do

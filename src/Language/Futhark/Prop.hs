@@ -1354,13 +1354,13 @@ progImports = concatMap decImports . progDecs
 
 -- | The modules imported by a single declaration.
 decImports :: DecBase f vn -> [(String, Loc)]
-decImports (OpenDec x _) = modExpImports x
+decImports (OpenDec x _ _) = modExpImports x
 decImports (ModDec md) = modExpImports $ modExp md
 decImports ModTypeDec {} = []
 decImports TypeDec {} = []
 decImports ValDec {} = []
 decImports (LocalDec d _) = decImports d
-decImports (ImportDec x _ loc) = [(x, locOf loc)]
+decImports (ImportDec x _ _ loc) = [(x, locOf loc)]
 
 modExpImports :: ModExpBase f vn -> [(String, Loc)]
 modExpImports ModVar {} = []
@@ -1400,11 +1400,11 @@ progModuleTypes prog = foldMap reach mtypes_used
         onSpec TypeSpec {} = mempty
         onSpec TypeAbbrSpec {} = mempty
         onSpec (ModSpec vn e _ _) = S.singleton vn <> onModTypeExp e
-        onSpec (IncludeSpec e _) = onModTypeExp e
+        onSpec (IncludeSpec e _ _) = onModTypeExp e
 
     mtypes_used = foldMap onDec $ progDecs prog
       where
-        onDec (OpenDec x _) = onModExp x
+        onDec (OpenDec x _ _) = onModExp x
         onDec (ModDec md) =
           maybe mempty (onModTypeExp . fst) (modType md) <> onModExp (modExp md)
         onDec ModTypeDec {} = mempty
@@ -1465,7 +1465,7 @@ progHoles = foldMap holesInDec . progDecs
   where
     holesInDec (ValDec vb) = holesInExp $ valBindBody vb
     holesInDec (ModDec me) = holesInModExp $ modExp me
-    holesInDec (OpenDec me _) = holesInModExp me
+    holesInDec (OpenDec me _ _) = holesInModExp me
     holesInDec (LocalDec d _) = holesInDec d
     holesInDec TypeDec {} = mempty
     holesInDec ModTypeDec {} = mempty

@@ -498,9 +498,9 @@ instance (IsName vn, Annot f) => Pretty (DecBase f vn) where
   pretty (TypeDec dec) = pretty dec
   pretty (ModTypeDec sig) = pretty sig
   pretty (ModDec sd) = pretty sd
-  pretty (OpenDec x _) = "open" <+> pretty x
+  pretty (OpenDec x _ _) = "open" <+> pretty x
   pretty (LocalDec dec _) = "local" <+> pretty dec
-  pretty (ImportDec x _ _) = "import" <+> pretty x
+  pretty (ImportDec x _ _ _) = "import" <+> pretty x
 
 prettyModExp :: (IsName vn, Annot f) => Int -> ModExpBase f vn -> Doc a
 prettyModExp _ (ModVar v _) =
@@ -582,7 +582,7 @@ instance (IsName vn, Annot f) => Pretty (SpecBase f vn) where
           else prettyName name
   pretty (ModSpec name sig _ _) =
     "module" <+> prettyName name <> colon <+> pretty sig
-  pretty (IncludeSpec e _) =
+  pretty (IncludeSpec e _ _) =
     "include" <+> pretty e
 
 instance (IsName vn, Annot f) => Pretty (ModTypeExpBase f vn) where

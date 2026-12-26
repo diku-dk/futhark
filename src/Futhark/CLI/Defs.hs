@@ -31,7 +31,7 @@ defsInProg = foldMap defsInDec . progDecs
     defsInDec (TypeDec tb) =
       Seq.singleton $ Def Type (typeAlias tb) (locOf tb)
     defsInDec (LocalDec d _) = defsInDec d
-    defsInDec (OpenDec me _) = defsInModExp me
+    defsInDec (OpenDec me _ _) = defsInModExp me
     defsInDec (ModDec mb) = defsInModExp $ modExp mb
     defsInDec ModTypeDec {} = mempty
     defsInDec ImportDec {} = mempty

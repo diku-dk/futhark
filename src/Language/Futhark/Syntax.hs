@@ -1242,7 +1242,7 @@ data SpecBase f vn
   | -- | Abstract type.
     TypeSpec Liftedness vn [TypeParamBase vn] (Maybe DocComment) SrcLoc
   | ModSpec vn (ModTypeExpBase f vn) (Maybe DocComment) SrcLoc
-  | IncludeSpec (ModTypeExpBase f vn) SrcLoc
+  | IncludeSpec (ModTypeExpBase f vn) (Maybe DocComment) SrcLoc
 
 deriving instance Show (SpecBase Info VName)
 
@@ -1253,7 +1253,7 @@ instance Located (SpecBase f vn) where
   locOf (TypeAbbrSpec tbind) = locOf tbind
   locOf (TypeSpec _ _ _ _ loc) = locOf loc
   locOf (ModSpec _ _ _ loc) = locOf loc
-  locOf (IncludeSpec _ loc) = locOf loc
+  locOf (IncludeSpec _ _ loc) = locOf loc
 
 -- | A module type expression.
 data ModTypeExpBase f vn
@@ -1387,9 +1387,9 @@ data DecBase f vn
   | TypeDec (TypeBindBase f vn)
   | ModTypeDec (ModTypeBindBase f vn)
   | ModDec (ModBindBase f vn)
-  | OpenDec (ModExpBase f vn) SrcLoc
+  | OpenDec (ModExpBase f vn) (Maybe DocComment) SrcLoc
   | LocalDec (DecBase f vn) SrcLoc
-  | ImportDec FilePath (f ImportName) SrcLoc
+  | ImportDec FilePath (f ImportName) (Maybe DocComment) SrcLoc
 
 deriving instance Show (DecBase Info VName)
 
@@ -1400,9 +1400,9 @@ instance Located (DecBase f vn) where
   locOf (TypeDec d) = locOf d
   locOf (ModTypeDec d) = locOf d
   locOf (ModDec d) = locOf d
-  locOf (OpenDec _ loc) = locOf loc
+  locOf (OpenDec _ _ loc) = locOf loc
   locOf (LocalDec _ loc) = locOf loc
-  locOf (ImportDec _ _ loc) = locOf loc
+  locOf (ImportDec _ _ _ loc) = locOf loc
 
 -- | The program described by a single Futhark file.  May depend on
 -- other files.

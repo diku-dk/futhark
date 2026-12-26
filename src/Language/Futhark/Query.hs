@@ -265,7 +265,7 @@ specDefs spec =
     ModSpec v se _ loc ->
       M.singleton v (DefBound $ BoundModuleType $ locOf loc)
         <> modTypeExpDefs se
-    IncludeSpec se _ -> modTypeExpDefs se
+    IncludeSpec se _ _ -> modTypeExpDefs se
 
 modTypeExpDefs :: ModTypeExp -> Defs
 modTypeExpDefs se =
@@ -286,7 +286,7 @@ decDefs (ValDec vbind) = valBindDefs vbind
 decDefs (TypeDec vbind) = typeBindDefs vbind
 decDefs (ModDec mbind) = modBindDefs mbind
 decDefs (ModTypeDec mbind) = sigBindDefs mbind
-decDefs (OpenDec me _) = modExpDefs me
+decDefs (OpenDec me _ _) = modExpDefs me
 decDefs (LocalDec dec _) = decDefs dec
 decDefs ImportDec {} = mempty
 
@@ -412,7 +412,7 @@ atPosInSpec spec pos =
     TypeAbbrSpec tbind -> atPosInTypeBind tbind pos
     TypeSpec {} -> Nothing
     ModSpec _ se _ _ -> atPosInModTypeExp se pos
-    IncludeSpec se _ -> atPosInModTypeExp se pos
+    IncludeSpec se _ _ -> atPosInModTypeExp se pos
 
 atPosInModTypeExp :: ModTypeExp -> Pos -> Maybe RawAtPos
 atPosInModTypeExp se pos =
@@ -455,7 +455,7 @@ atPosInDec dec pos = do
     TypeDec tbind -> atPosInTypeBind tbind pos
     ModDec mbind -> atPosInModBind mbind pos
     ModTypeDec sbind -> atPosInModTypeBind sbind pos
-    OpenDec e _ -> atPosInModExp e pos
+    OpenDec e _ _ -> atPosInModExp e pos
     LocalDec dec' _ -> atPosInDec dec' pos
     ImportDec {} -> Nothing
 

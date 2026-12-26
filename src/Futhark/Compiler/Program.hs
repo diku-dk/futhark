@@ -336,7 +336,7 @@ prependRoots roots (E.Prog doc ds) =
     mkImport fp =
       -- We do not use ImportDec here, because we do not want the
       -- type checker to issue a warning about a redundant import.
-      E.LocalDec (E.OpenDec (E.ModImport fp E.NoInfo mempty) mempty) mempty
+      E.LocalDec (E.OpenDec (E.ModImport fp E.NoInfo mempty) Nothing mempty) mempty
 
 -- | A loaded, type-checked program.  This can be used to extract
 -- information about the program, but also to speed up subsequent

@@ -304,7 +304,7 @@ checkSpecs (ModSpec name sig doc loc : specs) = do
         env <> senv,
         ModSpec name' sig' doc loc : specs'
       )
-checkSpecs (IncludeSpec e loc : specs) = do
+checkSpecs (IncludeSpec e doc loc : specs) = do
   (env_abs, e_env, e') <- checkModTypeExpToEnv e
 
   mapM_ warnIfShadowing $ M.keys env_abs
@@ -313,7 +313,7 @@ checkSpecs (IncludeSpec e loc : specs) = do
   pure
     ( env_abs <> abstypes,
       env <> e_env,
-      IncludeSpec e' loc : specs'
+      IncludeSpec e' doc loc : specs'
     )
   where
     warnIfShadowing qn = do
@@ -754,18 +754,18 @@ checkOneDec (ModTypeDec sig) = do
 checkOneDec (TypeDec tdec) = do
   (tenv, tdec') <- checkTypeBind tdec
   pure (mempty, tenv, TypeDec tdec')
-checkOneDec (OpenDec x loc) = do
+checkOneDec (OpenDec x doc loc) = do
   (abs, x_env, x') <- checkOneModExpToEnv x
-  pure (abs, x_env, OpenDec x' loc)
+  pure (abs, x_env, OpenDec x' doc loc)
 checkOneDec (LocalDec d loc) = do
   (abs, env, d') <- checkOneDec d
   pure (abs, env, LocalDec d' loc)
-checkOneDec (ImportDec name NoInfo loc) = do
+checkOneDec (ImportDec name NoInfo doc loc) = do
   (name', env) <- lookupImport loc name
   when (isBuiltin name) $
     typeError loc mempty $
       pretty name <+> "may not be explicitly imported."
-  pure (mempty, env, ImportDec name (Info name') loc)
+  pure (mempty, env, ImportDec name (Info name') doc loc)
 checkOneDec (ValDec vb) = do
   (env, vb') <- checkValBind vb
   pure (mempty, env, ValDec vb')

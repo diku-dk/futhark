@@ -222,9 +222,9 @@ Dec_ :: { UncheckedDec }
     | TypeAbbr          { TypeDec $1 }
     | ModTypeBind       { ModTypeDec $1 }
     | ModBind           { ModDec $1 }
-    | open ModExp       { OpenDec $2 (srclocOf $1) }
+    | open ModExp       { OpenDec $2 Nothing (srclocOf $1) }
     | import stringlit
-      { let L _ (STRINGLIT s) = $2 in ImportDec (T.unpack s) NoInfo (srcspan $1 $>) }
+      { let L _ (STRINGLIT s) = $2 in ImportDec (T.unpack s) NoInfo Nothing (srcspan $1 $>) }
     | local Dec         { LocalDec $2 (srcspan $1 $>) }
     | '#[' AttrInfo ']' Dec_
                         { addAttr $2 $4 }
@@ -317,7 +317,7 @@ Spec :: { SpecBase NoInfo Name }
         { let L _ (ID name) = $2
           in ModSpec name $4 Nothing (srcspan $1 $>) }
       | include ModTypeExp
-        { IncludeSpec $2 (srcspan $1 $>) }
+        { IncludeSpec $2 Nothing (srcspan $1 $>) }
       | Doc Spec
         { addDocSpec $1 $2 }
       | '#[' AttrInfo ']' Spec

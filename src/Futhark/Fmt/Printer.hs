@@ -528,7 +528,7 @@ instance Format UncheckedSpec where
           else fmtName bindingStyle name
   fmt (ModSpec name mte doc loc) =
     addComments loc $ fmt doc <> "module" <+> fmtName bindingStyle name <> ":" <+> fmt mte
-  fmt (IncludeSpec mte loc) = addComments loc $ "include" <+> fmt mte
+  fmt (IncludeSpec mte doc loc) = addComments loc $ fmt doc <> "include" <+> fmt mte
 
 typeWiths ::
   UncheckedModTypeExp ->
@@ -632,10 +632,10 @@ instance Format UncheckedDec where
   fmt (TypeDec tb) = fmt tb
   fmt (ModTypeDec tb) = fmt tb
   fmt (ModDec tb) = fmt tb
-  fmt (OpenDec tb loc) = addComments loc $ "open" <+> fmt tb
+  fmt (OpenDec tb doc loc) = addComments loc $ fmt doc <> "open" <+> fmt tb
   fmt (LocalDec tb loc) = addComments loc $ "local" </> fmt tb
-  fmt (ImportDec path _tb loc) =
-    addComments loc $ "import" <+> "\"" <> fmtPretty path <> "\""
+  fmt (ImportDec path _tb doc loc) =
+    addComments loc $ fmt doc <> "import" <+> "\"" <> fmtPretty path <> "\""
 
 instance Format UncheckedProg where
   fmt (Prog Nothing []) = popComments

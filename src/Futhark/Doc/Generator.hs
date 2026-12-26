@@ -329,7 +329,7 @@ synopsisDec visible fm dec = case dec of
   ModDec m -> synopsisMod fm m
   ValDec v -> synopsisValBind v
   TypeDec t -> synopsisType t
-  OpenDec x _
+  OpenDec x _ _
     | Just opened <- synopsisOpened x -> Just $ do
         opened' <- opened
         pure $ fullRow $ keyword "open " <> opened'
@@ -593,7 +593,7 @@ synopsisSpec spec = case spec of
   ModSpec name sig _ _ -> do
     name' <- vnameSynopsisDef name
     specRow (keyword "module " <> name') ": " <$> synopsisModTypeExp sig
-  IncludeSpec e _ -> fullRow . (keyword "include " <>) <$> synopsisModTypeExp e
+  IncludeSpec e _ _ -> fullRow . (keyword "include " <>) <$> synopsisModTypeExp e
 
 typeExpHtml :: TypeExp Exp VName -> DocM Html
 typeExpHtml e = case e of
@@ -855,7 +855,7 @@ describeSpec (ModSpec name se doc _) =
       _ -> do
         se' <- synopsisModTypeExp se
         pure $ keyword "module " <> name' <> ": " <> se'
-describeSpec (IncludeSpec sig _) = do
+describeSpec (IncludeSpec sig _doc _) = do
   sig' <- synopsisModTypeExp sig
   doc' <- docHtml Nothing
   let decl_header =

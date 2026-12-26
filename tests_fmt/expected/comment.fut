@@ -12,4 +12,12 @@ def f x =
 -- and a space
 def x = 1i32
 
+-- | Doc on open.
+open M
+
+module type mt2 = {
+  -- | Doc on include.
+  include mt
+}
+
 -- and a final one
