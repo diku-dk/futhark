@@ -9,6 +9,7 @@ where
 
 import Data.Bifunctor (bimap)
 import Futhark.Analysis.PrimExp.Convert
+import Futhark.Error (compilerLimitation)
 import Futhark.IR.Syntax.Core (Name, VName, nameToText)
 import Futhark.Util.IntegralExp
 import Prelude hiding (quot)
@@ -521,6 +522,19 @@ pdBuiltin "popc8" [_] = Just [iConst Int32 0]
 pdBuiltin "popc16" [_] = Just [iConst Int32 0]
 pdBuiltin "popc32" [_] = Just [iConst Int32 0]
 pdBuiltin "popc64" [_] = Just [iConst Int32 0]
+-- And the real ugly ones
+pdBuiltin "lgamma16" [_] =
+  compilerLimitation "Cannot take derivative of f16.lgamma."
+pdBuiltin "lgamma32" [_] =
+  compilerLimitation "Cannot take derivative of f32.lgamma"
+pdBuiltin "lgamma64" [_] =
+  compilerLimitation "Cannot take derivative of f64.lgamma"
+pdBuiltin "gamma16" [_] =
+  compilerLimitation "Cannot take derivative of f16.gamma."
+pdBuiltin "gamma32" [_] =
+  compilerLimitation "Cannot take derivative of f32.gamma."
+pdBuiltin "gamma64" [_] =
+  compilerLimitation "Cannot take derivative of f64.gamma."
 pdBuiltin _ _ = Nothing
 
 -- The factor corresponding to shifting by the given amount, which is
