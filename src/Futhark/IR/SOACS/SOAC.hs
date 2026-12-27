@@ -783,16 +783,14 @@ instance (RepTypes rep) => ST.IndexOp (SOAC rep) where
       SubExpRes _ (Var v) -> uncurry (flip ST.Indexed) <$> M.lookup v arr_indexes'
       _ -> Nothing
     where
+      -- With an identity post-lambda, map result k is result k of the map lambda.
       lambdaAndSubExp (Screma _ arrs (ScremaForm map_lam scans reds post_lam)) = do
-        -- UNSURE_IF_CORRECT
         guard $ isIdentityLambda post_lam
-        nthMapOut (scanResults scans + redResults reds) map_lam arrs
+        guard $ k >= scanResults scans + redResults reds
+        se <- maybeNth k $ bodyResult $ lambdaBody map_lam
+        pure (map_lam, se, lambdaParams map_lam, arrs)
       lambdaAndSubExp _ =
         Nothing
-
-      nthMapOut num_accs lam arrs = do
-        se <- maybeNth (num_accs + k) $ bodyResult $ lambdaBody lam
-        pure (lam, se, drop num_accs $ lambdaParams lam, arrs)
 
       arrIndex p arr = do
         guard $ primType $ paramType p
