@@ -382,33 +382,41 @@ vFuseNodeT
 --
 vFuseNodeT
   edges
-  _infusible
+  infusible
   (StmNode (Let pat1 aux1 (WithAcc w_inps wlam0)), _is1, _os1)
   (SoacNode ots2 pat2 soac@(H.Screma _w _form _s_inps) aux2, _os2)
     | ots2 == mempty,
-      n <- length (lambdaParams wlam0) `div` 2,
-      pat1_acc_nms <- namesFromList $ take n $ map patElemName $ patElems pat1,
-      -- not $ namesIntersect (freeIn soac) pat1_acc_nms
-      all ((`notNameIn` pat1_acc_nms) . getName) edges = do
+      n <- length w_inps,
+      num_acc_pes <- sum $ map (\(_, as, _) -> length as) w_inps,
+      (acc_pes, other_pes) <- splitAt num_acc_pes $ patElems pat1,
+      pat1_acc_nms <- map patElemName acc_pes,
+      all ((`notElem` pat1_acc_nms) . getName) edges = do
         wlam <- fst <$> doFusionInLambda wlam0
+        let other_ts = drop n $ lambdaReturnType wlam
+            other_used = filter ((`elem` infusible) . patElemName . fst) $ zip other_pes other_ts
         bdy' <-
           runBodyBuilder $ inScopeOf wlam $ do
             -- adding stms of withacc's lambda
-            wlam_res <- bodyBind $ lambdaBody wlam
+            (acc_res, other_res) <- splitAt n <$> bodyBind (lambdaBody wlam)
             -- add copies of the non-accumulator results of withacc
-            let other_pr1 = drop n $ zip (patElems pat1) wlam_res
-            forM_ other_pr1 $ \(pat_elm, bdy_res) -> do
+            forM_ (zip other_pes other_res) $ \(pat_elm, bdy_res) -> do
               let (nm, se, tp) = (patElemName pat_elm, resSubExp bdy_res, patElemType pat_elm)
                   aux = (defAux ()) {stmAuxCerts = resCerts bdy_res}
               addStm $ Let (Pat [PatElem nm tp]) aux $ BasicOp $ SubExp se
             -- add the soac stmt
             soac' <- H.toExp soac
             addStm $ Let pat2 aux2 soac'
-            -- build the body result
-            let pat2_res = map (SubExpRes (Certs []) . Var . patElemName) $ patElems pat2
-            pure $ wlam_res ++ pat2_res
-        let lam_ret_tp = lambdaReturnType wlam ++ map patElemType (patElems pat2)
-            pat = Pat $ patElems pat1 ++ patElems pat2
+            -- build the body result; the soac may have consumed the
+            -- non-accumulator results of the withacc that are not used
+            -- elsewhere, so only the others are returned
+            let other_used_res = map (varRes . patElemName . fst) other_used
+                pat2_res = map (varRes . patElemName) $ patElems pat2
+            pure $ acc_res ++ other_used_res ++ pat2_res
+        let lam_ret_tp =
+              take n (lambdaReturnType wlam)
+                ++ map snd other_used
+                ++ map patElemType (patElems pat2)
+            pat = Pat $ acc_pes ++ map fst other_used ++ patElems pat2
         wlam' <- renameLambda $ wlam {lambdaBody = bdy', lambdaReturnType = lam_ret_tp}
         -- see if bringing the map inside the scatter has actually benefitted fusion
         (wlam'', success) <- doFusionInLambda wlam'
