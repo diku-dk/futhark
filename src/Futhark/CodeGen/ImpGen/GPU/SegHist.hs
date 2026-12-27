@@ -883,30 +883,16 @@ slugMaxLocalMemPasses slug =
     AtomicCAS _ -> 4
     AtomicLocking _ -> 6
 
-localMemoryCase ::
-  [PatElem LetDecMem] ->
-  Imp.TExp Int32 ->
-  SegSpace ->
-  Imp.TExp Int64 ->
-  Imp.TExp Int64 ->
-  Imp.TExp Int64 ->
-  Imp.TExp Int32 ->
-  [SegHistSlug] ->
-  KernelBody GPUMem ->
-  CallKernelGen (Imp.TExp Bool, CallKernelGen ())
-localMemoryCase map_pes hist_T space hist_H hist_el_size hist_N _ slugs kbody = do
-  let space_sizes = segSpaceDims space
-      segment_dims = init space_sizes
-      segmented = not $ null segment_dims
-
-  hist_L <- getSize "hist_L" Imp.SizeSharedMemory
-
+-- | Retrieve the maximum thread block size and provide a function that records
+-- in a vtable that it is a constant.
+maxBlockSize :: CallKernelGen (Count BlockSize SubExp, VTable GPUMem -> VTable GPUMem)
+maxBlockSize = do
   max_tblock_size :: TV Int64 <- dPrim "max_tblock_size"
   sOp $ Imp.GetSizeMax (tvVar max_tblock_size) Imp.SizeThreadBlock
 
-  -- XXX: we need to record for later use that max_tblock_size is the
-  -- result of GetSizeMax.  This is an ugly hack that reflects our
-  -- inability to track which variables are actually constants.
+  -- XXX: we need to record for later use that max_tblock_size is the result of
+  -- GetSizeMax. This is an ugly hack that reflects our inability to track which
+  -- variables are actually constants.
   let withSizeMax vtable =
         case M.lookup (tvVar max_tblock_size) vtable of
           Just (ScalarVar _ se) ->
@@ -916,7 +902,38 @@ localMemoryCase map_pes hist_T space hist_H hist_el_size hist_N _ slugs kbody = 
               vtable
           _ -> vtable
 
-  let tblock_size = Imp.Count $ Var $ tvVar max_tblock_size
+  pure (Count $ Var $ tvVar max_tblock_size, withSizeMax)
+
+localMemoryCase ::
+  [PatElem LetDecMem] ->
+  Count BlockSize SubExp ->
+  Imp.TExp Int32 ->
+  SegSpace ->
+  Imp.TExp Int64 ->
+  Imp.TExp Int64 ->
+  Imp.TExp Int64 ->
+  Imp.TExp Int32 ->
+  [SegHistSlug] ->
+  KernelBody GPUMem ->
+  CallKernelGen (Imp.TExp Bool, CallKernelGen ())
+localMemoryCase map_pes seg_tblock_size hist_T space hist_H hist_el_size hist_N _ slugs kbody = do
+  let space_sizes = segSpaceDims space
+      segment_dims = init space_sizes
+      segmented = not $ null segment_dims
+
+  hist_L <- getSize "hist_L" Imp.SizeSharedMemory
+
+  -- XXX: we prefer the maximum thread block size, but code that refers to the
+  -- physical thread index, such as accesses to per-thread memory, is only
+  -- correct with the grid of the SegOp. This reflects a weakness of our
+  -- implementation; the grid size should be decided some other way.
+  let uses_phys_tid =
+        segFlat space `nameIn` (freeIn kbody <> freeIn (map (histOp . slugOp) slugs))
+  (tblock_size, withSizeMax) <-
+    if uses_phys_tid
+      then pure (seg_tblock_size, id)
+      else maxBlockSize
+
   num_tblocks <-
     fmap (Imp.Count . tvSize) $
       dPrimV "num_tblocks" $
@@ -1151,7 +1168,7 @@ compileSegHist (Pat pes) lvl space ops kbody = do
     emit $ Imp.DebugPrint "Memory per set of subhistograms times segments" $ Just $ untyped seg_h
 
     (use_shared_memory, run_in_shared_memory) <-
-      localMemoryCase map_pes hist_T space hist_H hist_el_size hist_N hist_RF slugs kbody
+      localMemoryCase map_pes tblock_size hist_T space hist_H hist_el_size hist_N hist_RF slugs kbody
 
     sIf use_shared_memory run_in_shared_memory $
       histKernelGlobal map_pes num_tblocks tblock_size space slugs kbody

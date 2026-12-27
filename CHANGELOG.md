@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * A bug in scalar code migration for GPU compilation could crash the compiler.
 
+* In rare cases, invalid results for a segmented histogram fused with a `map`
+  that requires memory allocation.
+
 ## [1.0.1]
 
 ### Added
