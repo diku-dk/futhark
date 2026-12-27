@@ -718,6 +718,9 @@ compileCode OnFailure {} =
 compileCode (SetScalar dest e) = do
   e' <- compileExp e
   GC.stm [C.cstm|$id:dest = $exp:e';|]
+-- ISPC cannot print.
+compileCode DebugPrint {} = pure ()
+compileCode TracePrint {} = pure ()
 compileCode code =
   GC.compileCode code
 
