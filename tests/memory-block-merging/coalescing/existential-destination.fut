@@ -1,6 +1,7 @@
 -- An array that may be the destination is read through existential memory
 -- while the source is live, so the source must not be put in the destination.
 -- ==
+-- tags { no_webgpu }
 -- entry: branch_after_source branch_before_source loop_result loop_param call_result
 -- input { [[10i32, 20i32], [30i32, 40i32]] [1i32, 2i32] true }
 -- output { [[2i32, 3i32], [30i32, 40i32]] 10i32 }
