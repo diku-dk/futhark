@@ -238,12 +238,13 @@ fwdLoop pat aux loop =
         val_pats' = val_pats <> zip saved_params empty_saved_array
     addStm $ Let pat' aux $ Loop val_pats' form body'
 
--- | Construct a loop value-pattern for the adjoint of the
--- given variable.
+-- | Construct a loop value-pattern for the adjoint of the given variable.  The
+-- parameter is consumed, and the adjoint may alias other adjoints, so the
+-- initial value is a copy.
 valPatAdj :: VName -> ADM (Param DeclType, SubExp)
 valPatAdj v = do
   v_adj <- adjVName v
-  init_adj <- lookupAdjVal v
+  init_adj <- copyIfArray =<< lookupAdjVal v
   t <- lookupType init_adj
   pure (Param mempty v_adj (toDecl t Consume), Var init_adj)
 
@@ -313,31 +314,27 @@ revLoop diffStms pat loop =
             (loop_params', loop_vals') = unzip val_pats'
             loop_vnames =
               LoopInfo
-                { loopRes = mapMaybe subExpResVName $ bodyResult body',
+                { loopRes = map patElemName $ patElems pat,
                   loopFree = namesToList $ freeIn loop'
                 }
 
         renameLoopTape $ M.fromList $ zip (map paramName loop_params) (map paramName loop_params')
 
-        forM_ (zip (bodyResult body') $ patElems pat) $ \(se_res, pe) ->
-          case subExpResVName se_res of
-            Just v -> setAdj v =<< lookupAdj (patElemName pe)
-            Nothing -> pure ()
-
         (i_subst, i_stms) <- reverseIndices loop'
 
         val_pat_adjs <- valPatAdjs loop_vnames
         let val_pat_adjs_list = concat val_pat_adjs
+            adj_params = map (paramName . fst)
 
         (loop_adjs, stms_adj) <- collectStms $
           localScope (scopeOfLoopForm form' <> scopeOfFParams (map fst val_pat_adjs_list <> loop_params')) $ do
             addStms i_stms
             (loop_adjs, stms_adj) <- collectStms $
               subAD $ do
-                zipWithM_
-                  (\val_pat v -> insAdj v (paramName $ fst val_pat))
-                  val_pat_adjs_list
-                  (concat loop_vnames)
+                zipWithM_ insAdj (loopFree loop_vnames) $
+                  adj_params (loopFree val_pat_adjs)
+                zipWithM_ updateSubExpAdj (map resSubExp $ bodyResult body') $
+                  adj_params (loopRes val_pat_adjs)
                 diffStms $ bodyStms body'
 
                 loop_res_adjs <- mapM (lookupAdjVal . paramName) loop_params'

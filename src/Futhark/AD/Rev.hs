@@ -31,14 +31,6 @@ patName :: Pat Type -> ADM VName
 patName (Pat [pe]) = pure $ patElemName pe
 patName pat = error $ "Expected single-element pattern: " ++ prettyString pat
 
-copyIfArray :: VName -> ADM VName
-copyIfArray v = do
-  v_t <- lookupType v
-  case v_t of
-    Array {} ->
-      letExp (baseName v <> "_copy") . BasicOp $ Replicate mempty (Var v)
-    _ -> pure v
-
 -- The vast majority of BasicOps require no special treatment in the
 -- forward pass and produce one value (and hence one adjoint).  We
 -- deal with that case here.

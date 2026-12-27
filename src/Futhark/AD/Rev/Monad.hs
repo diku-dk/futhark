@@ -28,6 +28,7 @@ module Futhark.AD.Rev.Monad
     insAdj,
     adjsReps,
     --
+    copyIfArray,
     copyConsumedArrsInStm,
     copyConsumedArrsInBody,
     addSubstitution,
@@ -328,6 +329,15 @@ insAdj v = setAdj v . AdjVal . Var
 
 adjVName :: VName -> ADM VName
 adjVName v = newVName (baseName v <> "_adj")
+
+-- | Copy the variable if it is an array.
+copyIfArray :: VName -> ADM VName
+copyIfArray v = do
+  v_t <- lookupType v
+  case v_t of
+    Array {} ->
+      letExp (baseName v <> "_copy") . BasicOp $ Replicate mempty (Var v)
+    _ -> pure v
 
 -- | Create copies of all arrays consumed in the given statement, and
 -- return statements which include copies of the consumed arrays.
