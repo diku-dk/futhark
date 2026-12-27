@@ -394,6 +394,31 @@ tests =
                     ]
         ),
       mkTest
+        "tests/indexfn/scatter_flags_oob.fut"
+        ( newNameFromString "k" >>= \k ->
+            newNameFromString "j" >>= \j -> pure $ \(i, m, shape, _) ->
+              let sum_km1 = sym2SoP $ Sum j (int2SoP 0) (sVar k .-. int2SoP 1) (Apply (Hole shape) [sVar j])
+               in [ IndexFn
+                      { shape = [[Forall i (Cat k (sHole m) sum_km1)]],
+                        body =
+                          cases
+                            [ (sVar i :== sum_km1, int2SoP 1),
+                              (sVar i :/= sum_km1, int2SoP 0)
+                            ]
+                      }
+                  ]
+        ),
+      mkTest
+        "tests/indexfn/scatter_flags_unknown_bounds.fut"
+        ( newNameFromString "j" >>= \j -> pure $ \(i, m, shape, uninterpreted) ->
+            let sum_mm1 = sym2SoP $ Sum j (int2SoP 0) (sHole m .-. int2SoP 1) (Apply (Hole shape) [sVar j])
+             in [ IndexFn
+                    { shape = [[Forall i (Iota sum_mm1)]],
+                      body = cases [(Bool True, sym2SoP $ Apply (Hole uninterpreted) [sHole i])]
+                    }
+                ]
+        ),
+      mkTest
         "tests/indexfn/segment_sum.fut"
         ( pure $ \(i, n, xs, flags) ->
             let xs_i = sym2SoP $ Apply (Hole xs) [sHole i]

@@ -1689,6 +1689,8 @@ scatterSc2 xs@(IndexFn [[Forall _ d_xs]] _) is@(IndexFn [[Forall k (Iota m)]] _)
         in_bounds
   printM 3 $ "answers " <> prettyStr in_bounds
   printM 3 $ "sanity  " <> prettyStr sanity_check
+  unless (isYes sanity_check) $
+    failMsg "scatterSc2: unable to show that each case is either in bounds or out of bounds"
   printM 3 $ "scatterSc2: is " <> prettyStr is
   -- Sort branches so that indices in the domain of xs come before out-of-bounds indices.
   let gs = L.sortOn fst $ zip in_bounds (guards is)
