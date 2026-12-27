@@ -34,7 +34,7 @@ import Language.Futhark.Core (VName (..), nameFromString, nameFromText)
 import Language.Futhark.Primitive
   ( BinOp (Add, FAdd, FMul, LogAnd, LogOr, Mul),
     CmpOp,
-    ConvOp (FPToSI, SIToFP),
+    ConvOp (BToF, FPConv, FPToSI, FToB, SExt, SIToFP),
     Overflow (OverflowWrap),
     PrimType (Bool, FloatType, IntType),
     PrimValue (BoolValue),
@@ -177,14 +177,19 @@ evalPrimExp m (FunExp fn p _) = do
   p' <- mapM (evalPrimExp m) p
   doOp' (OpFn fn) p'
 
--- Converts between an integer and a floating-point type, and leaves
--- any other value unchanged.  A builtin function may take an integer
--- argument while returning a float (ldexp), and then a tangent or
--- sensitivity must be converted between the argument type and the
--- return type, as for a type conversion.
+-- Converts a tangent or sensitivity to the given type, and leaves any
+-- other value unchanged.  A builtin function may take arguments of
+-- another type than its result (ldexp, isnan, popc), and then a
+-- tangent or sensitivity must be converted between the argument type
+-- and the return type, as the compiler does in Futhark.AD.Fwd and
+-- Futhark.AD.Rev.
 convertNum :: PrimType -> ADValue -> ADMonad ADValue
 convertNum t v =
   case (primValueType $ primitive v, t) of
+    (IntType from, IntType to) | from /= to -> doOp' (OpConv $ SExt from to) [v]
+    (FloatType from, FloatType to) | from /= to -> doOp' (OpConv $ FPConv from to) [v]
+    (Bool, FloatType to) -> doOp' (OpConv $ BToF to) [v]
+    (FloatType from, Bool) -> doOp' (OpConv $ FToB from) [v]
     (IntType from, FloatType to) -> doOp' (OpConv $ SIToFP from to) [v]
     (FloatType from, IntType to) -> doOp' (OpConv $ FPToSI from to) [v]
     _ -> pure v
