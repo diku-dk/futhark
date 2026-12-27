@@ -328,8 +328,10 @@ transformScrema pat w arrs form@(ScremaForm map_lam scans reds post_lam) = do
 
   post_arrs <- resultArray arrs post_ts
 
-  scanacc_params <- mapM (newParam "scanacc" . flip toDecl Observe) $ lambdaReturnType scan_lam
-  redout_params <- mapM (newParam "redout" . flip toDecl Observe) $ lambdaReturnType red_lam
+  scanacc_params <-
+    mapM (newParam "scanacc" . flip toDecl Observe) $ lambdaReturnType scan_lam
+  redout_params <-
+    mapM (newParam "redout" . flip toDecl Observe) $ lambdaReturnType red_lam
   out_params <- mapM (newParam "out" . flip toDecl Consume) post_ts
 
   arr_ts <- mapM lookupType arrs
