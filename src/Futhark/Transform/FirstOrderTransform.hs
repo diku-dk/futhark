@@ -183,71 +183,80 @@ transformFlatMap pat w arrs lam = do
           fromMaybe (error "transformFlatMap: malformed FlatMap.") $
             uncons lam_res
         (irreg_ys, reg_ys) = flatMapSplitValues lam ys
-    new_size <-
-      letSubExp "flatmap_new_size" . BasicOp $
-        BinOp (Add Int64 OverflowUndef) size k
-    grow <-
-      letSubExp "flatmap_grow" . BasicOp $
-        CmpOp (CmpSlt Int64) (Var (paramName cap_p)) new_size
+    new_size_v <-
+      letExp "flatmap_new_size" . BasicOp $
+        BinOp (Add Int64 OverflowWrap) size k
+    let new_size = Var new_size_v
+    size_ok <-
+      letSubExp "flatmap_size_ok" . BasicOp $
+        CmpOp (CmpSle Int64) size new_size
+    overflow_cert <-
+      letExp "flatmap_size_ok_cert" . BasicOp $
+        Assert size_ok $
+          ErrorMsg [ErrorString "flatmap: sum of segment sizes exceeds what can fit in an i64."]
+    do
+      grow <-
+        letSubExp "flatmap_grow" . BasicOp $
+          CmpOp (CmpSlt Int64) (Var (paramName cap_p)) new_size
 
-    -- New capacity: double it (but at least fit) when it overflows.
-    new_cap <-
-      letSubExp "flatmap_new_cap"
-        =<< eIf
-          (eSubExp grow)
-          ( buildBody_ $ do
-              doubled <-
-                letSubExp "doubled" . BasicOp $
-                  BinOp (Mul Int64 OverflowUndef) (Var (paramName cap_p)) (intConst Int64 2)
-              fmap (pure . subExpRes) . letSubExp "atleast" . BasicOp $
-                BinOp (SMax Int64) doubled new_size
-          )
-          (buildBody_ $ pure [subExpRes $ Var (paramName cap_p)])
-
-    let lowSlice t =
-          fullSlice t [DimSlice (intConst Int64 0) size (intConst Int64 1)]
-
-    -- Grow (and copy) each scratch buffer when necessary, then write the
-    -- new elements at the end.
-    scratch_res <- forM (zip3 scratch_ps irreg_ts irreg_ys) $ \(sp, et, ys_j) -> do
-      let full_t = arrayOfRow et new_cap
-      base <-
-        letExp "flatmap_grown"
+      -- New capacity: double it (but at least fit) when it overflows.
+      new_cap <-
+        letSubExp "flatmap_new_cap"
           =<< eIf
             (eSubExp grow)
             ( buildBody_ $ do
-                fresh <-
-                  letExp "flatmap_fresh" . BasicOp $
-                    Scratch (elemType full_t) (arrayDims full_t)
-                old_t <- lookupType $ paramName sp
-                copied <-
-                  letInPlace "flatmap_fresh" fresh (lowSlice full_t) $
-                    BasicOp (Index (paramName sp) (lowSlice old_t))
-                pure [varRes copied]
+                doubled <-
+                  letSubExp "doubled" . BasicOp $
+                    BinOp (Mul Int64 OverflowUndef) (Var (paramName cap_p)) (intConst Int64 2)
+                fmap (pure . subExpRes) . letSubExp "atleast" . BasicOp $
+                  BinOp (SMax Int64) doubled new_size
             )
-            ( buildBody_ $
-                fmap (pure . varRes) . letExp "flatmap_kept" $
-                  shapeCoerce (arrayDims full_t) (paramName sp)
-            )
-      letInPlace "flatmap_res" base (fullSlice full_t [DimSlice size k (intConst Int64 1)]) $
-        BasicOp (SubExp ys_j)
+            (buildBody_ $ pure [subExpRes $ Var (paramName cap_p)])
 
-    -- The segment's size and its offset (the running total before it).
-    shape' <-
-      letInPlace "flatmap_shape" (paramName shape_p) (fullSlice (paramType shape_p) [DimFix $ Var i]) $
-        BasicOp (SubExp k)
-    offset' <-
-      letInPlace "flatmap_offset" (paramName offset_p) (fullSlice (paramType offset_p) [DimFix $ Var i]) $
-        BasicOp (SubExp size)
+      let lowSlice t =
+            fullSlice t [DimSlice (intConst Int64 0) size (intConst Int64 1)]
 
-    -- The uniform results are simply written at this iteration's index.
-    reg_res <- forM (zip reg_ps reg_ys) $ \(rp, reg_y) ->
-      letInPlace "flatmap_reg" (paramName rp) (fullSlice (paramType rp) [DimFix $ Var i]) $
-        BasicOp (SubExp reg_y)
+      -- Grow (and copy) each scratch buffer when necessary, then write the
+      -- new elements at the end.
+      scratch_res <- forM (zip3 scratch_ps irreg_ts irreg_ys) $ \(sp, et, ys_j) -> do
+        let full_t = arrayOfRow et new_cap
+        base <-
+          letExp "flatmap_grown"
+            =<< eIf
+              (eSubExp grow)
+              ( buildBody_ $ do
+                  fresh <-
+                    letExp "flatmap_fresh" . BasicOp $
+                      Scratch (elemType full_t) (arrayDims full_t)
+                  old_t <- lookupType $ paramName sp
+                  copied <-
+                    letInPlace "flatmap_fresh" fresh (lowSlice full_t) $
+                      BasicOp (Index (paramName sp) (lowSlice old_t))
+                  pure [varRes copied]
+              )
+              ( buildBody_ $
+                  fmap (pure . varRes) . letExp "flatmap_kept" $
+                    shapeCoerce (arrayDims full_t) (paramName sp)
+              )
+        letInPlace "flatmap_res" base (fullSlice full_t [DimSlice size k (intConst Int64 1)]) $
+          BasicOp (SubExp ys_j)
 
-    pure $
-      subExpsRes [new_size, new_cap]
-        <> varsRes (shape' : offset' : scratch_res <> reg_res)
+      -- The segment's size and its offset (the running total before it).
+      shape' <-
+        letInPlace "flatmap_shape" (paramName shape_p) (fullSlice (paramType shape_p) [DimFix $ Var i]) $
+          BasicOp (SubExp k)
+      offset' <-
+        letInPlace "flatmap_offset" (paramName offset_p) (fullSlice (paramType offset_p) [DimFix $ Var i]) $
+          BasicOp (SubExp size)
+
+      -- The uniform results are simply written at this iteration's index.
+      reg_res <- forM (zip reg_ps reg_ys) $ \(rp, reg_y) ->
+        letInPlace "flatmap_reg" (paramName rp) (fullSlice (paramType rp) [DimFix $ Var i]) $
+          BasicOp (SubExp reg_y)
+
+      pure $
+        [SubExpRes (Certs [overflow_cert]) new_size, subExpRes new_cap]
+          <> varsRes (shape' : offset' : scratch_res <> reg_res)
 
   loop_res <- letTupExp "flatmap" $ Loop merge loop_form loop_body
   case (loop_res, patNames pat) of
