@@ -1518,20 +1518,8 @@ breakOnNaN inputs result
 breakOnNaN _ _ =
   pure ()
 
-getV :: PrimValue -> Maybe P.PrimValue
-getV (SignedValue x) = Just $ P.IntValue x
-getV (UnsignedValue x) = Just $ P.IntValue x
-getV (FloatValue x) = Just $ P.FloatValue x
-getV (BoolValue x) = Just $ P.BoolValue x
-
-putV :: P.PrimValue -> PrimValue
-putV (P.IntValue x) = SignedValue x
-putV (P.FloatValue x) = FloatValue x
-putV (P.BoolValue x) = BoolValue x
-putV P.UnitValue = BoolValue True
-
 getAD :: Value -> Maybe AD.ADValue
-getAD (ValuePrim v) = AD.Constant <$> getV v
+getAD (ValuePrim v) = Just $ AD.Constant $ getV v
 getAD (ValueAD d v) = Just $ AD.Variable d v
 getAD _ = Nothing
 
@@ -1884,7 +1872,7 @@ initialCtx =
       case fromTuple v of
         Just xs
           | Just vs <- mapM getPrim xs,
-            Just z <- putV <$> (f =<< mapM getV vs) -> do
+            Just z <- putV <$> f (map getV vs) -> do
               breakOnNaN vs z
               pure $ ValuePrim z
           | Just xs' <- mapM getAD xs,
@@ -2024,12 +2012,12 @@ initialCtx =
       | Just unop <- find ((s ==) . prettyText) P.allCmpOps =
           Just $ tbopDef (AD.OpCmp unop) $ \x y -> P.BoolValue <$> P.doCmpOp unop x y
       | Just cop <- find ((s ==) . prettyText) P.allConvOps =
-          Just $ unopDef [(getV, Just . putV, P.doConvOp cop, adUnOp $ AD.OpConv cop)]
+          Just $ unopDef [(Just . getV, Just . putV, P.doConvOp cop, adUnOp $ AD.OpConv cop)]
       | Just unop <- find ((s ==) . prettyText) P.allUnOps =
-          Just $ unopDef [(getV, Just . putV, P.doUnOp unop, adUnOp $ AD.OpUn unop)]
+          Just $ unopDef [(Just . getV, Just . putV, P.doUnOp unop, adUnOp $ AD.OpUn unop)]
       | Just (pts, _, f) <- M.lookup s P.primFuns =
           case length pts of
-            1 -> Just $ unopDef [(getV, Just . putV, f . pure, adUnOp $ AD.OpFn s)]
+            1 -> Just $ unopDef [(Just . getV, Just . putV, f . pure, adUnOp $ AD.OpFn s)]
             _ -> Just $ tupleOpDef (AD.OpFn s) f
       | "sign_" `T.isPrefixOf` s =
           Just $

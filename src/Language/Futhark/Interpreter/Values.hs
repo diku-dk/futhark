@@ -26,6 +26,8 @@ module Language.Futhark.Interpreter.Values
     toTuple,
 
     -- * Conversion
+    getV,
+    putV,
     fromDataValue,
     toDataValue,
     asByteString,
@@ -155,14 +157,10 @@ instance Show (Value m) where
   show (ValueLazyFFI shape _ os) = unwords ["ValueLazyFFI", show shape, "_", show os]
 
 instance Eq (Value m) where
-  ValuePrim (SignedValue x) == ValuePrim (SignedValue y) =
-    P.doCmpEq (P.IntValue x) (P.IntValue y)
-  ValuePrim (UnsignedValue x) == ValuePrim (UnsignedValue y) =
-    P.doCmpEq (P.IntValue x) (P.IntValue y)
-  ValuePrim (FloatValue x) == ValuePrim (FloatValue y) =
-    P.doCmpEq (P.FloatValue x) (P.FloatValue y)
-  ValuePrim (BoolValue x) == ValuePrim (BoolValue y) =
-    P.doCmpEq (P.BoolValue x) (P.BoolValue y)
+  x == y
+    | Just x' <- primalValue x,
+      Just y' <- primalValue y =
+        P.doCmpEq x' y'
   ValueArray _ x == ValueArray _ y = x == y
   ValueRecord x == ValueRecord y = x == y
   ValueSum _ n1 vs1 == ValueSum _ n2 vs2 = n1 == n2 && vs1 == vs2
@@ -189,11 +187,24 @@ prettyValueWith pprPrim = pprPrec 0
     pprElem v@ValueArray {} = pprPrec 0 v
     pprElem v = group $ pprPrec 0 v
 
+-- | Convert to a core primitive value.
+getV :: PrimValue -> P.PrimValue
+getV (SignedValue x) = P.IntValue x
+getV (UnsignedValue x) = P.IntValue x
+getV (FloatValue x) = P.FloatValue x
+getV (BoolValue x) = P.BoolValue x
+
+-- | Convert from a core primitive value, treating integers as signed.
 putV :: P.PrimValue -> PrimValue
 putV (P.IntValue x) = SignedValue x
 putV (P.FloatValue x) = FloatValue x
 putV (P.BoolValue x) = BoolValue x
 putV P.UnitValue = BoolValue True
+
+primalValue :: Value m -> Maybe P.PrimValue
+primalValue (ValuePrim v) = Just $ getV v
+primalValue (ValueAD _ v) = Just $ AD.varPrimal v
+primalValue _ = Nothing
 
 -- | Prettyprint value.
 prettyValue :: Value m -> Doc a
