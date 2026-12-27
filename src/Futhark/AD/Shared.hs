@@ -1,6 +1,8 @@
 -- | Various definitions used for both forward and reverse mode.
 module Futhark.AD.Shared
   ( vecPerm,
+    vecPermPast,
+    trivialVecPerm,
     asVName,
     mapNest,
     mkMap,
@@ -15,14 +17,29 @@ import Futhark.Construct
 import Futhark.IR.SOACS
 import Futhark.Tools
 
+-- | A permutation for transposing the vector shape past the next @k@
+-- dimensions.
+--
+-- That is, converts @[vec...][d_1]...[d_k][elem...]@ to
+-- @[d_1]...[d_k][vec...][elem...]@.
+vecPermPast :: (ArrayShape s) => Int -> Shape -> TypeBase s o -> [Int]
+vecPermPast k vec_shape t =
+  [r .. r + k - 1] ++ [0 .. r - 1] ++ [r + k .. arrayRank t - 1]
+  where
+    r = shapeRank vec_shape
+
 -- | A permutation for transposing the vector shape past the next dimension.
 --
 -- That is, converts @[vec...][d][elem...]@ to @[d][vec...][elem...]@.
 vecPerm :: (ArrayShape s) => Shape -> TypeBase s o -> [Int]
-vecPerm vec_shape t =
-  [shapeRank vec_shape]
-    ++ [0 .. shapeRank vec_shape - 1]
-    ++ [shapeRank vec_shape + 1 .. arrayRank t - 1]
+vecPerm = vecPermPast 1
+
+-- | Is moving the vector shape past other dimensions a no-op for a value of
+-- this type? It is when the vector shape is empty, when the value has no other
+-- dimensions, and for accumulators.
+trivialVecPerm :: Shape -> Type -> Bool
+trivialVecPerm vec_shape t =
+  vec_shape == mempty || arrayShape t == vec_shape || isAcc t
 
 asVName :: (MonadBuilder m) => SubExp -> m VName
 asVName (Var v) = pure v

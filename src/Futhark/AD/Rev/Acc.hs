@@ -210,12 +210,32 @@ import Control.Monad.Identity
 import Data.List ((\\))
 import Data.Maybe (isJust)
 import Futhark.AD.Rev.Monad
-import Futhark.AD.Shared (accAddLambda)
+import Futhark.AD.Shared (accAddLambda, vecPermPast)
 import Futhark.Builder
 import Futhark.IR.SOACS
 import Futhark.Tools
 import Futhark.Transform.Rename
 import Futhark.Util (chunks, takeLast)
+
+-- | Rearrange the adjoint of an accumulator with the given shape from the
+-- layout @[vec...][shape...]elem@ of array adjoints to the layout
+-- @[shape...][vec...]elem@ of accumulators.
+toAccLayout :: Shape -> VName -> ADM VName
+toAccLayout = accLayout id
+
+-- | The inverse of 'toAccLayout'.
+fromAccLayout :: Shape -> VName -> ADM VName
+fromAccLayout = accLayout rearrangeInverse
+
+accLayout :: ([Int] -> [Int]) -> Shape -> VName -> ADM VName
+accLayout f shape v = do
+  adj_shape <- askShape
+  if adj_shape == mempty
+    then pure v
+    else do
+      v_t <- lookupType v
+      letExp (baseName v <> "_tr") . BasicOp . Rearrange v . f $
+        vecPermPast (shapeRank shape) adj_shape v_t
 
 -- | Transform updates on accumulators matching the given certificates into
 -- updates that write provided zero values.
@@ -318,9 +338,8 @@ diffWithAcc ops pat aux inputs lam m = do
   returnSweepCode $ do
     adj_shape <- askShape
     adjs <- mapM lookupAdj $ patNames pat
-    -- Transpose the accumulator result adjoints from [vec...][shape...]elem
-    -- to [shape...][vec...]elem, matching the internal accumulator layout.
-    adjs' <- transposeAdjs adj_shape adjs
+    let (acc_adjs, other_adjs) = splitAt n_arrs adjs
+    adjs' <- (<> other_adjs) <$> zipWithM toAccLayoutAdj arr_shapes acc_adjs
     lam' <- renameLambda lam
     -- Update the lambda's accumulator parameter types to reflect vectorised
     -- element types BEFORE differentiation, so that lookupAdj on Acc variables
@@ -340,47 +359,24 @@ diffWithAcc ops pat aux inputs lam m = do
     raw_adjs <-
       letTupExp "with_acc_contrib" . WithAcc inputs' $
         zeroOutUpdates (zip certs inputs_zeroes) lam''
-    -- The accumulator results have shape [shape...][vec...]elem. Transpose
-    -- back to [vec...][shape...]elem for the adjoint.
-    let n_arrs = sum lengths
-        (arr_adjs, free_adjs) = splitAt n_arrs raw_adjs
-    arr_adjs' <- zipWithM (transposeAccResult adj_shape) (map (\(s, _, _) -> s) inputs) arr_adjs
-    zipWithM_ insAdj arrs arr_adjs'
+    let (arr_adjs, free_adjs) = splitAt n_arrs raw_adjs
+    zipWithM_ insAdj arrs =<< zipWithM fromAccLayout arr_shapes arr_adjs
     zipWithM_ insAdj free_vars' free_adjs
   where
     n_inputs = length inputs
     lengths = map (\(_, as, _) -> length as) inputs
+    n_arrs = sum lengths
     arrs = concatMap (\(_, as, _) -> as) inputs
+    arr_shapes = concatMap (\(shape, as, _) -> map (const shape) as) inputs
     hasOperator (_, _, op) = isJust op
 
-    -- Transpose the accumulator-related adjoints from [vec...][shape...]elem
-    -- to [shape...][vec...]elem. Non-accumulator adjs are left unchanged.
-    transposeAdjs :: Shape -> [Adj] -> ADM [Adj]
-    transposeAdjs adj_sh adjs
-      | adj_sh == mempty = pure adjs
-      | otherwise = do
-          let n_arrs = sum lengths
-              (acc_adjs, other_adjs) = splitAt n_arrs adjs
-          acc_adjs' <- mapM transposeAdj acc_adjs
-          pure $ acc_adjs' ++ other_adjs
-
-    transposeAdj :: Adj -> ADM Adj
-    transposeAdj adj = do
-      v <- adjVal adj
-      v' <- vecToInner v
-      pure $ AdjVal $ Var v'
-
-    -- Transpose [shape...][vec...][elem...] to [vec...][shape...][elem...]
-    transposeAccResult :: Shape -> Shape -> VName -> ADM VName
-    transposeAccResult adj_sh shape v
-      | adj_sh == mempty = pure v
-      | otherwise = do
-          v_t <- lookupType v
-          let r = shapeRank adj_sh
-              s = shapeRank shape
-              total = arrayRank v_t
-              perm = [s .. s + r - 1] ++ [0 .. s - 1] ++ [s + r .. total - 1]
-          letExp (baseName v <> "_tr") $ BasicOp $ Rearrange v perm
+    -- The adjoint is materialised only in vector mode, where its layout
+    -- changes.
+    toAccLayoutAdj shape adj = do
+      adj_shape <- askShape
+      if adj_shape == mempty
+        then pure adj
+        else AdjVal . Var <$> (toAccLayout shape =<< adjVal adj)
 
     renameInputLambda adj_sh as_adj (shape, as, op) = do
       -- Compute element types with vectorised dimensions included.
@@ -391,9 +387,7 @@ diffWithAcc ops pat aux inputs lam m = do
       -- of the accumulator inside the lambda (see Note [Adjoints of
       -- accumulators]), so it must remain readable there. Hence the copy.
       as' <- mapM (letExp "acc_adj_init" . BasicOp . Replicate mempty . Var <=< adjVal) as_adj
-      -- Transpose adjoints from [vec...][shape...]elem to [shape...][vec...]elem
-      -- so they match the accumulator layout.
-      as'' <- mapM vecToInner as'
+      as'' <- mapM (toAccLayout shape) as'
       -- 'zeroOutUpdates' makes the primal updates write zeroes. For a
       -- scatter-like accumulator that overwrites the cell, this is what we
       -- want. An accumulator with a combining operator does not overwrite, so

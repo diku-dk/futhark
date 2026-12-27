@@ -600,21 +600,35 @@ locallyNonvector e m = do
     then m
     else do
       -- We map over all adjoints of free variables in 'e'. To avoid clutter, we
-      -- only consider those that actually have known nonzero adjoints.
+      -- only consider those that actually have known nonzero adjoints. We
+      -- cannot index/slice accumulators, so each adjoint that is an accumulator
+      -- is instead hidden inside the map, and what the map computes for it is
+      -- added to it afterwards. An alternative solution would be to allow a
+      -- kind of "sub-accumulator", where a leading index (in this case a vector
+      -- index) is added to every update. This would be a less local change, so
+      -- it has not been done for now, although it means we construct full dense
+      -- adjoints for these. We may want to revisit this in the future.
       e_adjs <- filterM knownAdjoint e_free
-      e_adjs_vals <- mapM lookupAdjVal e_adjs
-      e_free_adjs <- mkMap "nonvec_adj" adj_shape e_adjs_vals $ \e_adjs_vals' -> do
-        zipWithM_ insAdj e_adjs e_adjs_vals'
-        local (\env -> env {envAdjShape = mempty}) m
-        mapM lookupAdjVal e_free
-      zipWithM_ insAdj e_free e_free_adjs
+      acc_adjs <- filterM accAdjoint e_adjs
+      let arr_adjs = filter (`notElem` acc_adjs) e_adjs
+      arr_adjs_vals <- mapM lookupAdjVal arr_adjs
+      e_free_adjs <- mkMap "nonvec_adj" adj_shape arr_adjs_vals $ \arr_adjs_vals' -> do
+        zipWithM_ insAdj arr_adjs arr_adjs_vals'
+        noAdjsFor (namesFromList acc_adjs)
+          . local (\env -> env {envAdjShape = mempty})
+          $ m >> mapM lookupAdjVal e_free
+      forM_ (zip e_free e_free_adjs) $ \(v, v_adj) ->
+        if v `elem` acc_adjs then updateAdj v v_adj else insAdj v v_adj
   where
     e_free = namesToList $ freeIn e
+
     knownAdjoint v = do
       v_adj <- lookupAdj v
       pure $ case v_adj of
         AdjZero {} -> False
         _ -> True
+
+    accAdjoint v = isAcc <$> (lookupType =<< lookupAdjVal v)
 
 -- | Note that these accumulator certificates belong to accumulators that have
 -- a combining operator, for the duration of the action.

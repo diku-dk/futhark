@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * A case where `#[flattening(sequentialise_nonuniform)]` could produce code
   leading to a compiler crash. (#2649)
 
+* Various vector AD bugs (`jmp`/`mjp`).
+
 ## [1.0.1]
 
 ### Added

@@ -11,7 +11,7 @@ import Data.Bifunctor (first, second)
 import Data.Either (rights)
 import Data.Maybe (catMaybes)
 import Futhark.AD.Rev.Monad
-import Futhark.AD.Shared (accAddLambda, asVName, vecPerm)
+import Futhark.AD.Shared (accAddLambda, asVName, trivialVecPerm, vecPerm)
 import Futhark.Analysis.PrimExp.Convert
 import Futhark.Builder
 import Futhark.IR.SOACS
@@ -84,7 +84,7 @@ pushAdjShape :: VName -> ADM VName
 pushAdjShape v = do
   adj_shape <- askShape
   v_t <- lookupType v
-  if adj_shape == mempty || arrayShape v_t == adj_shape || isAcc v_t
+  if trivialVecPerm adj_shape v_t
     then pure v
     else do
       let perm = vecPerm adj_shape v_t
@@ -94,7 +94,7 @@ popAdjShape :: VName -> ADM VName
 popAdjShape v = do
   adj_shape <- askShape
   v_t <- lookupType v
-  if adj_shape == mempty || arrayShape v_t == adj_shape || isAcc v_t
+  if trivialVecPerm adj_shape v_t
     then pure v
     else do
       let perm = rearrangeInverse $ vecPerm adj_shape v_t
@@ -236,11 +236,12 @@ vjpMap ops res_adjs _ w map_lam as
       let adjs_for = map paramName (lambdaParams map_lam) ++ free
           adjs_ts = map paramType (lambdaParams map_lam) ++ free_ts
 
+      adj_shape <- askShape
       let oneHot res_i adj_v = zipWith f [0 :: Int ..] $ lambdaReturnType map_lam
             where
               f j t
                 | res_i == j = adj_v
-                | otherwise = AdjZero (arrayShape t) (elemType t)
+                | otherwise = AdjZero (adj_shape <> arrayShape t) (elemType t)
           -- Values for the out-of-bounds case does not matter, as we will
           -- be writing to an out-of-bounds index anyway, which is ignored.
           ooBounds adj_i = subAD . buildRenamedBody $ do
@@ -322,7 +323,7 @@ vjpMap ops pat_adj aux w map_lam as = returnSweepCode $ do
   mapReturnSweep ops aux (w, as) map_lam' extra mkAdjs $ \param_contribs ->
     forM_ (zip3 param_ts as param_contribs) $ \(param_t, a, param_contrib) ->
       case param_t of
-        Acc {} -> freeContrib w a =<< popAdjShape param_contrib -- CHECKME
+        Acc {} -> freeContrib w a param_contrib
         _ -> updateAdj a =<< popAdjShape param_contrib
 
 -- | Perform VJP on a FlatMap.  The 'Adj' list is the adjoints of the results of

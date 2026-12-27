@@ -309,7 +309,7 @@ basicFwd pat aux op = do
         else do
           pat_tan_tr <- letExp "pat_tan_tr" $ BasicOp $ ArrayLit ses_tan $ t `arrayOfShape` tan_shape
           pat_tan_tr_t <- lookupType pat_tan_tr
-          let perm = vecPerm tan_shape pat_tan_tr_t
+          let perm = rearrangeInverse $ vecPerm tan_shape pat_tan_tr_t
           addStm $ Let pat_tan aux $ BasicOp $ Rearrange pat_tan_tr perm
     UnOp unop x -> do
       let t = unOpType unop
@@ -339,7 +339,13 @@ basicFwd pat aux op = do
       dims <- shapeDims <$> askShape
       arr_tan <- tangent arr
       let slice' = Slice $ map sliceDim dims <> unSlice slice
-      addStm $ Let pat_tan aux $ BasicOp $ Index arr_tan slice'
+      if null dims || not (null (sliceDims slice))
+        then addStm $ Let pat_tan aux $ BasicOp $ Index arr_tan slice'
+        else do
+          -- The tangent slice must be copied, because we might be updating the
+          -- full tangent with an in-place update later.
+          x_tan <- auxing aux $ letExp "index_tan" $ BasicOp $ Index arr_tan slice'
+          addStm $ Let pat_tan aux $ BasicOp $ Replicate mempty $ Var x_tan
     Update safety arr slice se -> do
       dims <- shapeDims <$> askShape
       arr_tan <- tangent arr
@@ -409,7 +415,7 @@ fwdFlatMapLambda (Lambda params rettype body) = do
     pullExtDim (t, res@(SubExpRes cs se), t_tan)
       | flatMapNonuniform t = do
           tan_shape <- askShape
-          v <- pushTanShape =<< asVName se
+          v <- pushTanShape 1 =<< asVName se
           pure
             ( SubExpRes cs $ Var v,
               rearrangeType (vecPerm tan_shape t_tan) t_tan
@@ -467,55 +473,63 @@ fwdStreamLambda num_accs (Lambda params _ body) = do
 
     -- Put the chunk size back in the outermost position.
     trMapResTan (SubExpRes cs ~(Var v)) =
-      SubExpRes cs . Var <$> pushTanShape v
+      SubExpRes cs . Var <$> pushTanShape 1 v
 
-pushTanShape :: VName -> ADM VName
-pushTanShape v = do
+-- | Move the vector dimensions of a tangent past the given number of outer
+-- dimensions.
+pushTanShape :: Int -> VName -> ADM VName
+pushTanShape k v = do
   tan_shape <- askShape
   v_t <- lookupType v
-  if tan_shape == mempty || arrayShape v_t == tan_shape || isAcc v_t
+  if trivialVecPerm tan_shape v_t
     then pure v
     else do
-      let perm = vecPerm tan_shape v_t
+      let perm = vecPermPast k tan_shape v_t
       letExp (baseName v <> "_tr") $ BasicOp $ Rearrange v perm
 
-soacInputsWithTangents :: [VName] -> ADM [VName]
-soacInputsWithTangents xs = do
-  xs_tans <- mapM (pushTanShape <=< tangent) xs
+-- | The arrays interleaved with their tangents, for a SOAC that iterates over
+-- the given number of outer dimensions of the arrays.
+soacInputsWithTangents :: Int -> [VName] -> ADM [VName]
+soacInputsWithTangents k xs = do
+  xs_tans <- mapM (pushTanShape k <=< tangent) xs
   pure $ interleave xs xs_tans
 
--- | Add tangents to the pattern of a SOAC. The SOAC produces the tangents of
--- array results with the vector dimension innermost, non-reduction results are
--- bound to fresh names, which are then returned along with the patterns they
--- must be transposed into.
-soacResPat :: Int -> Pat Type -> ADM (Pat Type, [(Pat Type, VName)])
-soacResPat red_res (Pat pes) = do
+-- | Add tangents to the pattern of a SOAC. The SOAC produces the tangent of
+-- each result with the vector dimensions after the given number of outer
+-- dimensions. The tangents for which that number is not zero are bound to
+-- fresh names, which are returned along with the patterns they must be
+-- rearranged into by 'bindSoacTans'.
+soacResPat :: [Int] -> Pat Type -> ADM (Pat Type, [(Pat Type, VName, [Int])])
+soacResPat ks (Pat pes) = do
   pes_tan <- mapM newTan pes
-  bimap (Pat . interleave pes) mconcat . unzip <$> zipWithM tweakPatElem [0 ..] pes_tan
+  bimap (Pat . interleave pes) mconcat . unzip <$> zipWithM tweakPatElem ks pes_tan
   where
-    tweakPatElem i pe@(PatElem v v_t) = do
+    tweakPatElem k pe@(PatElem v v_t) = do
       tan_shape <- askShape
-      if i < red_res || tan_shape == mempty || arrayShape v_t == tan_shape || isAcc v_t
+      if k == 0 || trivialVecPerm tan_shape v_t
         then pure (pe, [])
         else do
-          let perm = vecPerm tan_shape v_t
+          let perm = vecPermPast k tan_shape v_t
           v' <- newName v
-          pure (PatElem v' $ rearrangeType perm v_t, [(Pat [pe], v')])
+          pure
+            ( PatElem v' $ rearrangeType perm v_t,
+              [(Pat [pe], v', rearrangeInverse perm)]
+            )
+
+bindSoacTans :: [(Pat Type, VName, [Int])] -> ADM ()
+bindSoacTans = mapM_ $ \(pat, v, perm) -> letBind pat $ BasicOp $ Rearrange v perm
 
 fwdSOAC :: Pat Type -> StmAux () -> SOAC SOACS -> ADM ()
 fwdSOAC pat aux (Screma size xs (ScremaForm f scs reds post_lam)) = do
-  (pat', to_transpose) <- soacResPat (redResults reds) pat
-  xs' <- soacInputsWithTangents xs
+  (pat', to_transpose) <-
+    soacResPat (replicate (redResults reds) 0 <> repeat 1) pat
+  xs' <- soacInputsWithTangents 1 xs
   f' <- fwdLambda f
   scs' <- mapM fwdScan scs
   reds' <- mapM fwdRed reds
   post_lam' <- fwdLambda post_lam
   addStm $ Let pat' aux $ Op $ Screma size xs' $ ScremaForm f' scs' reds' post_lam'
-  tan_shape <- askShape
-  forM_ to_transpose $ \(rpat, v) -> do
-    v_t <- lookupType v
-    let perm = rearrangeInverse $ vecPerm tan_shape v_t
-    letBind rpat $ BasicOp $ Rearrange v perm
+  bindSoacTans to_transpose
   where
     zeroTans lam =
       mapM (letSubExp "zero" . zeroExp <=< tanType) $ lambdaReturnType lam
@@ -540,26 +554,25 @@ fwdSOAC pat aux (Screma size xs (ScremaForm f scs reds post_lam)) = do
             redNeutral = redNeutral red `interleave` neutral_tans
           }
 fwdSOAC pat aux (Stream size xs accs lam) = do
-  pat' <- bundleNewPat pat
+  (pat', to_transpose) <-
+    soacResPat (replicate (length accs) 0 <> repeat 1) pat
   lam' <- fwdStreamLambda (length accs) lam
-  xs' <- soacInputsWithTangents xs
+  xs' <- soacInputsWithTangents 1 xs
   accs_tan <- mapM (letSubExp "zero" . zeroExp <=< tanType <=< subExpType) accs
   let accs' = interleave accs accs_tan
   addStm $ Let pat' aux $ Op $ Stream size xs' accs' lam'
+  bindSoacTans to_transpose
 fwdSOAC pat aux (Hist w arrs ops bucket_fun) = do
   -- TODO: this is probably not very efficient in the vector case as we end up
   -- with a dreadful update operator that involves arrays.
-  (pat', to_transpose) <- soacResPat 0 pat
+  (pat', to_transpose) <- soacResPat (concatMap opRanks ops) pat
   ops' <- mapM fwdHist ops
   bucket_fun' <- fwdHistBucket bucket_fun
-  arrs' <- soacInputsWithTangents arrs
+  arrs' <- soacInputsWithTangents 1 arrs
   addStm $ Let pat' aux $ Op $ Hist w arrs' ops' bucket_fun'
-  tan_shape <- askShape
-  forM_ to_transpose $ \(rpat, v) -> do
-    v_t <- lookupType v
-    let perm = rearrangeInverse $ vecPerm tan_shape v_t
-    letBind rpat $ BasicOp $ Rearrange v perm
+  bindSoacTans to_transpose
   where
+    opRanks op = replicate (length (histDest op)) (shapeRank (histShape op))
     n_indices = sum $ map (shapeRank . histShape) ops
     fwdBodyHist (Body _ stms res) = buildBody_ $ do
       mapM_ fwdStm stms
@@ -571,7 +584,7 @@ fwdSOAC pat aux (Hist w arrs ops bucket_fun) = do
 
     fwdHist :: HistOp SOACS -> ADM (HistOp SOACS)
     fwdHist (HistOp shape rf dest nes op) = do
-      dest' <- soacInputsWithTangents dest
+      dest' <- soacInputsWithTangents (shapeRank shape) dest
       nes_tan <- mapM (letSubExp "zero" . zeroExp <=< tanType) $ lambdaReturnType op
       op' <- fwdLambda op
       pure $
@@ -591,16 +604,12 @@ fwdSOAC pat aux (WithVJP args lam _) = do
 fwdSOAC (Pat pes) aux (FlatMap w arrs lam) = do
   -- We do not bother to create tangents for the metadata part of the result.
   let (meta_pes, val_pes) = splitAt 4 pes
-  (Pat val_pes', to_transpose) <- soacResPat 0 $ Pat val_pes
+  (Pat val_pes', to_transpose) <- soacResPat (repeat 1) $ Pat val_pes
   let pat' = Pat $ meta_pes <> val_pes'
-  arrs' <- soacInputsWithTangents arrs
+  arrs' <- soacInputsWithTangents 1 arrs
   lam' <- fwdFlatMapLambda lam
   addStm $ Let pat' aux $ Op $ FlatMap w arrs' lam'
-  tan_shape <- askShape
-  forM_ to_transpose $ \(rpat, v) -> do
-    v_t <- lookupType v
-    let perm = rearrangeInverse $ vecPerm tan_shape v_t
-    letBind rpat $ BasicOp $ Rearrange v perm
+  bindSoacTans to_transpose
 fwdSOAC _ _ JVP {} =
   error "fwdSOAC: nested JVP not allowed."
 fwdSOAC _ _ VJP {} =

@@ -214,14 +214,8 @@ diffBasicOp pat aux e m =
     Scratch {} ->
       void $ commonBasicOp pat aux e m
     --
-    Iota n _ _ t -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      returnSweepCode $ do
-        ne <- letSubExp "zero" $ zeroExp $ Prim $ IntType t
-        lam <- addLambda $ Prim $ IntType t
-        reduce <- reduceSOAC [Reduce Commutative lam [ne]]
-        updateSubExpAdj n
-          =<< letExp "iota_contrib" (Op $ Screma n [pat_adj] reduce)
+    Iota {} ->
+      void $ commonBasicOp pat aux e m
     --
     Update safety arr slice v -> do
       (_pat_v, pat_adj) <- commonBasicOp pat aux e m
