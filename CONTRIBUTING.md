@@ -56,3 +56,11 @@ following constraints.
 
 3. Fully automated contributions are not welcome. We can run AI-fuzzers
    ourselves, when and if we have the time to deal with the findings.
+
+4. Contributions are only welcome from people with some kind of interest in the
+   project. This does not mean that you commit to further contributions, or that
+   you actually program in Futhark. It means we are not interested in drive-by
+   contributions from people searching for open GitHub issues. Ideally, put just
+   two words in your PR or issue that tell us what you are using Futhark for, so
+   we have the incentive to spend human time and effort on evaluating your
+   contribution.
