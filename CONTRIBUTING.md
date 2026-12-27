@@ -59,8 +59,9 @@ following constraints.
 
 4. Contributions are only welcome from people with some kind of interest in the
    project. This does not mean that you commit to further contributions, or that
-   you actually program in Futhark. It means we are not interested in drive-by
-   contributions from people searching for open GitHub issues. Ideally, put just
-   two words in your PR or issue that tell us what you are using Futhark for, so
-   we have the incentive to spend human time and effort on evaluating your
-   contribution.
+   you even program in Futhark. It is supposed to be a *low bar*. It just means
+   we are not interested in drive-by contributions from people searching for
+   open GitHub issues. Ideally, put a couple of words in your PR or issue that
+   tell us what you are using Futhark for, or why you think the project is
+   interesting and/or useful to you, so we have the incentive to spend human
+   time and effort on evaluating your contribution.
