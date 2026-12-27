@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * An edge case in fusion involing both `scan` and `reduce` could crash the
   compiler.
 
+* A case where `#[flattening(sequentialise_nonuniform)]` could produce code
+  leading to a compiler crash. (#2649)
+
 ## [1.0.1]
 
 ### Added

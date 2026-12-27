@@ -430,8 +430,8 @@ groupStms dist_stm_is_parallel body_res ds' =
         p Seq.:<| ps ->
           scalar_grouped <> (p Seq.<| groupStms dist_stm_is_parallel body_res ps)
 
---  we should probably sort the DistStms first and we should assume they are sorted
--- and then given to this function.
+-- This classification could be improved if we reordered the statements first to
+-- produce smaller groups.
 classifyStms :: DistIrregularity -> FunHasParallelism -> Result -> DistStms -> DistStms
 classifyStms irreg_mode funHasParallelism body_res = classify
   where
@@ -491,16 +491,16 @@ classifyStms irreg_mode funHasParallelism body_res = classify
     -- contain profitable parallelism, because a sequentially executed scalar
     -- group cannot handle their sizes:
     --
-    -- (1) Statements whose irregular results are used outside the scalar
-    --     group (by the body result, or transitively by another distributed
-    --     statement), as arrays produced by sequentially executed groups
-    --     must be regular.
+    -- (1) Statements whose irregular results are used outside their scalar
+    --     group (by the body result or by any statement outside the group).
+    --     This is because arrays produced by sequentially executed groups must
+    --     be regular.
     --
     -- (2) Compound statements (e.g. loops) with irregular results, even
-    --     internally used ones: they contain allocations of nonuniform size
-    --     that only flattening can handle, while a basic operation can
-    --     reasonably be executed sequentially by a single thread when its
-    --     result stays internal. This criterion does not apply under
+    --     internally used ones. This is because these contain allocations of
+    --     nonuniform size that only flattening can handle, while a basic
+    --     operation can reasonably be executed sequentially by a single thread
+    --     when its result stays internal. This criterion does not apply under
     --     'SequentialiseIrregularAll', which is only imposed on user request,
     --     and may result in non-compileable code due to impossible memory
     --     expansion.
@@ -508,32 +508,29 @@ classifyStms irreg_mode funHasParallelism body_res = classify
     -- (3) Statements with sizes bound inside their own sequential control
     --     flow ('stmHasNonuniformInside').
     --
-    -- The initial set of forced statements may be seeded with the statements
-    -- already known to be distributed, such that irregular arrays they consume
-    -- are also distributed.
+    -- The initial set of forced statements is seeded with the statements
+    -- already known to be distributed, as these determine the scalar groups.
     mustDistribute seed ds = fixpoint seed
       where
-        body_res_names = freeIn body_res
         irregularResults stm =
           filter (not . isRegularDistResult) $ distStmResult stm
-        forcedTags forced =
-          S.fromList
-            [rt | stm <- S.toList forced, (_, DistInput rt _) <- distStmInputs stm]
+        escapingTags forced =
+          S.fromList . map distResTag $
+            concatMap irregularResults . filter isScalarGroup . toList $
+              groupStms (`S.member` forced) body_res ds
+        isScalarGroup (DistStm _ _ ScalarStm {}) = True
+        isScalarGroup _ = False
         compoundIrregular stm =
           irreg_mode /= SequentialiseIrregularAll
             && not (isBasicOpDistStm stm)
             && not (null (irregularResults stm))
-        isForced forced stm =
+        isForced escaping stm =
           compoundIrregular stm
             || distStmHasNonuniformInside stm
-            || any
-              ( \r ->
-                  distResName r `nameIn` body_res_names
-                    || distResTag r `S.member` forcedTags forced
-              )
-              (irregularResults stm)
+            || any ((`S.member` escaping) . distResTag) (irregularResults stm)
         fixpoint forced =
-          let forced' = seed <> S.fromList (filter (isForced forced) $ toList ds)
+          let escaping = escapingTags forced
+              forced' = forced <> S.fromList (filter (isForced escaping) $ toList ds)
            in if forced' == forced then forced else fixpoint forced'
 
 -- | A result is external if it is used by a subsequent t'DistStm' or by the body
