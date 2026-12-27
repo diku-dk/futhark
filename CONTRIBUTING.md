@@ -39,3 +39,20 @@
 
 * Ask any question about the code base on Gitter or IRC (#futhark on
   Libera.Chat).  Please don't open GitHub issues just to ask questions.
+
+### AI-assisted contributions
+
+Contributions made with the assistance of AI tools are accepted under the
+following constraints.
+
+1. Disclose that you have used AI tools. You do not need to specify models,
+   harnesses, or prompts, merely whether AI has been involved in nontrivial
+   ways. Do not put this information in commit messages, only in issue or pull
+   request description.
+
+2. A human must take full responsibility for the contribution, and must fully
+   understand the contribution. This implies that an AI tool cannot be a
+   coauthor, so do not make them coauthors of your commits.
+
+3. Fully automated contributions are not welcome. We can run AI-fuzzers
+   ourselves, when and if we have the time to deal with the findings.
