@@ -395,6 +395,8 @@ fuseStreamHelper
   outPairs
   (SOAC.Stream w2 inp2_arr nes2 lam2)
   (SOAC.Stream _ inp1_arr nes1 lam1) = do
+    let unfus_accs = take (length nes1) outVars
+    guard $ all (`notElem` map SOAC.inputArray inp2_arr) unfus_accs
     -- very similar to redomap o redomap composition, but need
     -- to remove first the `chunk' parameters of streams'
     -- lambdas and put them in the resulting stream lambda.
@@ -418,7 +420,6 @@ fuseStreamHelper
             nes2
             inp2_arr
         res_lam'' = res_lam' {lambdaParams = chunk1 : lambdaParams res_lam'}
-        unfus_accs = take (length nes1) outVars
         unfus_arrs = filter (`notElem` unfus_accs) $ filter (`nameIn` unfus_set) outVars
     pure
       ( unfus_accs ++ out_kernms ++ unfus_arrs,

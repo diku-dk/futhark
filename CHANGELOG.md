@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * In rare cases, invalid results for a segmented histogram fused with a `map`
   that requires memory allocation.
 
+* An edge case in fusion involing both `scan` and `reduce` could crash the
+  compiler.
+
 ## [1.0.1]
 
 ### Added
