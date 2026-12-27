@@ -337,12 +337,11 @@ vFuseNodeT
 --   the withAcc---when the following are not part of withAcc's accumulators:
 --    1. the in-dependencies of the soac and
 --    2. the result of the soac
---  Note that the soac result is allowed to be part of the `infusible`
---    for as long as it is returned by the withAcc. If `infusible` is empty
---    then the extranous result will be simplified away.
+--  The withAcc returns those results of the soac that are used elsewhere
+--    (`infusible`).
 vFuseNodeT
   edges
-  _infusible
+  infusible
   (SoacNode ots1 pat1 soac@(H.Screma _w _form _s_inps) aux1, _is1, os1)
   (StmNode (Let pat2 aux2 (WithAcc w_inps lam0)), _os2)
     | ots1 == mempty,
@@ -352,15 +351,16 @@ vFuseNodeT
       soac_indep_nms <- map getName os1,
       all (`notNameIn` wacc_cons_nms) (soac_indep_nms ++ soac_prod_nms) = do
         lam <- fst <$> doFusionInLambda lam0
+        let pat1_used = filter ((`elem` infusible) . patElemName) $ patElems pat1
         bdy' <-
           runBodyBuilder $ inScopeOf lam $ do
             soac' <- H.toExp soac
             addStm $ Let pat1 aux1 soac'
             lam_res <- bodyBind $ lambdaBody lam
-            let pat1_res = map (SubExpRes (Certs []) . Var) soac_prod_nms
+            let pat1_res = map (SubExpRes (Certs []) . Var . patElemName) pat1_used
             pure $ lam_res ++ pat1_res
-        let lam_ret_tp = lambdaReturnType lam ++ map patElemType (patElems pat1)
-            pat = Pat $ patElems pat2 ++ patElems pat1
+        let lam_ret_tp = lambdaReturnType lam ++ map patElemType pat1_used
+            pat = Pat $ patElems pat2 ++ pat1_used
         lam' <- renameLambda $ lam {lambdaBody = bdy', lambdaReturnType = lam_ret_tp}
         -- see if bringing the map inside the scatter has actually benefitted fusion
         (lam'', success) <- doFusionInLambda lam'
