@@ -98,7 +98,8 @@ import Futhark.Util.Pretty qualified as PP
 -- | A single, simple transformation.  If you want several, don't just
 -- create a list, use t'ArrayTransforms' instead.
 data ArrayTransform
-  = -- | A permutation of an otherwise valid input.
+  = -- | A permutation of an otherwise valid input. A permutation shorter
+    -- than the rank of the array leaves the remaining dimensions in place.
     Rearrange (StmAux ()) [Int]
   | -- | A reshaping of an otherwise valid input.
     Reshape (StmAux ()) (NewShape SubExp)
@@ -224,7 +225,10 @@ identityTransform _ = False
 
 combineTransforms :: ArrayTransform -> ArrayTransform -> Maybe ArrayTransform
 combineTransforms (Rearrange cs2 perm2) (Rearrange cs1 perm1) =
-  Just $ Rearrange (cs1 <> cs2) $ perm2 `rearrangeCompose` perm1
+  Just $ Rearrange (cs1 <> cs2) $ pad perm2 `rearrangeCompose` pad perm1
+  where
+    n = max (length perm1) (length perm2)
+    pad perm = perm ++ [length perm .. n - 1]
 combineTransforms _ _ = Nothing
 
 -- | Given an expression, determine whether the expression represents
