@@ -139,7 +139,7 @@ static inline varying uint64 make_varying(varying uint64 x) { return x; }
 
 // Redirect atomic operations to the relevant ISPC overloads.
 #define __atomic_fetch_add(x,y,z) atomic_add_global(x,make_varying(y))
-#define __atomic_fetch_sub(x,y,z) atomic_sub_global(x,make_varying(y))
+#define __atomic_fetch_sub(x,y,z) atomic_subtract_global(x,make_varying(y))
 #define __atomic_fetch_and(x,y,z) atomic_and_global(x,make_varying(y))
 #define __atomic_fetch_or(x,y,z) atomic_or_global(x,make_varying(y))
 #define __atomic_fetch_xor(x,y,z) atomic_xor_global(x,make_varying(y))
