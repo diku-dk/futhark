@@ -25,6 +25,7 @@ import Data.Map.Strict qualified as M
 import Data.Maybe
 import Futhark.Analysis.Alias qualified as Alias
 import Futhark.IR qualified as AST
+import Futhark.IR.Aliases (CanBeAliased (..))
 import Futhark.IR.Prop.Aliases
 import Futhark.IR.SOACS
 import Futhark.MonadFreshNames
@@ -349,7 +350,7 @@ transformScrema pat w arrs form@(ScremaForm map_lam scans reds post_lam) = do
           ]
   i <- newVName "i"
   let loopform = ForLoop i Int64 w
-      lam_cons = consumedByLambda $ Alias.analyseLambda mempty map_lam
+      consumed = consumedInOp $ addOpAliases mempty $ Screma w arrs form
 
   loop_body <- runBodyBuilder
     . localScope (scopeOfFParams (map fst merge) <> scopeOfLoopForm loopform)
@@ -363,7 +364,7 @@ transformScrema pat w arrs form@(ScremaForm map_lam scans reds post_lam) = do
                 Var $
                   paramName acc_out_p
           Nothing
-            | paramName p `nameIn` lam_cons -> do
+            | arr `nameIn` consumed -> do
                 p' <-
                   letExp (baseName (paramName p)) . BasicOp $
                     Index arr $

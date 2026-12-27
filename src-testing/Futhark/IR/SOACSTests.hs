@@ -15,3 +15,6 @@ instance IsString (Body SOACS) where
 
 instance IsString (Stm SOACS) where
   fromString = parseString "Stm" parseStmSOACS
+
+instance IsString (SOAC SOACS) where
+  fromString = parseString "SOAC" parseSOAC

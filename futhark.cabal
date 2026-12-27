@@ -593,6 +593,7 @@ library futhark-testing
       Futhark.IR.Prop.ReshapeTests
       Futhark.IR.PropTests
       Futhark.IR.SOACSTests
+      Futhark.IR.SOACS.SOACTests
       Futhark.IR.Syntax.CoreTests
       Futhark.IR.SyntaxTests
       Futhark.Internalise.TypesValuesTests

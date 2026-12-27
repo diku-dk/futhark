@@ -627,6 +627,14 @@ flatMapUniformTypes lam =
       filter (not . flatMapNonuniform) $
         drop 1 (lambdaReturnType lam)
 
+-- | The aliases of the map results that a Screma passes to its post lambda,
+-- in terms of the map lambda's parameters and free variables.
+mapResultAliases :: (Aliased rep) => ScremaForm rep -> [Names]
+mapResultAliases (ScremaForm map_lam scans reds _) =
+  map (`namesSubtract` boundInBody (lambdaBody map_lam))
+    . drop (scanResults scans + redResults reds)
+    $ bodyAliases (lambdaBody map_lam)
+
 instance TypedOp SOAC where
   opType = pure . soacType
 
@@ -637,13 +645,21 @@ instance AliasedOp SOAC where
   consumedInOp VJP {} = mempty
   consumedInOp WithVJP {} = mempty
   consumedInOp FlatMap {} = mempty
-  -- Only map functions can consume anything.  The operands to scan
-  -- and reduce functions are always considered "fresh".
-  consumedInOp (Screma _ arrs (ScremaForm map_lam _ _ _)) =
-    mapNames consumedArray $ consumedByLambda map_lam
+  -- The operands to scan and reduce functions are always considered fresh, and
+  -- so are the scan results passed to the post lambda.
+  consumedInOp (Screma _ arrs form@(ScremaForm map_lam scans _ post_lam)) =
+    mapNames consumedArray $ consumedByLambda map_lam <> consumed_by_post
     where
       consumedArray v = fromMaybe v $ lookup v params_to_arrs
+
       params_to_arrs = zip (map paramName $ lambdaParams map_lam) arrs
+
+      post_map_param_names =
+        map paramName $ drop (scanResults scans) $ lambdaParams post_lam
+
+      consumed_by_post =
+        foldMap snd . filter ((`nameIn` consumedByLambda post_lam) . fst) $
+          zip post_map_param_names (mapResultAliases form)
   consumedInOp (Stream _ arrs accs lam) =
     namesFromList $ subExpVars $ map consumedArray $ namesToList $ consumedByLambda lam
     where
@@ -915,7 +931,7 @@ typeCheckSOAC (Hist w arrs ops bucket_fun) = do
         <> prettyTuple (lambdaReturnType bucket_fun)
         <> " but should have type "
         <> prettyTuple bucket_ret_t
-typeCheckSOAC (Screma w arrs (ScremaForm map_lam scans reds post_lam)) = do
+typeCheckSOAC (Screma w arrs form@(ScremaForm map_lam scans reds post_lam)) = do
   TC.require (Prim int64) w
   arrs' <- TC.checkSOACArrayArgs w arrs
   TC.checkLambda map_lam arrs'
@@ -933,8 +949,29 @@ typeCheckSOAC (Screma w arrs (ScremaForm map_lam scans reds post_lam)) = do
       <> " wrong for given scan and reduction functions."
   let (scan_ts, _, map_ts) =
         splitAt3 (length scan_nes') (length red_nes') map_lam_ts
-      post_lam_args = map (,mempty) $ scan_ts <> map_ts
-  TC.checkLambda post_lam post_lam_args
+      map_params = map paramName $ lambdaParams map_lam
+      post_map_params = drop (length scan_ts) $ lambdaParams post_lam
+      map_res_als = mapResultAliases form
+      arrAliases v =
+        maybe (TC.lookupAliases v) (pure . snd) . lookup v $ zip map_params arrs'
+
+  -- Like the map lambda, the post lambda may consume only what derives from
+  -- the map lambda's parameters.
+  forM_ (zip post_map_params map_res_als) $ \(p, als) ->
+    when (paramName p `nameIn` consumedByLambda post_lam) $
+      case namesToList $ als `namesSubtract` namesFromList map_params of
+        v : _ ->
+          TC.bad . TC.TypeError $
+            "Post-lambda consumes "
+              <> prettyText (paramName p)
+              <> ", which aliases "
+              <> prettyText v
+              <> ", which is not a parameter of the pre-lambda."
+        [] -> pure ()
+
+  map_args <- forM (zip map_ts map_res_als) $ \(t, als) ->
+    (t,) . mconcat <$> mapM arrAliases (namesToList als)
+  TC.checkLambda post_lam $ map (,mempty) scan_ts <> map_args
 
   when (null scans && not (isIdentityLambda post_lam)) $
     TC.bad $

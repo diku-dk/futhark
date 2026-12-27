@@ -27,6 +27,7 @@ module Futhark.IR.Parse
     parseStmSOACS,
     parseStmGPU,
     parseStmMC,
+    parseSOAC,
   )
 where
 
@@ -1286,3 +1287,6 @@ parseBodyMC = parseFull $ pBody prMC
 
 parseStmMC :: FilePath -> T.Text -> Either T.Text (Stm MC)
 parseStmMC = parseFull $ pStm prMC
+
+parseSOAC :: FilePath -> T.Text -> Either T.Text (SOAC.SOAC SOACS)
+parseSOAC = parseFull $ pSOAC prSOACS
