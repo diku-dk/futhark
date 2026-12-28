@@ -1423,9 +1423,10 @@ bottomUpSegOp (_vtable, used) (Pat kpes) aux (SegScan lvl space kts body ops (Se
     (kpes', res') <-
       unzip $ filter keep $ zip kpes (bodyResult (lambdaBody postlam)),
     kpes /= kpes' = Simplify $ do
-      postlam' <- mkLambda (lambdaParams postlam) $ do
-        addStms $ bodyStms $ lambdaBody postlam
-        pure res'
+      postlam' <- localScope (scopeOfSegSpace space) $
+        mkLambda (lambdaParams postlam) $ do
+          addStms $ bodyStms $ lambdaBody postlam
+          pure res'
       auxing aux . letBind (Pat kpes') $ Op $ segOp $ SegScan lvl space kts body ops (SegPostOp postlam')
   | otherwise = Skip
   where
