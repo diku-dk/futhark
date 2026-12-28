@@ -22,6 +22,7 @@ import Control.Monad.State
 import Data.List qualified as L
 import Data.Map.Strict qualified as M
 import Data.Maybe
+import Futhark.Analysis.Alias qualified as Alias
 import Futhark.Builder
 import Futhark.IR.GPU
 import Futhark.Optimise.TileLoops.Shared
@@ -130,6 +131,9 @@ genRed2Tile2d env kerstm@(Let pat_ker aux (Op (SegOp (SegMap seg_thd seg_space k
     --   should abort.
     cost <- costRedundantExecution variance pat_acc_nm r_ses kstms,
     maxCost cost (Small 2) == Small 2,
+    code1' <- stmsFromList $ filter (dependsOnAcc pat_acc_nm variance) $ stmsToList code1,
+    -- code1' is copied into a lambda, which may not consume free variables.
+    namesNull $ snd $ snd $ Alias.analyseStms mempty code1',
     -- Must hav eaccumulation operator.
     Just ((redop0, neutral), el_tps) <- getAccLambda acc_tp,
     -- HACK: if any of the indexes depend on names that will not be in scope in
@@ -148,11 +152,7 @@ genRed2Tile2d env kerstm@(Let pat_ker aux (Op (SegOp (SegMap seg_thd seg_space k
                 redLambda = redop,
                 redNeutral = neutral
               }
-          -- 1.2. build the sequential map-reduce screma
-          code1' =
-            stmsFromList $
-              filter (dependsOnAcc pat_acc_nm variance) $
-                stmsToList code1
+      -- 1.2. build the sequential map-reduce screma
       (code1'', code1_tr_host) <- transposeFVs (freeIn kerstm) variance invar_gid code1'
       let map_lam_body = mkBody code1'' $ map (SubExpRes (Certs [])) acc_vals
           map_lam0 = Lambda [Param mempty invar_gid (Prim int64)] el_tps map_lam_body
