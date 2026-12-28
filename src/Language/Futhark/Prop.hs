@@ -711,7 +711,11 @@ mkBinOp op t x y =
   AppExp
     ( BinOp
         (qualName (intrinsicVar op), mempty)
-        (Info t)
+        ( Info $
+            foldFunType [toParam Observe t, toParam Observe t] $
+              RetType [] $
+                toRes Nonfresh t
+        )
         (x, Info Nothing)
         (y, Info Nothing)
         mempty
