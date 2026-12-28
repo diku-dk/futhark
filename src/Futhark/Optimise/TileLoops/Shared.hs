@@ -284,16 +284,15 @@ initialIxFnEnv = M.mapMaybe f
 
 changeWithEnv :: WithEnv -> Exp GPU -> TileM WithEnv
 changeWithEnv with_env (WithAcc accum_decs inner_lam) = do
-  let bindings = mapMaybe mapfun accum_decs
-      par_tps = take (length bindings) $ map paramName $ lambdaParams inner_lam
-      with_env' = M.union with_env $ M.fromList $ zip par_tps bindings
+  let certs = map paramName $ take (length accum_decs) $ lambdaParams inner_lam
+      with_env' = M.union with_env $ M.fromList $ mapMaybe mapfun $ zip certs accum_decs
   pure with_env'
   where
-    mapfun (_, _, Nothing) = Nothing
-    mapfun (shp, _, Just (lam_inds, ne)) =
+    mapfun (_, (_, _, Nothing)) = Nothing
+    mapfun (cert, (shp, _, Just (lam_inds, ne))) =
       let len_inds = length $ shapeDims shp
           lam_op = lam_inds {lambdaParams = drop len_inds $ lambdaParams lam_inds}
-       in Just (lam_op, ne)
+       in Just (cert, (lam_op, ne))
 changeWithEnv with_env _ = pure with_env
 
 composeIxfuns :: IxFnEnv -> VName -> VName -> (LMAD -> Maybe LMAD) -> TileM IxFnEnv
