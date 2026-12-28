@@ -28,6 +28,7 @@ module Language.Futhark.Interpreter.Values
     -- * Conversion
     getV,
     putV,
+    putVAs,
     fromDataValue,
     toDataValue,
     asByteString,
@@ -200,6 +201,12 @@ putV (P.IntValue x) = SignedValue x
 putV (P.FloatValue x) = FloatValue x
 putV (P.BoolValue x) = BoolValue x
 putV P.UnitValue = BoolValue True
+
+-- | Convert from a core primitive value, giving integers the signedness of
+-- the given type.
+putVAs :: PrimType -> P.PrimValue -> PrimValue
+putVAs (Unsigned _) (P.IntValue x) = UnsignedValue x
+putVAs _ v = putV v
 
 primalValue :: Value m -> Maybe P.PrimValue
 primalValue (ValuePrim v) = Just $ getV v

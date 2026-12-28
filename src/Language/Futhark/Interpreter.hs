@@ -377,11 +377,15 @@ data TermBinding
   | -- | A polymorphic value that must be instantiated. The 'EvalType' provided
     --  is the type of the instantiation.
     TermPoly (Maybe T.BoundV) (EvalType -> EvalM Value)
+  | -- | An overloaded intrinsic, which is given its inferred type at the point
+    -- of use.
+    TermOverloaded (StructType -> Value)
   | TermModule Module
 
 instance Show TermBinding where
   show (TermValue bv v) = unwords ["TermValue", show bv, show v]
   show (TermPoly bv _) = unwords ["TermPoly", show bv]
+  show TermOverloaded {} = "TermOverloaded"
   show (TermModule m) = unwords ["TermModule", show m]
 
 data TypeBinding
@@ -783,6 +787,7 @@ evalTermVar :: Env -> QualName VName -> StructType -> EvalM Value
 evalTermVar env qv t =
   case lookupVar qv env of
     Just (TermPoly _ v) -> v $ expandType env t
+    Just (TermOverloaded v) -> pure $ v t
     Just (TermValue _ v) -> pure v
     x -> do
       ss <- map (locText . srclocOf) <$> stacktrace
@@ -1185,21 +1190,17 @@ eval env (Lambda ps body _ (Info (RetType _ rt)) _) = do
   evalBinding env' [] ps body rt
 eval env (OpSection qv (Info t) _) =
   evalTermVar env qv $ toStruct t
-eval env (OpSectionLeft qv _ e (Info (_, _, argext), _) (Info (RetType _ t), _) loc) = do
+eval env (OpSectionLeft qv (Info op_t) e (Info (_, _, argext), _) _ loc) = do
   v <- evalArg env e argext
-  f <- evalTermVar env qv t'
+  f <- evalTermVar env qv op_t
   apply loc env f v
-  where
-    t' = toStruct t
-eval env (OpSectionRight qv _ e (Info _, Info (_, _, argext)) (Info (RetType _ t)) loc) = do
+eval env (OpSectionRight qv (Info op_t) e (Info _, Info (_, _, argext)) _ loc) = do
   y <- evalArg env e argext
   pure $
     ValueFun $ \x -> do
-      f <- evalTermVar env qv t'
+      f <- evalTermVar env qv op_t
       f' <- apply loc env f x
       apply loc env f' y
-  where
-    t' = toStruct t
 eval env (UpdateSection steps _ loc) =
   pure $ ValueFun $ evalSection steps
   where
@@ -1294,6 +1295,7 @@ substituteInModule substs = onModule
       ModuleFun $ \m -> onModule <$> f (substituteInModule substs m)
     onTerm (TermValue t v) = TermValue t v
     onTerm (TermPoly t v) = TermPoly t v
+    onTerm (TermOverloaded v) = TermOverloaded v
     onTerm (TermModule m) = TermModule $ onModule m
 
 evalModuleVar :: Env -> QualName VName -> EvalM Module
@@ -1527,6 +1529,19 @@ putAD :: AD.ADValue -> Value
 putAD (AD.Variable d s) = ValueAD d s
 putAD (AD.Constant v) = ValuePrim $ putV v
 
+-- | Give the integers in a value the signedness of the given type. AD values
+-- have no signedness, so 'putAD' makes every integer signed.
+signAs :: TypeBase d u -> Value -> Value
+signAs (Scalar (Prim t)) (ValuePrim v) =
+  ValuePrim $ putVAs t $ getV v
+signAs (Scalar (Record ts)) (ValueRecord vs) =
+  ValueRecord $ M.intersectionWith signAs ts vs
+signAs (Scalar (Sum cs)) (ValueSum shape c vs)
+  | Just ts <- M.lookup c cs = ValueSum shape c $ zipWith signAs ts vs
+signAs t@Array {} (ValueArray shape vs) =
+  ValueArray shape $ fmap (signAs $ stripArray 1 t) vs
+signAs _ v = v
+
 modifyValue :: (Num t) => (t -> Value -> Value) -> Value -> Value
 modifyValue f v = snd $ valueAccum (\a b -> (a + 1, f a b)) 0 v
 
@@ -1685,45 +1700,56 @@ initialCtx =
     terms = M.mapMaybeWithKey (const . def . baseText) intrinsics
     types = M.mapMaybeWithKey (const . tdef . baseName) intrinsics
 
-    sintOp f =
-      [ (getS, putS, P.doBinOp (f Int8), adBinOp $ AD.OpBin (f Int8)),
-        (getS, putS, P.doBinOp (f Int16), adBinOp $ AD.OpBin (f Int16)),
-        (getS, putS, P.doBinOp (f Int32), adBinOp $ AD.OpBin (f Int32)),
-        (getS, putS, P.doBinOp (f Int64), adBinOp $ AD.OpBin (f Int64))
-      ]
-    uintOp f =
-      [ (getU, putU, P.doBinOp (f Int8), adBinOp $ AD.OpBin (f Int8)),
-        (getU, putU, P.doBinOp (f Int16), adBinOp $ AD.OpBin (f Int16)),
-        (getU, putU, P.doBinOp (f Int32), adBinOp $ AD.OpBin (f Int32)),
-        (getU, putU, P.doBinOp (f Int64), adBinOp $ AD.OpBin (f Int64))
-      ]
-    intOp f = sintOp f ++ uintOp f
-    floatOp f =
-      [ (getF, putF, P.doBinOp (f Float16), adBinOp $ AD.OpBin (f Float16)),
-        (getF, putF, P.doBinOp (f Float32), adBinOp $ AD.OpBin (f Float32)),
-        (getF, putF, P.doBinOp (f Float64), adBinOp $ AD.OpBin (f Float64))
-      ]
-    arithOp f g = Just $ bopDef $ intOp f ++ floatOp g
+    primOp (AD.OpBin bop) x y = P.doBinOp bop x y
+    primOp (AD.OpCmp cop) x y = P.BoolValue <$> P.doCmpOp cop x y
+    primOp _ _ _ = Nothing
 
-    flipCmps = map (\(f, g, h, o) -> (f, g, flip h, flip o))
-    sintCmp f =
-      [ (getS, Just . BoolValue, P.doCmpOp (f Int8), adBinOp $ AD.OpCmp (f Int8)),
-        (getS, Just . BoolValue, P.doCmpOp (f Int16), adBinOp $ AD.OpCmp (f Int16)),
-        (getS, Just . BoolValue, P.doCmpOp (f Int32), adBinOp $ AD.OpCmp (f Int32)),
-        (getS, Just . BoolValue, P.doCmpOp (f Int64), adBinOp $ AD.OpCmp (f Int64))
-      ]
-    uintCmp f =
-      [ (getU, Just . BoolValue, P.doCmpOp (f Int8), adBinOp $ AD.OpCmp (f Int8)),
-        (getU, Just . BoolValue, P.doCmpOp (f Int16), adBinOp $ AD.OpCmp (f Int16)),
-        (getU, Just . BoolValue, P.doCmpOp (f Int32), adBinOp $ AD.OpCmp (f Int32)),
-        (getU, Just . BoolValue, P.doCmpOp (f Int64), adBinOp $ AD.OpCmp (f Int64))
-      ]
-    floatCmp f =
-      [ (getF, Just . BoolValue, P.doCmpOp (f Float16), adBinOp $ AD.OpCmp (f Float16)),
-        (getF, Just . BoolValue, P.doCmpOp (f Float32), adBinOp $ AD.OpCmp (f Float32)),
-        (getF, Just . BoolValue, P.doCmpOp (f Float64), adBinOp $ AD.OpCmp (f Float64))
-      ]
-    boolCmp f = [(getB, Just . BoolValue, P.doCmpOp f, adBinOp $ AD.OpCmp f)]
+    applyOp pt op x y = do
+      i <- getCounter
+      case (x, y) of
+        (ValuePrim x', ValuePrim y')
+          | Just z <- putVAs pt <$> primOp op (getV x') (getV y') -> do
+              breakOnNaN [x', y'] z
+              pure $ ValuePrim z
+        _
+          | Just x' <- getAD x,
+            Just y' <- getAD y,
+            Right (z, i') <- AD.doOp op [x', y'] i -> do
+              putCounter i'
+              breakOnNaN [adToPrim x', adToPrim y'] $ adToPrim z
+              pure $ putAD z
+        _ ->
+          bad noLoc mempty . docText $
+            "Cannot apply operator to arguments"
+              <+> dquotes (prettyValue x)
+              <+> "and"
+              <+> dquotes (prettyValue y)
+              <> "."
+
+    -- An overloaded operator is resolved by its inferred type.
+    overloaded order f =
+      let opFun pt op = ValueFun $ \x -> pure . ValueFun $ \y ->
+            order (applyOp pt op) x y
+          ops =
+            M.fromList
+              [ (pt, opFun pt op)
+              | pt <- M.elems namesToPrimTypes,
+                Just op <- [f pt]
+              ]
+       in Just . TermOverloaded $ \case
+            Scalar (Arrow _ _ _ (Scalar (Prim pt)) _)
+              | Just v <- M.lookup pt ops -> v
+            t -> error $ "Overloaded operator used at type " <> prettyString t
+    binOp sop uop fop = overloaded id $ \case
+      Signed t -> Just $ AD.OpBin $ sop t
+      Unsigned t -> Just $ AD.OpBin $ uop t
+      FloatType t -> AD.OpBin . ($ t) <$> fop
+      Bool -> Nothing
+    cmpOp order sop uop fop bop = overloaded order $ \case
+      Signed t -> Just $ AD.OpCmp $ sop t
+      Unsigned t -> Just $ AD.OpCmp $ uop t
+      FloatType t -> Just $ AD.OpCmp $ fop t
+      Bool -> Just $ AD.OpCmp bop
 
     getS (SignedValue x) = Just $ P.IntValue x
     getS _ = Nothing
@@ -1747,8 +1773,6 @@ initialCtx =
 
     adToPrim v = putV $ AD.primitive v
 
-    adBinOp op x y i =
-      either (const Nothing) Just $ AD.doOp op [x, y] i
     adUnOp op x i = either (const Nothing) Just $ AD.doOp op [x] i
 
     fun1 f =
@@ -1809,38 +1833,11 @@ initialCtx =
                       pure . ValueFun $ \g ->
                         pure . ValueFun $ \h -> f x y z a b c d e g h
 
-    bopDef fs = fun2 $ \x y -> do
-      i <- getCounter
-      case (x, y) of
-        (ValuePrim x', ValuePrim y')
-          | Just z <- msum $ map (`bopDef'` (x', y')) fs -> do
-              breakOnNaN [x', y'] z
-              pure $ ValuePrim z
-        _
-          | not (isPrim x && isPrim y),
-            Just x' <- getAD x,
-            Just y' <- getAD y,
-            Just (z, i') <- msum $ map (`bopDefAD` (x', y', i)) fs -> do
-              putCounter i'
-              breakOnNaN [adToPrim x', adToPrim y'] $ adToPrim z
-              pure $ putAD z
-        _ ->
-          bad noLoc mempty . docText $
-            "Cannot apply operator to arguments"
-              <+> dquotes (prettyValue x)
-              <+> "and"
-              <+> dquotes (prettyValue y)
-              <> "."
-      where
-        bopDef' (valf, retf, op, _) (x, y) = do
-          x' <- valf x
-          y' <- valf y
-          retf =<< op x' y'
-        bopDefAD (_, _, _, dop) (x, y, i) = dop x y i
-        -- The AD operators do not check signedness, so we must not
-        -- fall back to them for ordinary values.
-        isPrim ValuePrim {} = True
-        isPrim _ = False
+    -- The integers in the results of the AD intrinsics get their signedness
+    -- from the type the intrinsic is used at.
+    adDef f = Just . TermPoly Nothing $ \t ->
+      pure . ValueFun $ \x -> pure . ValueFun $ \y ->
+        pure . ValueFun $ fmap (signAs $ snd $ unfoldFunType t) . f x y
 
     unopDef fs = fun1 $ \x -> do
       i <- getCounter
@@ -1923,43 +1920,20 @@ initialCtx =
             (getF, putF, P.doUnOp $ P.Neg $ P.FloatType Float64, adUnOp $ AD.OpUn $ P.Neg $ P.FloatType Float64),
             (getB, putB, P.doUnOp $ P.Neg P.Bool, adUnOp $ AD.OpUn $ P.Neg P.Bool)
           ]
-    def "+" = arithOp (`P.Add` P.OverflowWrap) P.FAdd
-    def "-" = arithOp (`P.Sub` P.OverflowWrap) P.FSub
-    def "*" = arithOp (`P.Mul` P.OverflowWrap) P.FMul
-    def "**" =
-      Just $
-        bopDef $
-          sintOp P.SPow
-            ++ uintOp P.UPow
-            ++ floatOp P.FPow
-    def "/" =
-      Just $
-        bopDef $
-          sintOp (`P.SDiv` P.Unsafe)
-            ++ uintOp (`P.UDiv` P.Unsafe)
-            ++ floatOp P.FDiv
-    def "%" =
-      Just $
-        bopDef $
-          sintOp (`P.SMod` P.Unsafe)
-            ++ uintOp (`P.UMod` P.Unsafe)
-            ++ floatOp P.FMod
-    def "//" =
-      Just $
-        bopDef $
-          sintOp (`P.SQuot` P.Unsafe)
-            ++ uintOp (`P.UDiv` P.Unsafe)
-    def "%%" =
-      Just $
-        bopDef $
-          sintOp (`P.SRem` P.Unsafe)
-            ++ uintOp (`P.UMod` P.Unsafe)
-    def "^" = Just $ bopDef $ intOp P.Xor
-    def "&" = Just $ bopDef $ intOp P.And
-    def "|" = Just $ bopDef $ intOp P.Or
-    def ">>" = Just $ bopDef $ sintOp P.AShr ++ uintOp P.LShr
-    def "<<" = Just $ bopDef $ intOp P.Shl
-    def ">>>" = Just $ bopDef $ sintOp P.LShr ++ uintOp P.LShr
+    def "+" = binOp (`P.Add` P.OverflowWrap) (`P.Add` P.OverflowWrap) (Just P.FAdd)
+    def "-" = binOp (`P.Sub` P.OverflowWrap) (`P.Sub` P.OverflowWrap) (Just P.FSub)
+    def "*" = binOp (`P.Mul` P.OverflowWrap) (`P.Mul` P.OverflowWrap) (Just P.FMul)
+    def "**" = binOp P.SPow P.UPow (Just P.FPow)
+    def "/" = binOp (`P.SDiv` P.Unsafe) (`P.UDiv` P.Unsafe) (Just P.FDiv)
+    def "%" = binOp (`P.SMod` P.Unsafe) (`P.UMod` P.Unsafe) (Just P.FMod)
+    def "//" = binOp (`P.SQuot` P.Unsafe) (`P.UDiv` P.Unsafe) Nothing
+    def "%%" = binOp (`P.SRem` P.Unsafe) (`P.UMod` P.Unsafe) Nothing
+    def "^" = binOp P.Xor P.Xor Nothing
+    def "&" = binOp P.And P.And Nothing
+    def "|" = binOp P.Or P.Or Nothing
+    def ">>" = binOp P.AShr P.LShr Nothing
+    def "<<" = binOp P.Shl P.Shl Nothing
+    def ">>>" = binOp P.LShr P.LShr Nothing
     -- Equality inspects the values themselves, so anything residing on a
     -- server must be fetched first.
     def "==" = Just $
@@ -1976,36 +1950,10 @@ initialCtx =
     def "||" = Just $
       fun2 $ \x y ->
         pure $ ValuePrim $ BoolValue $ asBool x || asBool y
-    def "<" =
-      Just $
-        bopDef $
-          sintCmp P.CmpSlt
-            ++ uintCmp P.CmpUlt
-            ++ floatCmp P.FCmpLt
-            ++ boolCmp P.CmpLlt
-    def ">" =
-      Just $
-        bopDef $
-          flipCmps $
-            sintCmp P.CmpSlt
-              ++ uintCmp P.CmpUlt
-              ++ floatCmp P.FCmpLt
-              ++ boolCmp P.CmpLlt
-    def "<=" =
-      Just $
-        bopDef $
-          sintCmp P.CmpSle
-            ++ uintCmp P.CmpUle
-            ++ floatCmp P.FCmpLe
-            ++ boolCmp P.CmpLle
-    def ">=" =
-      Just $
-        bopDef $
-          flipCmps $
-            sintCmp P.CmpSle
-              ++ uintCmp P.CmpUle
-              ++ floatCmp P.FCmpLe
-              ++ boolCmp P.CmpLle
+    def "<" = cmpOp id P.CmpSlt P.CmpUlt P.FCmpLt P.CmpLlt
+    def ">" = cmpOp flip P.CmpSlt P.CmpUlt P.FCmpLt P.CmpLlt
+    def "<=" = cmpOp id P.CmpSle P.CmpUle P.FCmpLe P.CmpLle
+    def ">=" = cmpOp flip P.CmpSle P.CmpUle P.FCmpLe P.CmpLle
     def s
       | Just bop <- find ((s ==) . prettyText) P.allBinOps =
           Just $ tbopDef (AD.OpBin bop) $ P.doBinOp bop
@@ -2025,7 +1973,7 @@ initialCtx =
               case x of
                 (ValuePrim (UnsignedValue x')) ->
                   pure $ ValuePrim $ SignedValue x'
-                ValueAD {} -> pure x -- FIXME: these do not carry signs.
+                ValueAD {} -> pure x -- AD values have no signedness.
                 _ -> error $ "Cannot sign: " <> show x
       | "unsign_" `T.isPrefixOf` s =
           Just $
@@ -2033,7 +1981,7 @@ initialCtx =
               case x of
                 (ValuePrim (SignedValue x')) ->
                   pure $ ValuePrim $ UnsignedValue x'
-                ValueAD {} -> pure x -- FIXME: these do not carry signs.
+                ValueAD {} -> pure x -- AD values have no signedness.
                 _ -> error $ "Cannot unsign: " <> show x
     def "map" = Just $
       TermPoly Nothing $ \t -> do
@@ -2448,16 +2396,16 @@ initialCtx =
                 map (toArray rowshape) $
                   chunk (asInt m) xs'
     def "manifest" = Just $ fun1 pure
-    def "jvp2" = Just $ fun3 doJVP2
-    def "vjp2" = Just $ fun3 doVJP2
-    def "jmp2" = Just $ fun3 $ \f x seeds -> do
+    def "jvp2" = adDef doJVP2
+    def "vjp2" = adDef doVJP2
+    def "jmp2" = adDef $ \f x seeds -> do
       v <- apply noLoc mempty f x
       seeds' <- snd <$> fromArray seeds
       dvs <-
         toArray' (valueShape v) . map (project "1")
           <$> mapM (doJVP2 f x) seeds'
       pure $ toTuple [v, dvs]
-    def "mjp2" = Just $ fun3 $ \f x seeds -> do
+    def "mjp2" = adDef $ \f x seeds -> do
       v <- apply noLoc mempty f x
       seeds' <- snd <$> fromArray seeds
       dvs <-
