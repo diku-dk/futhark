@@ -47,6 +47,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Various vector AD bugs (`jmp`/`mjp`).
 
+* Various bugs in GPU loop tiling that could cause compiler crashes.
+
 ## [1.0.1]
 
 ### Added

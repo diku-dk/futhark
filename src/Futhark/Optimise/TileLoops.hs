@@ -115,6 +115,7 @@ tileInBody branch_variant initial_variance initial_lvl initial_space res_ts (Bod
   descend mempty $ stmsToList initial_kstms
   where
     variance = varianceInStms initial_variance initial_kstms
+    all_gtids = namesFromList $ map fst $ unSegSpace initial_space
 
     descend _ [] =
       pure Nothing
@@ -129,7 +130,7 @@ tileInBody branch_variant initial_variance initial_lvl initial_space res_ts (Bod
         gtid_y : gtid_x : top_gtids_rev <- reverse gtids,
         kdim_y : kdim_x : top_kdims_rev <- reverse kdims,
         Just (prestms', poststms') <-
-          preludeToPostlude variance prestms stm_to_tile (stmsFromList poststms),
+          preludeToPostlude (namesFromList [gtid_x, gtid_y]) variance prestms stm_to_tile (stmsFromList poststms),
         used <- freeIn stm_to_tile <> freeIn poststms' <> freeIn stms_res =
           Just . injectPrelude initial_space variance prestms' used
             <$> tileGeneric
@@ -151,7 +152,7 @@ tileInBody branch_variant initial_variance initial_lvl initial_space res_ts (Bod
         not $ null $ tiledInputs inputs,
         gtid `notNameIn` branch_variant,
         Just (prestms', poststms') <-
-          preludeToPostlude variance prestms stm_to_tile (stmsFromList poststms),
+          preludeToPostlude (oneName gtid) variance prestms stm_to_tile (stmsFromList poststms),
         used <- freeIn stm_to_tile <> freeIn poststms' <> freeIn stms_res =
           Just . injectPrelude initial_space variance prestms' used
             <$> tileGeneric
@@ -168,20 +169,25 @@ tileInBody branch_variant initial_variance initial_lvl initial_space res_ts (Bod
       -- Tiling inside for-loop.
       | Loop merge (ForLoop i it bound) loopbody <- stmExp stm_to_tile,
         not $ any ((`nameIn` freeIn merge) . paramName . fst) merge,
+        -- An accumulator cannot have a private copy per thread.
+        not $ any (isAcc . paramType . fst) merge,
+        -- The tiled dimensions are not known until the loop body is tiled.
         Just (prestms', poststms') <-
-          preludeToPostlude variance prestms stm_to_tile (stmsFromList poststms) = do
-          let look = foldMap (`lookupVariance` variance) . namesToList . freeIn
+          preludeToPostlude all_gtids variance prestms stm_to_tile (stmsFromList poststms) = do
+          let look = varianceOf variance
               branch_variant' = branch_variant <> look bound
               merge_params = map fst merge
               -- The tiled loop keeps a private copy of each loop parameter per
-              -- thread, so treat them as variant to every thread. TODO: if
-              -- necessary, we can do fixpoint iteration to detect more precise
-              -- variance.
-              all_gtids = namesFromList $ map fst $ unSegSpace initial_space
+              -- thread, so treat them as variant to every thread. The same
+              -- goes for the prelude results that each thread computes for
+              -- itself because of consumption. TODO: if necessary, we can do
+              -- fixpoint iteration to detect more precise variance.
+              per_thread =
+                map paramName merge_params
+                  <> namesToList (privateByConsumption variance prestms')
               variance' =
                 M.insert i (look bound) $
-                  M.fromList [(paramName p, all_gtids) | p <- merge_params]
-                    <> variance
+                  M.unionWith (<>) (M.fromList [(v, all_gtids) | v <- per_thread]) variance
 
           maybe_tiled <-
             localScope (M.insert i (IndexName it) $ scopeOfFParams merge_params)
@@ -219,59 +225,59 @@ tileInBody branch_variant initial_variance initial_lvl initial_space res_ts (Bod
             descend (prestms <> oneStm stm_to_tile) poststms
 
 -- | Move statements from prelude to postlude if they are not used in
--- the tiled statement anyway.  Also, fail if the provided Stm uses
--- anything from the resulting prelude whose size is not free in the
--- prelude.
+-- the tiled statement anyway.  Also, fail if the size of anything in
+-- the resulting prelude depends on the prelude itself or on the given
+-- thread indices, which must include those of the tiled dimensions.
 preludeToPostlude ::
+  Names ->
   VarianceTable ->
   Stms GPU ->
   Stm GPU ->
   Stms GPU ->
   Maybe (Stms GPU, Stms GPU)
-preludeToPostlude variance prelude stm_to_tile postlude = do
-  let prelude_sizes =
-        freeIn $ foldMap (patTypes . stmPat) prelude_used
-      prelude_bound =
-        namesFromList $ foldMap (patNames . stmPat) prelude_used
-  guard $ not $ prelude_sizes `namesIntersect` prelude_bound
+preludeToPostlude tiled_gtids variance prelude stm_to_tile postlude = do
+  let sizes = freeIn $ foldMap (patTypes . stmPat) prelude_used
+      bound = namesFromList $ foldMap (patNames . stmPat) prelude_used
+  guard $ not $ varianceOf variance sizes `namesIntersect` (bound <> tiled_gtids)
   Just (prelude_used, prelude_not_used <> postlude)
   where
-    used_in_tiled = freeIn stm_to_tile
+    -- Going backwards, a statement stays in the prelude if a later
+    -- statement that stays uses it, or consumes something it may
+    -- observe.
+    (prelude_used, prelude_not_used, _, _) =
+      foldr check (mempty, mempty, freeIn stm_to_tile, mempty) $
+        Seq.zip prelude $
+          fmap consumedInStm . fst $
+            Alias.analyseStms mempty prelude
 
-    used_in_stm_variant =
-      (used_in_tiled <>) $
-        mconcat $
-          map (flip (M.findWithDefault mempty) variance) $
-            namesToList used_in_tiled
-
-    used stm =
-      any (`nameIn` used_in_stm_variant) $
-        patNames $
-          stmPat stm
-
-    (prelude_used, prelude_not_used) =
-      Seq.partition used prelude
+    check (stm, consumed) (stay, move, needed, consumed_later)
+      | any (`nameIn` needed) (patNames (stmPat stm))
+          || varianceOf variance stm `namesIntersect` consumed_later =
+          (oneStm stm <> stay, move, needed <> freeIn stm, consumed_later <> consumed)
+      | otherwise =
+          (stay, oneStm stm <> move, needed, consumed_later)
 
 -- | Partition prelude statements preceding a tiled loop (or something
 -- containing a tiled loop) into three categories:
 --
--- 1) Group-level statements that are invariant to the threads in the group.
+-- 1) Block-level statements that are invariant to the threads in the block.
 --
--- 2) Thread-variant statements that should be computed once with a segmap_thread_scalar.
+-- 2) Statements that each thread should compute once, in the prelude
+-- SegMap: those that are variant to the threads, those whose results
+-- the prelude consumes, and those that depend on such results.
 --
--- 3) Thread-variant statements that should be recomputed whenever
--- they are needed.
+-- 3) Statements that should be recomputed whenever they are needed.
 --
 -- The third category duplicates computation, so we only want to do it
 -- when absolutely necessary.  Currently, this is necessary for
--- results that are views of an array (slicing, rotate, etc) and which
--- results are used after the prelude, because these cannot be
--- efficiently represented by a scalar segmap (they'll be manifested
--- in memory).  To avoid unnecessarily moving computation from
--- category 2 to category 3 simply because they depend on a category 3
--- result, everything in category 3 is also in category 2.  This is
--- efficient only when category 3 contains exclusively "free" or at
--- least very cheap expressions (e.g. index space transformations).
+-- results that are views of an array (slicing, reshaping, etc) or
+-- iotas, and which are used after the prelude, because the prelude
+-- SegMap would manifest them in memory.  To avoid unnecessarily
+-- moving computation from category 2 to category 3 simply because
+-- they depend on a category 3 result, everything in category 3 is
+-- also in category 2.  This is efficient only when category 3
+-- contains exclusively "free" or at least very cheap expressions
+-- (e.g. index space transformations).
 partitionPrelude ::
   VarianceTable ->
   Stms GPU ->
@@ -281,22 +287,11 @@ partitionPrelude ::
 partitionPrelude variance prestms private used_after =
   (invariant_prestms, variant_prestms, recomputed_variant_prestms)
   where
-    invariantTo names stm =
-      case patNames (stmPat stm) of
-        [] -> True -- Does not matter.
-        v : _ -> allNames (`notNameIn` names) (M.findWithDefault mempty v variance)
-
-    consumed_in_prestms =
-      foldMap consumedInStm $ fst $ Alias.analyseStms mempty prestms
-    consumed v = v `nameIn` consumed_in_prestms
-    consumedStm stm = any consumed (patNames (stmPat stm))
-    later_consumed =
-      namesFromList $ foldMap (patNames . stmPat) $ Seq.filter consumedStm prestms
+    private_by_consumption = privateByConsumption variance prestms
 
     groupInvariant stm =
-      invariantTo private stm
-        && all (`notNameIn` later_consumed) (patNames (stmPat stm))
-        && invariantTo later_consumed stm
+      stmInvariantTo private variance stm
+        && all (`notNameIn` private_by_consumption) (patNames (stmPat stm))
     (invariant_prestms, variant_prestms) =
       Seq.partition groupInvariant prestms
 
@@ -316,6 +311,23 @@ partitionPrelude variance prestms private used_after =
       any (`nameIn` must_be_inlined) (patNames (stmPat stm))
     recomputed_variant_prestms =
       Seq.filter recompute variant_prestms
+
+-- | The names bound by those prelude statements that each thread must
+-- compute for itself, even if they are invariant to the threads, because
+-- the prelude consumes their results or something they depend on.
+privateByConsumption :: VarianceTable -> Stms GPU -> Names
+privateByConsumption variance prestms =
+  namesFromList $ foldMap (patNames . stmPat) $ Seq.filter private prestms
+  where
+    consumed_in_prestms =
+      foldMap consumedInStm $ fst $ Alias.analyseStms mempty prestms
+    consumed v = v `nameIn` consumed_in_prestms
+    consumedStm stm = any consumed (patNames (stmPat stm))
+    later_consumed =
+      namesFromList $ foldMap (patNames . stmPat) $ Seq.filter consumedStm prestms
+    private stm =
+      any (`nameIn` later_consumed) (patNames (stmPat stm))
+        || not (stmInvariantTo later_consumed variance stm)
 
 -- Anything that is variant to the "private" names should be
 -- considered thread-local.
@@ -771,6 +783,11 @@ tileReturns dims_on_top dims arr = do
 lookupVariance :: VName -> VarianceTable -> Names
 lookupVariance v variance = oneName v <> M.findWithDefault mempty v variance
 
+-- | The variables that the free variables of something depend on,
+-- including themselves.
+varianceOf :: (FreeIn a) => VarianceTable -> a -> Names
+varianceOf variance = foldMap (`lookupVariance` variance) . namesToList . freeIn
+
 -- | Is the second name invariant to the first?
 varInvariantTo :: VName -> VarianceTable -> VName -> Bool
 varInvariantTo gtid variance v =
@@ -779,6 +796,12 @@ varInvariantTo gtid variance v =
 subExpInvariantTo :: VName -> VarianceTable -> SubExp -> Bool
 subExpInvariantTo gtid variance (Var v) = varInvariantTo gtid variance v
 subExpInvariantTo _ _ Constant {} = True
+
+stmInvariantTo :: Names -> VarianceTable -> Stm GPU -> Bool
+stmInvariantTo names variance stm =
+  case patNames (stmPat stm) of
+    [] -> True -- Does not matter.
+    v : _ -> allNames (`notNameIn` names) (M.findWithDefault mempty v variance)
 
 is1DTileable :: VName -> VarianceTable -> VName -> InputArray
 is1DTileable gtid variance arr

@@ -186,10 +186,10 @@ segScatter2D desc updt_arr seq_dims (dim_x, dim_y) f =
     fmap pure . letSubExp desc <=< renameExp $
       Op (SegOp $ SegMap lvl segspace [acc_t] body)
 
--- | The variance table keeps a mapping from a variable name
--- (something produced by a 'Stm') to the kernel thread indices
--- that name depends on.  If a variable is not present in this table,
--- that means it is bound outside the kernel (and so can be considered
+-- | The variance table maps each variable bound inside the kernel to
+-- the variables it depends on, transitively, which include kernel
+-- thread indices.  If a variable is not present in this table, that
+-- means it is bound outside the kernel (and so can be considered
 -- invariant to all dimensions).
 type VarianceTable = M.Map VName Names
 
