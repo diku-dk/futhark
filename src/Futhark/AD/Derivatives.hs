@@ -89,23 +89,23 @@ pdBinOp (UPow it) a b =
 pdBinOp (SDiv it _) a b =
   intBinOp derivs derivs derivs derivs it a b
   where
-    derivs x y = (1 `quot` y, negate (x `quot` (y * y)))
+    derivs x y = (1 `quot` y, negate (x `quot` y `quot` y))
 pdBinOp (SCeilDiv it _) a b =
   intBinOp derivs derivs derivs derivs it a b
   where
-    derivs x y = (1 `quot` y, negate (x `quot` (y * y)))
+    derivs x y = (1 `quot` y, negate (x `quot` y `quot` y))
 pdBinOp (SQuot it _) a b =
   intBinOp derivs derivs derivs derivs it a b
   where
-    derivs x y = (1 `quot` y, negate (x `quot` (y * y)))
+    derivs x y = (1 `quot` y, negate (x `quot` y `quot` y))
 pdBinOp (UDiv it _) a b =
   intBinOp derivs derivs derivs derivs it a b
   where
-    derivs x y = (1 `quot` y, negate (x `quot` (y * y)))
+    derivs x y = (1 `quot` y, negate (x `quot` y `quot` y))
 pdBinOp (UCeilDiv it _) a b =
   intBinOp derivs derivs derivs derivs it a b
   where
-    derivs x y = (1 `quot` y, negate (x `quot` (y * y)))
+    derivs x y = (1 `quot` y, negate (x `quot` y `quot` y))
 pdBinOp (UMod it _) _ _ = (iConst it 1, iConst it 0) -- FIXME
 pdBinOp (SMod it _) _ _ = (iConst it 1, iConst it 0) -- FIXME
 pdBinOp (SRem it _) _ _ = (iConst it 1, iConst it 0) -- FIXME
