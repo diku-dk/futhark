@@ -403,7 +403,8 @@ liftIdentityStreaming _ (Pat pes) aux (Stream w arrs nes lam)
     params_to_arrs = zip (map paramName $ drop (1 + num_folds) $ lambdaParams lam) arrs
 
     isInvariantRes (_, pe, SubExpRes _ (Var v))
-      | Just arr <- lookup v params_to_arrs =
+      | not $ isAcc $ patElemType pe,
+        Just arr <- lookup v params_to_arrs =
           Right (pe, arr)
     isInvariantRes x =
       Left x
