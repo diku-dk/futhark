@@ -79,13 +79,16 @@ pdBinOp (Add it _) _ _ = (iConst it 1, iConst it 1)
 pdBinOp (Sub it _) _ _ = (iConst it 1, iConst it (-1))
 pdBinOp (Mul _ _) x y = (y, x)
 pdBinOp (SPow it) a b =
-  intBinOp derivs derivs derivs derivs it a b
-  where
-    derivs x y = ((x `pow` (y - 1)) * y, 0) -- FIXME (wrt y)
+  -- SPow and UPow agree on non-negative exponents.
+  pdBinOp (UPow it) a b
 pdBinOp (UPow it) a b =
-  intBinOp derivs derivs derivs derivs it a b
+  -- When b is 0, b - 1 wraps around, which UPow allows, and the derivative
+  -- is 0 regardless.
+  ( BinOpExp (Mul it OverflowWrap) (BinOpExp (UPow it) a b_minus_1) b,
+    iConst it 0 -- FIXME (wrt b)
+  )
   where
-    derivs x y = ((x `pow` (y - 1)) * y, 0) -- FIXME (wrt y)
+    b_minus_1 = BinOpExp (Sub it OverflowWrap) b (iConst it 1)
 pdBinOp (SDiv it _) a b =
   intBinOp derivs derivs derivs derivs it a b
   where
