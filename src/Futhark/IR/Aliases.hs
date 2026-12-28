@@ -339,6 +339,7 @@ mkAliasedPat (Pat pes) e =
           case typeOf dec of
             Array {} -> names
             Mem _ -> names
+            Acc {} -> names
             _ -> mempty
 
 -- | Given statements (with aliasing information) and a body result,
