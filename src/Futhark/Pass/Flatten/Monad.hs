@@ -126,7 +126,9 @@ sanityCheck = when doSanityCheck
 --   A_II2 = [0,0,0,1,3,3,0,2,2,2]
 
 data IrregularKind
-  = Dense
+  = -- | A dense irregular array must have an offset array that is the
+    -- exclusive prefix sum of the shape array.
+    Dense
   | Replicated
   deriving (Show, Eq)
 
