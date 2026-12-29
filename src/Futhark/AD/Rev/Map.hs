@@ -231,7 +231,7 @@ vjpMap ops res_adjs _ w map_lam as
       -- (length res_ivs), there is no need for the return sweep code to
       -- contain a Map at all.
 
-      free <- filterM isActive $ namesToList $ freeIn map_lam `namesSubtract` namesFromList as
+      free <- filterM isActive $ namesToList $ freeIn map_lam
       free_ts <- mapM lookupType free
       let adjs_for = map paramName (lambdaParams map_lam) ++ free
           adjs_ts = map paramType (lambdaParams map_lam) ++ free_ts
@@ -265,11 +265,14 @@ vjpMap ops res_adjs _ w map_lam as
               fmap (map resSubExp) . bodyBind . lambdaBody
                 =<< vjpLambda ops (oneHot res_i (AdjVal adj_v)) adjs_for map_lam
             let (as_adj_elems, free_adj_elems) = splitAt (length as) adj_elems
-            forM_ (zip as as_adj_elems) $ \(a, a_adj_elem) ->
-              updateAdjIndex a (AssumeBounds, adj_i) a_adj_elem
+            -- The adjoints of the free variables are complete adjoints, not
+            -- contributions, so they must be set before the contributions to
+            -- the input arrays (which may also be free) are added.
             forM_ (zip free free_adj_elems) $ \(v, adj_se) -> do
               adj_se_v <- letExp "adj_v" (BasicOp $ SubExp adj_se)
               insAdj v adj_se_v
+            forM_ (zip as as_adj_elems) $ \(a, a_adj_elem) ->
+              updateAdjIndex a (AssumeBounds, adj_i) a_adj_elem
             first subExpsRes . adjsReps <$> mapM lookupAdj (as <> free)
 
           -- Generate an iteration of the map function for every
