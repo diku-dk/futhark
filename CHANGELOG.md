@@ -52,6 +52,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Flattening would crash on nested `map`-`reduce`/`scan` compositions where the
   `map` part produced a nonuniform array.
 
+* Flattening would mishandle some complicated nonuniformly nested `scatter`s.
+
 ## [1.0.1]
 
 ### Added

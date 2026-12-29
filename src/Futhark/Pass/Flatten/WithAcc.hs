@@ -79,7 +79,7 @@ flattenWithAcc ::
   [WithAccInput SOACS] ->
   Lambda SOACS ->
   FlattenM DistEnv
-flattenWithAcc ops segments env inps distres _withacc_pat withacc_aux withacc_inputs acc_lam = do
+flattenWithAcc ops segments env inps distres withacc_pat withacc_aux withacc_inputs acc_lam = do
   lam_params' <- newAccLamParams $ lambdaParams acc_lam
 
   iota_w <- genShapeIota (flattenSegLevel ops) $ segmentsShape segments
@@ -141,13 +141,21 @@ flattenWithAcc ops segments env inps distres _withacc_pat withacc_aux withacc_in
   let (withacc_new_inputs, withacc_dstms) =
         distributeBodyWith ops scope segments interchanged_inps acc_lam_body
 
+  let num_acc_results = sum [length arrs | (_, arrs, _) <- withacc_inputs]
+      (distres_withacc, distres_normal) = splitAt num_acc_results distres
+
+  structures <-
+    zipWithM resultStructure distres_normal $
+      drop num_acc_results (patTypes withacc_pat)
+
   withacc_lam' <- mkLambda (map (trParam sf) lam_params') $ do
     env' <- foldM (flattenDistStm ops segments) env withacc_dstms
     reps <-
       mapM
         (liftWithAccResult (flattenSegLevel ops) segments withacc_new_inputs env')
         (zip distres (bodyResult $ lambdaBody acc_lam))
-    concat <$> mapM repToResults reps
+    subExpsRes
+      <$> zipWithM repToResult (replicate num_acc_results Nothing <> structures) reps
 
   withacc_out_vs <-
     certifying (distCerts inps withacc_aux env) $
@@ -157,11 +165,8 @@ flattenWithAcc ops segments env inps distres _withacc_pat withacc_aux withacc_in
   -- since we do not have metadata for them and since all of them are turned
   -- flat even when they might actually be regular. We can still turn the
   -- distres that are regular into Regulars here.
-  let num_acc_results = sum [length arrs | (_, arrs, _) <- withacc_inputs]
-      (withacc_out_vs_wo, withacc_out_vs_no) = splitAt num_acc_results withacc_out_vs
-      (distres_withacc, distres_normal) = splitAt num_acc_results distres
-
-  let out_reps_normal = resultToResRepsByDistResult distres_normal withacc_out_vs_no
+  let (withacc_out_vs_wo, withacc_out_vs_no) = splitAt num_acc_results withacc_out_vs
+      out_reps_normal = zipWith outRep structures withacc_out_vs_no
   out_reps_withacc <-
     if nonuniform
       then mapM mkNonuniformWithAccRep (zip3 withacc_out_vs_wo non_uniform_reps distres_withacc)
@@ -240,10 +245,8 @@ flattenWithAcc ops segments env inps distres _withacc_pat withacc_aux withacc_in
       (,zip reps_dense row_sizes) . (Shape [num_rows],arrs'',)
         <$> traverse (onNonuniformOp (shapeRank shape)) op
 
-    -- The irregular kind is not carried through the results of the
-    -- WithAcc, and 'mkNormalResReps' reconstructs the rep as Dense, so
-    -- any irregular rep must actually be made dense before it crosses
-    -- the WithAcc boundary.
+    -- An irregular result crosses the WithAcc boundary as its data array
+    -- alone, with the structure from 'resultStructure', so it must be dense.
     ensureDenseRep lvl (Irregular irreg) =
       Irregular <$> ensureDenseIrregular lvl "withacc_result" irreg
     ensureDenseRep _ rep = pure rep
@@ -259,26 +262,38 @@ flattenWithAcc ops segments env inps distres _withacc_pat withacc_aux withacc_in
               ensureDenseRep lvl =<< liftDistResultRep lvl segs inputs env' dist_res res
         Constant _ -> ensureDenseRep lvl =<< liftDistResultRep lvl segs inputs env' dist_res res
 
-    repToResults (Regular v) =
-      pure [SubExpRes mempty $ Var v]
-    repToResults (Irregular irreg) =
-      map (SubExpRes mempty . Var) <$> irregResults irreg
+    -- The sizes of the segments of an irregular result are computed inside
+    -- the WithAcc, so they are not in scope outside it. Its type may only refer
+    -- to names bound outside, however, so we compute the structure of the
+    -- result from its type before the WithAcc.
+    resultStructure dist_res t
+      | isRegularDistResult dist_res = pure Nothing
+      | otherwise = do
+          let lvl = flattenSegLevel ops
+              segments_shape = segmentsShape segments
+          sizes <-
+            letExp "withacc_res_sizes" <=< segMap lvl (shapeDims segments_shape) $ \is -> do
+              dims <- readTypeDims segments env is inps t
+              fmap (subExpsRes . pure) . letSubExp "withacc_res_size" <=< toExp $
+                product (map pe64 dims)
+          num_segments <- letSubExp "num_segments" <=< toExp $ segmentCount segments
+          segs <-
+            letExp "withacc_res_segs" . BasicOp $
+              Reshape sizes (reshapeAll segments_shape (Shape [num_segments]))
+          (_, offsets, num_data) <- exScanAndSum lvl segs
+          flags <- genFlags lvl num_data offsets
+          pure $ Just (IrregularRep segs flags offsets, num_data)
 
-    irregResults
-      ( IrregularRep
-          { irregularS = segs,
-            irregularF = flags,
-            irregularO = offsets,
-            irregularD = elems
-          }
-        ) = do
-        flags_t <- lookupType flags
-        t <- lookupType elems
-        num_data <- letExp "num_data" =<< toExp (product $ map pe64 $ arrayDims t)
-        let shape = Shape [Var num_data]
-        flags' <- letExp "flags" $ BasicOp $ Reshape flags $ reshapeAll (arrayShape flags_t) shape
-        elems' <- letExp "elems" $ BasicOp $ Reshape elems $ reshapeAll (arrayShape t) shape
-        pure [num_data, segs, flags', offsets, elems']
+    repToResult Nothing (Regular v) = pure $ Var v
+    repToResult (Just (_, num_data)) (Irregular irreg) = do
+      let elems = irregularD irreg
+      elems_t <- lookupType elems
+      fmap Var . letExp "withacc_res_elems" . BasicOp $
+        Reshape elems (reshapeAll (arrayShape elems_t) (Shape [num_data]))
+    repToResult _ _ = error "flattenWithAcc: result representation does not match its type"
+
+    outRep Nothing v = Regular v
+    outRep (Just (mk_rep, _)) v = Irregular $ mk_rep v Dense
 
     mkNonuniformWithAccRep (v, rep, dist_res)
       | isRegularDistResult dist_res = do
