@@ -103,9 +103,9 @@ nestifyLoop ::
   Integer ->
   Exp SOACS ->
   ADM (Exp SOACS)
-nestifyLoop bound_se = nestifyLoop' bound_se
+nestifyLoop bound_se = nestifyLoop'
   where
-    nestifyLoop' offset n loop = bindForLoop loop nestify
+    nestifyLoop' n loop = bindForLoop loop nestify
       where
         nestify val_pats _form i it _bound body
           | n > 1 = do
@@ -116,20 +116,22 @@ nestifyLoop bound_se = nestifyLoop' bound_se
                     val_pats'' = zip loop_params' loop_inits'
                 outer_body <-
                   buildBody_ $ do
-                    offset' <-
+                    stride <-
+                      letSubExp "stride" . BasicOp $
+                        BinOp (UPow it) bound_se (intConst it (n - 1))
+                    offset <-
                       letSubExp "offset" . BasicOp $
-                        BinOp (Mul it OverflowUndef) offset (Var i)
+                        BinOp (Mul it OverflowUndef) stride (Var i)
 
                     inner_body <- insertStmsM $ do
                       i_inner <-
                         letExp "i_inner" . BasicOp $
-                          BinOp (Add it OverflowUndef) offset' (Var i')
+                          BinOp (Add it OverflowUndef) offset (Var i')
                       pure $ substituteNames (M.singleton i' i_inner) body'
 
                     inner_loop <-
                       letTupExp "inner_loop"
                         =<< nestifyLoop'
-                          offset'
                           (n - 1)
                           (Loop val_pats'' (ForLoop i' it' bound_se) inner_body)
                     pure $ varsRes inner_loop
