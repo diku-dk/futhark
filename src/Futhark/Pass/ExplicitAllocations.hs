@@ -955,8 +955,10 @@ addCtxToMatchBody reqs body = buildBody_ $ do
           lmad_exts <- mapM (letSubExp "lmad_ext" <=< toExp) $ LMAD.existentialized lmad
           pure $ subExpRes (Var mem) : subExpsRes lmad_exts
 
--- Do a a simple form of invariance analysis to simplify a Match.  It
--- is unfortunate that we have to do it here, but functions such as
+-- Do a simple form of invariance analysis to remove context results
+-- of a Match, which are its first 'Int' results.  Only these were
+-- added by this pass; the pattern binds the others.  It is
+-- unfortunate that we have to do it here, but functions such as
 -- scalarRes will look carefully at the index functions before the
 -- simplifier has a chance to run.  In a perfect world we would
 -- simplify away those copies afterwards. XXX; this should be fixed by
@@ -966,6 +968,7 @@ addCtxToMatchBody reqs body = buildBody_ $ do
 simplifyMatch ::
   (Mem rep inner) =>
   MatchSort ->
+  Int ->
   [Case (Body rep)] ->
   Body rep ->
   [BranchTypeMem] ->
@@ -974,9 +977,9 @@ simplifyMatch ::
     [BranchTypeMem]
   )
 -- XXX: Do not simplify MatchEquivs
-simplifyMatch MatchEquiv cases defbody ts =
+simplifyMatch MatchEquiv _ cases defbody ts =
   (cases, defbody, ts)
-simplifyMatch _ cases defbody ts =
+simplifyMatch _ num_ctx cases defbody ts =
   let case_reses = map (bodyResult . caseBody) cases
       defbody_res = bodyResult defbody
       (ctx_fixes, variant) =
@@ -996,6 +999,8 @@ simplifyMatch _ cases defbody ts =
     onBody body res = body {bodyResult = res}
 
     branchInvariant (i, case_reses, defres, t)
+      | i >= num_ctx =
+          Right (case_reses, defres, t)
       -- If even one branch has a variant result, then we give up.
       | namesIntersect bound_in_branches $ freeIn $ defres : case_reses =
           Right (case_reses, defres, t)
@@ -1043,7 +1048,8 @@ allocInExp (Match ses cases defbody (MatchDec rets ifsort)) = do
   defbody'' <- addCtxToMatchBody reqs defbody'
   cases'' <- mapM (traverse $ addCtxToMatchBody reqs) cases'
   let (cases''', defbody''', rets') =
-        simplifyMatch ifsort cases'' defbody'' $ mkBranchRet reqs
+        simplifyMatch ifsort (length (concatMap contextRets reqs)) cases'' defbody'' $
+          mkBranchRet reqs
   pure $ Match ses cases''' defbody''' $ MatchDec rets' ifsort
   where
     onCase (Case vs body) = first (Case vs) <$> allocInMatchBody rets body
