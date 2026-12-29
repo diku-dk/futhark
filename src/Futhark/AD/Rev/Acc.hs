@@ -58,7 +58,7 @@ where
 --
 -- Consider primal code
 --
---     update_acc(acc, i, v)
+--     let acc' = update_acc(acc, i, v)
 --
 -- Interpreted as an imperative statement, this means
 --
@@ -70,10 +70,11 @@ where
 -- can assume that '⊕' actually behaves like addition - that is, has
 -- unit partial derivatives.  So the return sweep is
 --
---     v_adj += acc_adj[i]
+--     v_adj += acc'_adj[i]
+--     acc_adj = acc'_adj
 --
--- and the adjoint of the accumulator going in is the adjoint of the one coming
--- out, except for a scatter, where the cell that is overwritten is zeroed.
+-- except that for a scatter, acc_adj[i] is zero, because the update replaces
+-- the element at index i.
 --
 -- Further, we modify the primal code so that it becomes
 --
@@ -95,25 +96,16 @@ where
 -- when generating the return sweep we actually perform that
 -- replication:
 --
---   map (...) (replicate w acc_adj)
+--   map (...) (replicate w acc'_adj)
 --
--- But what about the contributions to "acc'"?  Those we also have to
--- take special care of.  The result of the map itself is actually a
--- multidimensional array:
+-- As for UpdateAcc, the adjoint of "acc" is the adjoint of "acc'":
 --
---   let acc_contribs =
---     map (...) (replicate w acc'_adj)
+--   acc_adj = acc'_adj
 --
--- which we must then sum to add to the contribution.
---
---   acc_adj += sum(acc_contribs)
---
--- I'm slightly worried about the asymptotics of this, since my
--- intuition of this is that the contributions might be rather sparse.
--- (Maybe completely zero?  If so it will be simplified away
--- entirely.)  Perhaps a better solution is to treat
--- accumulator-inputs in the primal code as we do free variables, and
--- create accumulators for them in the return sweep.
+-- For a scatter, unlike for UpdateAcc, acc_adj is not zeroed at the indices the
+-- Map updates.  That matters only if an UpdateAcc before the Map uses an
+-- in-bounds index that the Map also uses, and scatter leaves the result of such
+-- duplicate indices unspecified.
 --
 -- # Vectorised WithAcc
 --
@@ -426,8 +418,9 @@ diffUpdateAcc pat aux safety acc is vs m = do
   returnSweepCode $ do
     adj_t <- lookupType adj
     acc_t <- lookupType acc
-    -- An accumulator with a combining operator does not overwrite, so the
-    -- incoming value of the updated cell retains its full sensitivity.
+    -- An accumulator with a combining operator combines the update with the
+    -- element of 'acc' at the updated index, so the adjoint of 'acc' is not
+    -- zeroed there.
     overwrites <- case acc_t of
       Acc cert _ _ -> not <$> isOperatorAcc cert
       _ -> pure True

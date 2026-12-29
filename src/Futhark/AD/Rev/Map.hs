@@ -9,7 +9,7 @@ module Futhark.AD.Rev.Map (vjpMap, vjpFlatMap) where
 import Control.Monad
 import Data.Bifunctor (first, second)
 import Data.Either (rights)
-import Data.Maybe (catMaybes)
+import Data.Maybe (catMaybes, fromMaybe)
 import Futhark.AD.Rev.Monad
 import Futhark.AD.Shared (accAddLambda, asVName, trivialVecPerm, vecPerm)
 import Futhark.Analysis.PrimExp.Convert
@@ -323,8 +323,15 @@ vjpMap ops pat_adj aux w map_lam as = returnSweepCode $ do
   mapReturnSweep ops aux (w, as) map_lam' extra mkAdjs $ \param_contribs ->
     forM_ (zip3 param_ts as param_contribs) $ \(param_t, a, param_contrib) ->
       case param_t of
-        Acc {} -> freeContrib w a param_contrib
+        Acc c _ _ -> insAdj a =<< adjVal (accResAdj c)
         _ -> updateAdj a =<< popAdjShape param_contrib
+  where
+    acc_res_adjs = do
+      (Acc c _ _, adj) <- zip (lambdaReturnType map_lam) pat_adj
+      pure (c, adj)
+
+    accResAdj c =
+      fromMaybe (error "vjpMap: accumulator not returned") $ lookup c acc_res_adjs
 
 -- | Perform VJP on a FlatMap.  The 'Adj' list is the adjoints of the results of
 -- the FlatMap, including the metadata results.  See Note [Adjoints of FlatMap].
