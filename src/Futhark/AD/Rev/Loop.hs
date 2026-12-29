@@ -71,8 +71,15 @@ computeWhileIters (Loop val_pats (WhileLoop b) body) = do
          in letSubExp "bound+1" $ BasicOp $ BinOp (Add Int64 OverflowUndef) (Var bound_v) one
       addStms $ bodyStms body
       pure (pure (subExpRes bound_plus_one) <> bodyResult body)
-  res <- letTupExp' "loop" $ Loop ((bound_param, bound_init) : val_pats) (WhileLoop b) body'
+  val_pats' <- mapM copyConsumedInit val_pats
+  res <- letTupExp' "loop" $ Loop ((bound_param, bound_init) : val_pats') (WhileLoop b) body'
   pure $ head res
+  where
+    -- The for-loop that replaces the while-loop also uses the initial values.
+    copyConsumedInit (p, Var v)
+      | consuming (paramDeclType p) =
+          (p,) <$> letSubExp "while_init_copy" (BasicOp $ Replicate mempty $ Var v)
+    copyConsumedInit val_pat = pure val_pat
 computeWhileIters e = error $ "convertWhileIters: not a while-loop:\n" <> prettyString e
 
 -- | Converts a 'WhileLoop' into a 'ForLoop'. Requires that the
