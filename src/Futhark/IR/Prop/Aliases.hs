@@ -28,8 +28,8 @@ module Futhark.IR.Prop.Aliases
   )
 where
 
-import Data.Bifunctor (first, second)
-import Data.List (find, transpose)
+import Data.Bifunctor (first)
+import Data.List (transpose)
 import Data.Map.Strict qualified as M
 import Data.Maybe (mapMaybe)
 import Futhark.IR.Prop (ASTRep, IsOp, NameInfo (..), Scope)
@@ -135,7 +135,7 @@ expAliases pes (Match _ cases defbody _) =
     bound = foldMap boundInBody $ defbody : map caseBody cases
 expAliases _ (BasicOp op) = basicOpAliases op
 expAliases pes (Loop merge _ loopbody) =
-  mutualAliases (bound <> param_names) pes . map snd . transitive . zip params $
+  mutualAliases (bound <> param_names) pes . transitive $
     zipWith3 paramAliases params arg_aliases (bodyAliases loopbody)
   where
     -- Nothing aliases a consumed argument.
@@ -146,14 +146,16 @@ expAliases pes (Loop merge _ loopbody) =
     arg_aliases = map (subExpAliases . snd) merge
     params = map fst merge
     param_names = namesFromList $ map paramName params
-    transitive merge_and_als =
-      let merge_and_als' = map (second expand) merge_and_als
-       in if merge_and_als' == merge_and_als
-            then merge_and_als
-            else transitive merge_and_als'
+    transitive params_als =
+      let params_als' = map expand params_als
+       in if params_als' == params_als
+            then params_als
+            else transitive params_als'
       where
-        look v = maybe mempty snd $ find ((== v) . paramName . fst) merge_and_als
-        expand als = als <> foldMap look (namesToList als)
+        als_of = M.fromList $ zip (map paramName params) params_als
+        look v = M.findWithDefault mempty v als_of
+        expand als =
+          als <> foldMap look (namesToList $ als `namesIntersection` param_names)
 expAliases pes (Apply _ args t _) =
   funcallAliases pes args $ map (first extTypeOf) t
 expAliases _ (WithAcc inputs lam) =
