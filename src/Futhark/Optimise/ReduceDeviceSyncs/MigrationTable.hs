@@ -502,7 +502,8 @@ graphStm stm = do
       graphWithAcc bs inputs f
     Op GPUBody {} ->
       tellGPUBody
-    Op _ ->
+    Op _ -> do
+      mapM_ hostSize $ concatMap (arrayDims . snd) bs
       graphHostOnly e
   where
     one [x] = x
