@@ -236,13 +236,13 @@ analyseDimAccesses = foldMap' analyseFunction . progFuns
 -- | Analyse each statement in a function body.
 analyseFunction :: (Analyse rep) => FunDef rep -> IndexTable rep
 analyseFunction func =
-  let stms = stmsToList . bodyStms $ funDefBody func
+  let stms = bodyStms $ funDefBody func
       -- Create a context containing the function parameters
       ctx = contextFromNames mempty (varInfoZeroDeps ctx) $ map paramName $ funDefParams func
    in snd $ analyseStmsPrimitive ctx stms
 
 -- | Analyse each statement in a list of statements.
-analyseStmsPrimitive :: (Analyse rep) => Context rep -> [Stm rep] -> (Context rep, IndexTable rep)
+analyseStmsPrimitive :: (Analyse rep) => Context rep -> Stms rep -> (Context rep, IndexTable rep)
 analyseStmsPrimitive ctx =
   -- Fold over statements in body
   foldl'
@@ -251,7 +251,7 @@ analyseStmsPrimitive ctx =
 
 -- | Same as analyseStmsPrimitive, but change the resulting context into
 -- a varInfo, mapped to pattern.
-analyseStms :: (Analyse rep) => Context rep -> (VName -> BodyType) -> [VName] -> [Stm rep] -> (Context rep, IndexTable rep)
+analyseStms :: (Analyse rep) => Context rep -> (VName -> BodyType) -> [VName] -> Stms rep -> (Context rep, IndexTable rep)
 analyseStms ctx body_constructor pats body = do
   -- 0. Recurse into body with ctx
   let (ctx'', indexTable) = analyseStmsPrimitive recContext body
@@ -354,8 +354,8 @@ analyseStm ctx (Let pats _ e) = do
       analyseLoop ctx bindings loop body pattern_names
     Apply _name diets _ _ ->
       analyseApply ctx pattern_names diets
-    WithAcc _ _ ->
-      (ctx, mempty) -- ignored
+    WithAcc _ lam ->
+      analyseWithAcc ctx pattern_names lam
     Op op ->
       analyseOp op ctx pattern_names
 
@@ -516,7 +516,6 @@ analyseMatch ctx pats body parents =
             -- This Little Maneuver's Gonna Cost Us 51 Years
             bimap constLevel (unionIndexTables res)
               . analyseStms ctx' CondBodyName pats
-              . stmsToList
               $ bodyStms b
         )
         (ctx'', mempty)
@@ -535,7 +534,19 @@ analyseLoop ctx bindings loop body pats = do
             ForLoop iv _ _ -> iv : map (paramName . fst) bindings
 
   -- Extend context with the loop expression
-  analyseStms ctx' LoopBodyName pats $ stmsToList $ bodyStms body
+  analyseStms ctx' LoopBodyName pats $ bodyStms body
+
+analyseWithAcc :: (Analyse rep) => Context rep -> [VName] -> Lambda rep -> (Context rep, IndexTable rep)
+analyseWithAcc ctx pats lam =
+  let body = lambdaBody lam
+      ctx' =
+        contextFromNames ctx (varInfoZeroDeps ctx) $
+          map paramName (lambdaParams lam)
+      (ctx'', index_table) =
+        analyseStmsPrimitive ctx' $ bodyStms body
+      var_info =
+        varInfoFromNames ctx $ freeIn $ bodyResult body
+   in (foldl' extend ctx'' $ map (`oneContext` var_info) pats, index_table)
 
 analyseApply :: Context rep -> [VName] -> [(SubExp, Diet)] -> (Context rep, IndexTable rep)
 analyseApply ctx pats diets =
@@ -562,7 +573,7 @@ analyseSegOp op ctx pats =
           . unSegSpace
           $ segSpace op
    in -- Analyse statements in the SegOp body
-      analyseStms segspace_context (SegOpName . segOpType op) pats . stmsToList . bodyStms $ segBody op
+      analyseStms segspace_context (SegOpName . segOpType op) pats . bodyStms $ segBody op
 
 analyseSizeOp :: SizeOp -> Context rep -> [VName] -> (Context rep, IndexTable rep)
 analyseSizeOp op ctx pats =
@@ -585,7 +596,7 @@ analyseSizeOp op ctx pats =
 -- | Analyse statements in a rep body.
 analyseGPUBody :: (Analyse rep) => Body rep -> Context rep -> (Context rep, IndexTable rep)
 analyseGPUBody body ctx =
-  analyseStmsPrimitive ctx $ stmsToList $ bodyStms body
+  analyseStmsPrimitive ctx $ bodyStms body
 
 -- | SOACs must have been removed before running this pass.
 analyseOtherOp :: Context rep -> [VName] -> (Context rep, IndexTable rep)
