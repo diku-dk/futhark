@@ -299,26 +299,20 @@ flatSegmentIndex segments = flattenIndex (segmentDims segments) . map pe64
 readInputs :: Segments -> DistEnv -> [SubExp] -> DistInputs -> FlattenM ()
 readInputs segments env is = mapM_ onInput
   where
-    bindInputName v e
-      | v `nameIn` freeIn e = do
-          v' <- letExp (baseName v <> "_inp") e
-          letBindNames [v] $ BasicOp $ SubExp $ Var v'
-      | otherwise =
-          letBindNames [v] e
     onInput (v, DistInputFree arr t) =
-      bindInputName v
+      letBindNames [v]
         =<< if isAcc t
           then eSubExp (Var arr)
           else eIndex arr (map eSubExp is)
     onInput (v, DistInput rt t) =
       case resVar rt env of
         Regular arr ->
-          bindInputName v
+          letBindNames [v]
             =<< if isAcc t
               then eSubExp $ Var arr
               else eIndex arr (map eSubExp is)
         Irregular irreg ->
-          readIrregularInput segments is v t irreg >>= eSubExp . Var >>= bindInputName v
+          readIrregularInput segments is v t irreg >>= eSubExp . Var >>= letBindNames [v]
 
 scopeOfDistInputs :: DistInputs -> Scope GPU
 scopeOfDistInputs = scopeOfLParams . map f

@@ -632,6 +632,12 @@ reshapeAndBind v src shape = do
   v_copy_shape <- arrayShape <$> lookupType v_copy
   letBindNames [v] $ BasicOp $ Reshape v_copy $ reshapeAll v_copy_shape shape
 
+-- | Reshape the representation of a result, naming it after the result.
+reshapeRep :: VName -> VName -> Shape -> FlattenM VName
+reshapeRep v src shape = do
+  src_shape <- arrayShape <$> lookupType src
+  letExp (baseName v) $ BasicOp $ Reshape src $ reshapeAll src_shape shape
+
 mapResultRep :: SegLevel -> InnerMapMode -> (VName, VName, VName) -> VName -> FlattenM ResRep
 mapResultRep _ MultiDim _ v = pure $ Regular v
 mapResultRep lvl SingleDim (ws, ws_F, ws_O) v =
@@ -899,11 +905,11 @@ irregularMapResult lvl mode (ws, ws_F, ws_O) segments irreg v v_t new_inps =
                 )
           pure [subExpRes sz]
         (new_ws_F, new_ws_O, _) <- doRepIota lvl new_shape
-        letBindNames [v] $ BasicOp $ Replicate mempty $ Var $ irregularD irreg_dense
-        mapResultRep lvl SingleDim (new_shape, new_ws_F, new_ws_O) v
+        v' <- letExp (baseName v) $ BasicOp $ Replicate mempty $ Var $ irregularD irreg_dense
+        mapResultRep lvl SingleDim (new_shape, new_ws_F, new_ws_O) v'
       else do
-        reshapeAndBind v (irregularD irreg_dense) (segmentsShape segments <> arrayShape v_t)
-        mapResultRep lvl mode (ws, ws_F, ws_O) v
+        v' <- reshapeRep v (irregularD irreg_dense) (segmentsShape segments <> arrayShape v_t)
+        mapResultRep lvl mode (ws, ws_F, ws_O) v'
 
 transformDistributedInnerMap ::
   FlattenOps ->
@@ -930,50 +936,34 @@ transformDistributedInnerMap ops mode (ws_F, ws_O, ws) irregs segments dist = do
     forM binds $ \(cs_inps, v, v_t) ->
       certifying (distResCerts env cs_inps) $
         case (resultMapMode mode new_inps v_t, resVar rt env) of
-          (MultiDim, Regular v') ->
-            if isAcc v_t
-              then do
-                letBindNames [v] $ BasicOp $ SubExp $ Var v'
-                pure (v, Regular v)
-              else do
-                reshapeAndBind v v' (segmentsShape segments <> arrayShape v_t)
-                pure (v, Regular v)
-          (SingleDim, Regular v') ->
-            if isAcc v_t
-              then do
-                letBindNames [v] $ BasicOp $ SubExp $ Var v'
-                pure (v, Regular v)
-              else do
-                letBindNames [v] $ BasicOp $ SubExp $ Var v'
-                rep <- mapResultRep lvl SingleDim (ws, ws_F, ws_O) v
-                pure (v, rep)
+          (MultiDim, Regular v')
+            | isAcc v_t -> pure (v, Regular v')
+            | otherwise ->
+                (v,) . Regular
+                  <$> reshapeRep v v' (segmentsShape segments <> arrayShape v_t)
+          (SingleDim, Regular v')
+            | isAcc v_t -> pure (v, Regular v')
+            | otherwise -> (v,) <$> mapResultRep lvl SingleDim (ws, ws_F, ws_O) v'
           (result_mode, Irregular irreg) -> do
             rep <- irregularMapResult lvl result_mode (ws, ws_F, ws_O) segments irreg v v_t new_inps
             pure (v, rep)
   reps_res <- forM reps $ \(v, r) -> do
     case r of
       Left se -> do
-        letBindNames [v] $ BasicOp $ Replicate (segmentsShape segments) se
+        v' <- letExp (baseName v) $ BasicOp $ Replicate (segmentsShape segments) se
         -- the se is not part of input so this should be fine
-        rep <- mapResultRep lvl mode (ws, ws_F, ws_O) v
+        rep <- mapResultRep lvl mode (ws, ws_F, ws_O) v'
         pure (v, rep)
-      Right (DistInputFree arr t) -> do
-        letBindNames [v] $ BasicOp $ SubExp $ Var arr
-        if isAcc t
-          then pure (v, Regular v)
-          else do
-            rep <- mapResultRep lvl (resultMapMode mode new_inps t) (ws, ws_F, ws_O) v
-            pure (v, rep)
+      Right (DistInputFree arr t)
+        | isAcc t -> pure (v, Regular arr)
+        | otherwise ->
+            (v,) <$> mapResultRep lvl (resultMapMode mode new_inps t) (ws, ws_F, ws_O) arr
       Right (DistInput rt t) ->
         let result_mode = resultMapMode mode new_inps t
          in case resVar rt env of
-              Regular v' -> do
-                letBindNames [v] $ BasicOp $ SubExp $ Var v'
-                if isAcc t
-                  then pure (v, Regular v)
-                  else do
-                    rep <- mapResultRep lvl result_mode (ws, ws_F, ws_O) v
-                    pure (v, rep)
+              Regular v'
+                | isAcc t -> pure (v, Regular v')
+                | otherwise -> (v,) <$> mapResultRep lvl result_mode (ws, ws_F, ws_O) v'
               Irregular irreg -> do
                 rep <- irregularMapResult lvl result_mode (ws, ws_F, ws_O) segments irreg v t new_inps
                 pure (v, rep)
