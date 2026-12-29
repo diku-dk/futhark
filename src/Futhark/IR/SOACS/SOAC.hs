@@ -635,6 +635,16 @@ mapResultAliases (ScremaForm map_lam scans reds _) =
     . drop (scanResults scans + redResults reds)
     $ bodyAliases (lambdaBody map_lam)
 
+-- | What the post lambda of a Screma consumes, in terms of the map lambda's
+-- parameters and free variables.
+consumedByPostLambda :: (Aliased rep) => ScremaForm rep -> Names
+consumedByPostLambda form@(ScremaForm _ scans _ post_lam) =
+  foldMap snd . filter ((`nameIn` consumedByLambda post_lam) . fst) $
+    zip post_map_param_names (mapResultAliases form)
+  where
+    post_map_param_names =
+      map paramName $ drop (scanResults scans) $ lambdaParams post_lam
+
 instance TypedOp SOAC where
   opType = pure . soacType
 
@@ -647,19 +657,12 @@ instance AliasedOp SOAC where
   consumedInOp FlatMap {} = mempty
   -- The operands to scan and reduce functions are always considered fresh, and
   -- so are the scan results passed to the post lambda.
-  consumedInOp (Screma _ arrs form@(ScremaForm map_lam scans _ post_lam)) =
-    mapNames consumedArray $ consumedByLambda map_lam <> consumed_by_post
+  consumedInOp (Screma _ arrs form@(ScremaForm map_lam _ _ _)) =
+    mapNames consumedArray $ consumedByLambda map_lam <> consumedByPostLambda form
     where
       consumedArray v = fromMaybe v $ lookup v params_to_arrs
 
       params_to_arrs = zip (map paramName $ lambdaParams map_lam) arrs
-
-      post_map_param_names =
-        map paramName $ drop (scanResults scans) $ lambdaParams post_lam
-
-      consumed_by_post =
-        foldMap snd . filter ((`nameIn` consumedByLambda post_lam) . fst) $
-          zip post_map_param_names (mapResultAliases form)
   consumedInOp (Stream _ arrs accs lam) =
     namesFromList $ subExpVars $ map consumedArray $ namesToList $ consumedByLambda lam
     where
@@ -934,26 +937,9 @@ typeCheckSOAC (Hist w arrs ops bucket_fun) = do
 typeCheckSOAC (Screma w arrs form@(ScremaForm map_lam scans reds post_lam)) = do
   TC.require (Prim int64) w
   arrs' <- TC.checkSOACArrayArgs w arrs
-  TC.checkLambda map_lam arrs'
-  scan_nes' <- concat <$> mapM typeCheckScan scans
-  red_nes' <- concat <$> mapM typeCheckReduce reds
-  let map_lam_ts = lambdaReturnType map_lam
-  unless
-    ( take (length scan_nes' + length red_nes') map_lam_ts
-        == map TC.argType (scan_nes' ++ red_nes')
-    )
-    . TC.bad
-    . TC.TypeError
-    $ "Pre-lambda function return type "
-      <> prettyTuple map_lam_ts
-      <> " wrong for given scan and reduction functions."
-  let (scan_ts, _, map_ts) =
-        splitAt3 (length scan_nes') (length red_nes') map_lam_ts
-      map_params = map paramName $ lambdaParams map_lam
-      post_map_params = drop (length scan_ts) $ lambdaParams post_lam
+  let map_params = map paramName $ lambdaParams map_lam
+      post_map_params = drop (scanResults scans) $ lambdaParams post_lam
       map_res_als = mapResultAliases form
-      arrAliases v =
-        maybe (TC.lookupAliases v) (pure . snd) . lookup v $ zip map_params arrs'
 
   -- Like the map lambda, the post lambda may consume only what derives from
   -- the map lambda's parameters.
@@ -969,8 +955,41 @@ typeCheckSOAC (Screma w arrs form@(ScremaForm map_lam scans reds post_lam)) = do
               <> ", which is not a parameter of the pre-lambda."
         [] -> pure ()
 
+  -- The map lambda consumes those parameters that are passed on to the
+  -- post-lambda and then consumed there.
+  let passed_consumed = consumedByPostLambda form
+  TC.checkLambdaConsuming passed_consumed map_lam arrs'
+  scan_nes' <- concat <$> mapM typeCheckScan scans
+  red_nes' <- concat <$> mapM typeCheckReduce reds
+  let map_lam_ts = lambdaReturnType map_lam
+  unless
+    ( take (length scan_nes' + length red_nes') map_lam_ts
+        == map TC.argType (scan_nes' ++ red_nes')
+    )
+    . TC.bad
+    . TC.TypeError
+    $ "Pre-lambda function return type "
+      <> prettyTuple map_lam_ts
+      <> " wrong for given scan and reduction functions."
+  let (scan_ts, _, map_ts) =
+        splitAt3 (length scan_nes') (length red_nes') map_lam_ts
+      arrAliases v =
+        maybe (TC.lookupAliases v) (pure . snd) . lookup v $ zip map_params arrs'
+
+  -- A consumed parameter of the post lambda may not alias another parameter.
+  let map_res_body_als =
+        drop
+          (scanResults scans + redResults reds)
+          (bodyAliases $ lambdaBody map_lam)
+      consumed_in_post = consumedByLambda post_lam
+  forM_ (zip3 [0 :: Int ..] post_map_params map_res_body_als) $ \(i, p, als) ->
+    when (paramName p `nameIn` consumed_in_post) $
+      TC.noOtherArgAliases
+        als
+        [als' | (j, als') <- zip [0 ..] map_res_body_als, j /= i]
+
   map_args <- forM (zip map_ts map_res_als) $ \(t, als) ->
-    (t,) . mconcat <$> mapM arrAliases (namesToList als)
+    (t,) . mconcat <$> mapM arrAliases (namesToList $ als `namesSubtract` passed_consumed)
   TC.checkLambda post_lam $ map (,mempty) scan_ts <> map_args
 
   when (null scans && not (isIdentityLambda post_lam)) $

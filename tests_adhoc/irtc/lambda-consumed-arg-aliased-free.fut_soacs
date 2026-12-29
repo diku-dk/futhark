@@ -1,0 +1,40 @@
+-- A map lambda may not consume a parameter whose argument aliases a free
+-- variable that the lambda uses. Here each iteration updates its row of xss
+-- in place and reads xss[j, 0].
+
+name_source {100}
+
+types {
+
+}
+
+entry("main",
+      {"xss": *[][]i32},
+      []i32)
+  entry_main (n_1 : i64,
+              m_2 : i64,
+              xss_3 : *[n_1][m_2]i32)
+  : {[n_1]i32} = {
+  let {r_11 : [n_1]i32} =
+    map(n_1,
+        {xss_3},
+        \ {a_12 : [m_2]i32}
+          : {i32} ->
+          let {j_30 : i32} =
+            a_12[2i64]
+          let {j_31 : i64} =
+            sext i32 j_30 to i64
+          let {a_14 : [m_2]i32} =
+            a_12 with [0i64] = 7i32
+          let {t_15 : i32} =
+            xss_3[j_31, 0i64]
+          let {u_17 : i32} =
+            a_14[1i64]
+          let {v_18 : i32} =
+            add32(t_15, u_17)
+          in {v_18},
+        \ {x_16 : i32}
+          : {i32} ->
+          {x_16})
+  in {r_11}
+}

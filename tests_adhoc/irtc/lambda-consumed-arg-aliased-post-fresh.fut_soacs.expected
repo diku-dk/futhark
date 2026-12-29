@@ -1,0 +1,9 @@
+In function entry_main
+When checking function body
+In expression of statement
+  {s_10 : ({}, [n_1]i32),
+   r_11 : ({}, [n_1][m_2]i32)}
+Type error:
+Consumed argument aliases another argument through arr_23.
+If you find this error message confusing, uninformative, or wrong, please open an issue:
+  https://github.com/diku-dk/futhark/issues

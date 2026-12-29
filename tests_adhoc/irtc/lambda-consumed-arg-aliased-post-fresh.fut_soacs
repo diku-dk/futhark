@@ -1,0 +1,47 @@
+-- A post lambda may not consume a parameter whose argument aliases another
+-- argument, even through an array the map lambda creates. Here both receive
+-- the copy of a row of xss that the map lambda returns twice.
+
+name_source {100}
+
+types {
+
+}
+
+entry("main",
+      {"xss": [][]i32},
+      [][]i32)
+  entry_main (n_1 : i64,
+              m_2 : i64,
+              xss_3 : [n_1][m_2]i32)
+  : {[n_1][m_2]i32} = {
+  let {s_10 : [n_1]i32, r_11 : [n_1][m_2]i32} =
+    scanomap(n_1,
+             {xss_3},
+             \ {row_12 : [m_2]i32}
+               : {i32, [m_2]i32, [m_2]i32} ->
+               let {e_19 : i32} =
+                 row_12[0i64]
+               let {arr_23 : [m_2]i32} =
+                 copy(row_12)
+               in {e_19, arr_23, arr_23},
+             {\ {a_13 : i32,
+                 b_14 : i32}
+               : {i32} ->
+               let {c_15 : i32} =
+                 add32(a_13, b_14)
+               in {c_15},
+             {0i32}},
+             \ {s_16 : i32,
+                r_17 : [m_2]i32,
+                q_20 : [m_2]i32}
+               : {i32, [m_2]i32} ->
+               let {r_18 : [m_2]i32} =
+                 r_17 with [0i64] = s_16
+               let {t_21 : i32} =
+                 q_20[0i64]
+               let {r_22 : [m_2]i32} =
+                 r_18 with [1i64] = t_21
+               in {s_16, r_22})
+  in {r_11}
+}

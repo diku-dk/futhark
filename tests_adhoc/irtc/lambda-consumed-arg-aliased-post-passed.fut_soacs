@@ -1,0 +1,47 @@
+-- A map lambda may not pass a parameter on to be consumed by the post lambda
+-- if its argument aliases another argument. Here both parameters receive rows
+-- of xss.
+
+name_source {100}
+
+types {
+
+}
+
+entry("main",
+      {"xss": *[][]i32},
+      [][]i32)
+  entry_main (n_1 : i64,
+              m_2 : i64,
+              xss_3 : *[n_1][m_2]i32)
+  : {[n_1][m_2]i32} = {
+  let {r_11 : [n_1][m_2]i32} =
+    scanomap(n_1,
+             {xss_3, xss_3},
+             \ {row_12 : [m_2]i32,
+                b_40 : [m_2]i32}
+               : {i32, [m_2]i32} ->
+               let {j_30 : i32} =
+                 b_40[2i64]
+               let {j_31 : i64} =
+                 sext i32 j_30 to i64
+               let {t_15 : i32} =
+                 b_40[0i64]
+               in {t_15, row_12},
+             {\ {a_20 : i32,
+                 b_21 : i32}
+               : {i32} ->
+               let {c_22 : i32} =
+                 add32(a_20, b_21)
+               in {c_22},
+             {0i32}},
+             \ {s_16 : i32,
+                r_17 : [m_2]i32}
+               : {[m_2]i32} ->
+               let {v_23 : i32} =
+                 add32(s_16, 100i32)
+               let {r_18 : [m_2]i32} =
+                 r_17 with [0i64] = v_23
+               in {r_18})
+  in {r_11}
+}

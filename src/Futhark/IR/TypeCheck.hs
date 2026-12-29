@@ -34,9 +34,11 @@ module Futhark.IR.TypeCheck
     matchExtBranchType,
     argType,
     noArgAliases,
+    noOtherArgAliases,
     checkArg,
     checkSOACArrayArgs,
     checkLambda,
+    checkLambdaConsuming,
     checkExtLambda,
     checkBody,
     consume,
@@ -1089,7 +1091,7 @@ checkExp (Apply fname args rettype_annot _) = do
         </> indent 2 (braces $ commasep $ map prettyRet rettype_derived)
         </> "But annotation is:"
         </> indent 2 (braces $ commasep $ map prettyRet rettype_annot)
-  consumeArgs paramtypes argflows
+  consumeArgs (map diet paramtypes) argflows
 checkExp (Loop merge form loopbody) = do
   let mergepat = map fst merge
 
@@ -1097,7 +1099,7 @@ checkExp (Loop merge form loopbody) = do
 
   -- The loop consumes the initial values of its consuming parameters when it
   -- starts, so neither its body nor anything after it may use them.
-  consumeArgs (map paramDeclType mergepat) =<< mapM (checkArg . snd) merge
+  consumeArgs (map (diet . paramDeclType) mergepat) =<< mapM (checkArg . snd) merge
 
   binding (scopeOfLoopForm form) $ do
     checkForm form
@@ -1198,7 +1200,7 @@ checkExp (WithAcc inputs lam) = do
 
     pure (Acc (paramName p) shape elem_ts, mempty)
 
-  checkAnyLambda False checkLambdaBody lam $
+  checkAnyLambda False checkLambdaBody mempty lam $
     replicate num_accs (Prim Unit, mempty) ++ acc_args
   where
     num_accs = length inputs
@@ -1374,9 +1376,6 @@ argType :: Arg -> Type
 argType (t, _) = t
 
 -- | Remove all aliases from the 'Arg'.
-argAliases :: Arg -> Names
-argAliases (_, als) = als
-
 noArgAliases :: Arg -> Arg
 noArgAliases (t, _) = (t, mempty)
 
@@ -1391,35 +1390,30 @@ checkArg arg = do
 
 checkFuncall ::
   Maybe Name ->
-  [DeclType] ->
+  [Type] ->
+  [Diet] ->
   [Arg] ->
   TypeM rep ()
-checkFuncall fname paramts args = do
+checkFuncall fname paramts diets args = do
   let argts = map argType args
-  unless (map fromDecl paramts == argts) $
+  unless (paramts == argts) $
     bad $
-      ParameterMismatch fname (map fromDecl paramts) $
-        map argType args
-  consumeArgs paramts args
+      ParameterMismatch fname paramts argts
+  consumeArgs diets args
 
 -- | Consume the arguments passed for consuming parameters. A consumed argument
 -- may not alias any other argument.
 consumeArgs ::
-  [DeclType] ->
+  [Diet] ->
   [Arg] ->
   TypeM rep ()
-consumeArgs paramts args = do
+consumeArgs diets args = do
   forM_ consumed $ \(i, cons_als) ->
-    forM_ [als | (j, (_, als)) <- zip [0 ..] args_cons, j /= i] $ \als ->
-      case namesToList $ cons_als `namesIntersection` als of
-        [] -> pure ()
-        v : _ ->
-          bad . TypeError $
-            "Consumed argument aliases another argument through " <> prettyText v <> "."
+    noOtherArgAliases cons_als [als | (j, (_, als)) <- zip [0 ..] args_cons, j /= i]
   forM_ args_cons $ \(cons_als, _) ->
     occur [consumption cons_als]
   where
-    args_cons = zipWith consumeArg (map diet paramts) args
+    args_cons = zipWith consumeArg diets args
     consumeArg Consume (_, als) = (als, als)
     consumeArg _ (_, als) = (mempty, als)
     -- Only a consumed argument can conflict with the others.
@@ -1428,29 +1422,48 @@ consumeArgs paramts args = do
       guard $ cons_als /= mempty
       pure (i, cons_als)
 
+-- | Given the aliases of a consumed argument and those of the other arguments,
+-- check that the former intersect none of the latter.
+noOtherArgAliases :: Names -> [Names] -> TypeM rep ()
+noOtherArgAliases cons_als others =
+  case namesToList $ cons_als `namesIntersection` mconcat others of
+    [] -> pure ()
+    v : _ ->
+      bad . TypeError $
+        "Consumed argument aliases another argument through " <> prettyText v <> "."
+
 -- The boolean indicates whether we only allow consumption of
--- parameters.
+-- parameters. The names are of parameters that are consumed even if the body
+-- does not consume them.
 checkAnyLambda ::
   (Checkable rep) =>
   Bool ->
   ([t] -> Body (Aliases rep) -> TypeM rep ()) ->
+  Names ->
   GLambda (Aliases rep) t ->
   [Arg] ->
   TypeM rep ()
-checkAnyLambda soac onBody (Lambda params rettype body) args = do
+checkAnyLambda soac onBody also_consumed (Lambda params rettype body) args = do
   let fname = nameFromString "<anonymous>"
   if length params == length args
     then do
-      -- Consumption for this is done explicitly elsewhere.
-      checkFuncall
-        Nothing
-        (map ((`toDecl` Observe) . paramType) params)
-        $ map noArgAliases args
-      let consumable =
+      -- As in a function call, the arguments for the parameters that the body
+      -- consumes are consumed before the body is checked.
+      let paramDiet p
+            | soac,
+              paramName p `nameIn` consumedInBody body
+                || paramName p `nameIn` also_consumed =
+                Consume
+            | otherwise = Observe
+          diets = map paramDiet params
+          consumable =
             if soac
-              then Just $ zip (map paramName params) (map argAliases args)
+              then Just $ do
+                (p, Consume) <- zip params diets
+                pure (paramName p, mempty)
               else Nothing
-          params' =
+      checkFuncall Nothing (map paramType params) diets args
+      let params' =
             [(paramName param, LParamName $ paramDec param) | param <- params]
       checkNoDuplicateParams fname $ map paramName params
       binding (M.fromList params') $
@@ -1468,10 +1481,17 @@ checkAnyLambda soac onBody (Lambda params rettype body) args = do
           <> " arguments."
 
 checkLambda :: (Checkable rep) => Lambda (Aliases rep) -> [Arg] -> TypeM rep ()
-checkLambda = checkAnyLambda True checkLambdaBody
+checkLambda = checkAnyLambda True checkLambdaBody mempty
+
+-- | Like 'checkLambda', but the given parameters are consumed even if the body
+-- does not consume them, as when the lambda passes their values on to be
+-- consumed elsewhere.
+checkLambdaConsuming ::
+  (Checkable rep) => Names -> Lambda (Aliases rep) -> [Arg] -> TypeM rep ()
+checkLambdaConsuming = checkAnyLambda True checkLambdaBody
 
 checkExtLambda :: (Checkable rep) => ExtLambda (Aliases rep) -> [Arg] -> TypeM rep ()
-checkExtLambda = checkAnyLambda True checkExtLambdaBody
+checkExtLambda = checkAnyLambda True checkExtLambdaBody mempty
 
 checkPrimExp :: (Checkable rep) => PrimExp VName -> TypeM rep ()
 checkPrimExp ValueExp {} = pure ()

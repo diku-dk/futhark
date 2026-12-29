@@ -1,0 +1,5 @@
+In function entry_main
+Type error:
+Variable xss_3 referenced after being consumed.
+If you find this error message confusing, uninformative, or wrong, please open an issue:
+  https://github.com/diku-dk/futhark/issues
