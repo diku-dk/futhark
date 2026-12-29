@@ -460,16 +460,21 @@ fwdStreamLambda num_accs (Lambda params _ body) = do
     onArrParam p = do
       shape <- askShape
       (p', p_tan) <- bundleNew p
-      let perm = vecPerm shape $ paramType p_tan
-      pure (p', p_tan {paramDec = rearrangeType perm (paramType p_tan)})
+      let p_tan_t = paramType p_tan
+      pure $
+        if trivialVecPerm shape p_tan_t
+          then (p', p_tan)
+          else (p', p_tan {paramDec = rearrangeType (vecPerm shape p_tan_t) p_tan_t})
 
     -- Put the tangent shape back in the outermost position.
-    trArrParamTan tan_shape p p_tan = do
-      let perm = rearrangeInverse $ vecPerm tan_shape $ paramType p_tan
-      v <-
-        letExp (baseName (paramName p_tan)) . BasicOp $
-          Rearrange (paramName p_tan) perm
-      insertTan (paramName p) v
+    trArrParamTan tan_shape p p_tan
+      | trivialVecPerm tan_shape $ paramType p_tan = pure ()
+      | otherwise = do
+          let perm = rearrangeInverse $ vecPerm tan_shape $ paramType p_tan
+          v <-
+            letExp (baseName (paramName p_tan)) . BasicOp $
+              Rearrange (paramName p_tan) perm
+          insertTan (paramName p) v
 
     -- Put the chunk size back in the outermost position.
     trMapResTan (SubExpRes cs ~(Var v)) =
