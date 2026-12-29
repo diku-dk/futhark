@@ -148,7 +148,9 @@ stripmine :: Integer -> Pat Type -> Exp SOACS -> ADM (Stms SOACS)
 stripmine n pat loop = do
   bindForLoop loop $ \_val_pats _form _i it bound _body -> do
     let n_root = Constant $ FloatValue $ floatValue Float64 (1 / fromIntegral n :: Double)
-    bound_float <- letSubExp "bound_f64" $ BasicOp $ ConvOp (UIToFP it Float64) bound
+    bound_nonneg <-
+      letSubExp "bound_nonneg" . BasicOp $ BinOp (SMax it) bound (intConst it 0)
+    bound_float <- letSubExp "bound_f64" $ BasicOp $ ConvOp (UIToFP it Float64) bound_nonneg
     bound' <- letSubExp "bound" $ BasicOp $ BinOp (FPow Float64) bound_float n_root
     bound_int <- letSubExp "bound_int" $ BasicOp $ ConvOp (FPToUI Float64 it) bound'
     total_iters <-
