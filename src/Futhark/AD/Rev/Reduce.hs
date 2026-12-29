@@ -192,7 +192,7 @@ diffMinMaxReduce _ops x aux w minmax ne as m = do
   x_adj <- lookupAdjVal x
   in_bounds <-
     letSubExp "minmax_in_bounds" . BasicOp $
-      CmpOp (CmpSlt Int64) (intConst Int64 0) w
+      CmpOp (CmpSle Int64) (intConst Int64 0) (Var x_ind)
   updateAdjIndex as (CheckBounds (Just in_bounds), Var x_ind) (Var x_adj)
 
 --
