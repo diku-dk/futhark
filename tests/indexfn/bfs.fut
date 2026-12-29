@@ -104,7 +104,7 @@ def make_shape [V] [Q]
   map (\q -> offsets[q+1] - offsets[q]) queue
 
 def expand_ [V] [E] [Q]
-    (offsets: {[V+1]i64 | \x -> Range x (0,E) && Monotonic (<=) x})
+    (offsets: {[V+1]i64 | \x -> Range x (0,E+1) && Monotonic (<=) x})
     (edges: {[E]i64 | \x -> Range x (0,V)})
     (queue: {[Q]i64 | \x -> Range x (0,V)})
     (shape: [Q]i64)
@@ -126,7 +126,7 @@ def expand_ [V] [E] [Q]
   in (q_ids, q_edges)
 
 def expand [V] [E] [Q]
-    (offsets: {[V+1]i64 | \x -> Range x (0,E) && Monotonic (<=) x})
+    (offsets: {[V+1]i64 | \x -> Range x (0,E+1) && Monotonic (<=) x})
     (edges: {[E]i64 | \x -> Range x (0,V)})
     (queue: {[Q]i64 | \x -> Range x (0,V)})
     : {(*[]i64, *[]i64) | \_ -> true} =
@@ -136,7 +136,7 @@ def expand [V] [E] [Q]
 
 -- Note that offsets is invariant to the loop.
 def bfs_step [V] [E] [Q]
-    (offsets: {[V+1]i64 | \x -> Range x (0,E) && Monotonic (<=) x})
+    (offsets: {[V+1]i64 | \x -> Range x (0,E+1) && Monotonic (<=) x})
     (edges: {[E]i64 | \x -> Range x (0,V)})
     (parents: *[V]i64)
     (queue: {[Q]i64 | \x -> Range x (0,V)})
@@ -149,7 +149,7 @@ def bfs_step [V] [E] [Q]
   in (new_parents, noDupes_v)
 
 def bfs [V] [E] [Q]
-    (verts: {[V+1]i64 | \x -> Range x (0,E) && Monotonic (<=) x})
+    (verts: {[V+1]i64 | \x -> Range x (0,E+1) && Monotonic (<=) x})
     (edges: {[E]i64 | \x -> Range x (0,V)})
     (parents: *[V]i64)
     (queue: {[Q]i64 | \x -> Range x (0,V)})

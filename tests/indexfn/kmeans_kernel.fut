@@ -1,7 +1,7 @@
 def loop_body [num_cols] [nnz] [n]
     (row: {i64 | \row -> Range row (0,n)})
     (cluster: [num_cols]f32)
-    (pointers: {[n + 1]i64 | \x -> Range x (0,nnz)})
+    (pointers: {[n + 1]i64 | \x -> Range x (0,nnz+1)})
     (values: {[nnz]f32 | \_ -> true})
     (indices_data: {[nnz]i64 | \x -> Range x (0,num_cols)})
     (correction: f32)
@@ -17,7 +17,7 @@ def loop_body [num_cols] [nnz] [n]
 def kmeansKer [num_cols] [nnz] [n]
     (row: {i64 | \row -> Range row (0,n)})
     (cluster: [num_cols]f32)
-    (pointers: {[n + 1]i64 | \x -> Range x (0,nnz)})
+    (pointers: {[n + 1]i64 | \x -> Range x (0,nnz+1)})
     (values: {[nnz]f32 | \_ -> true})
     (indices_data: {[nnz]i64 | \x -> Range x (0,num_cols)})
     : {f32 | \_ -> true} =
