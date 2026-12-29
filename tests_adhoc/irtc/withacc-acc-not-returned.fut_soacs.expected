@@ -1,0 +1,8 @@
+In function entry_main
+When checking function body
+In expression of statement
+  {r_3 : ({}, [n_1]f64)}
+Type error:
+Lambda return type {} does not begin with the accumulator types {acc(c_4, [n_1], {f64})}.
+If you find this error message confusing, uninformative, or wrong, please open an issue:
+  https://github.com/diku-dk/futhark/issues

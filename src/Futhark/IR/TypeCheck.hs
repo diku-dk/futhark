@@ -1200,6 +1200,14 @@ checkExp (WithAcc inputs lam) = do
 
     pure (Acc (paramName p) shape elem_ts, mempty)
 
+  let acc_ts = map fst acc_args
+  unless (take num_accs (lambdaReturnType lam) == acc_ts) . bad . TypeError $
+    "Lambda return type "
+      <> prettyTuple (lambdaReturnType lam)
+      <> " does not begin with the accumulator types "
+      <> prettyTuple acc_ts
+      <> "."
+
   checkAnyLambda False checkLambdaBody mempty lam $
     replicate num_accs (Prim Unit, mempty) ++ acc_args
   where

@@ -1,0 +1,16 @@
+-- A with_acc lambda must return its accumulators. This one ignores its
+-- accumulator and returns nothing.
+
+name_source {100}
+
+types {
+
+}
+
+entry("main", {"xs": []f64}, []f64)
+  entry_main (n_1 : i64, xs_2 : *[n_1]f64) : {[n_1]f64} = {
+  let {r_3 : [n_1]f64} =
+    with_acc({([n_1], {xs_2})},
+      \ {c_4 : unit, acc_5 : acc(c_4, [n_1], {f64})} : {} -> {})
+  in {r_3}
+}
