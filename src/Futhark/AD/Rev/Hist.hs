@@ -693,7 +693,10 @@ radixSort :: [VName] -> SubExp -> SubExp -> ADM [VName]
 radixSort xs n w = do
   logw <- log2 =<< letSubExp "w1" =<< toExp (pe64 w + 1)
   -- ceil logw by (logw + 1) / 2
-  iters <- letSubExp "iters" =<< toExp (untyped (pe64 logw + 1) ~/~ untyped (pe64 (intConst Int64 2)))
+  iters <-
+    letSubExp "iters" <=< toExp $
+      condExp (pe64 n .==. 0) 0 $
+        isInt64 (untyped (pe64 logw + 1) ~/~ untyped (pe64 (intConst Int64 2)))
 
   types <- traverse lookupType xs
   params <- zipWithM (\x -> newParam (baseName x) . flip toDecl Observe) xs types
