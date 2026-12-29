@@ -591,6 +591,7 @@ versionScanRed ops desc segments env inps res aux w factored_body outer_only = d
   pure $ insertRegulars (map distResTag res) match_res env
 
 insertSegOpMapResults ::
+  SegLevel ->
   Segments ->
   VName ->
   VName ->
@@ -599,7 +600,7 @@ insertSegOpMapResults ::
   [(DistResult, VName)] ->
   DistEnv ->
   FlattenM DistEnv
-insertSegOpMapResults segments segs flags offsets kind bnds env0 =
+insertSegOpMapResults lvl segments segs flags offsets kind bnds env0 =
   foldM insert env0 bnds
   where
     insert env (dist_res, v)
@@ -615,8 +616,9 @@ insertSegOpMapResults segments segs flags offsets kind bnds env0 =
                   Reshape v $
                     reshapeAll (arrayShape v_t) expected_shape
               pure $ insertRegulars [distResTag dist_res] [v'] env
-      | otherwise =
-          insertIrregularM segs flags offsets (distResTag dist_res) v kind env
+      | otherwise = do
+          rep <- flattenIrregularRep lvl $ IrregularRep segs flags offsets v kind
+          insertRepM (distResTag dist_res) (Irregular rep) env
 
 distResCerts :: DistEnv -> [DistInput] -> Certs
 distResCerts env = Certs . map f
@@ -1324,6 +1326,7 @@ flattenSegRedomap ops segments env inps res w arrs reds map_lam = do
   let (red_res, map_res) = splitAt (redResults reds) res
   env' <-
     insertSegOpMapResults
+      lvl
       segments
       ws_S
       ws_F
@@ -1397,6 +1400,7 @@ flattenSegMaposcanomap ops segments env inps res w arrs scans post_lam map_lam =
   let readFree is = readInputs [new_segment] free_env is free_inputs
   elems' <- doSegMaposcanomap lvl scans ws_F elems post_lam map_lam segments inps env readFree
   insertSegOpMapResults
+    lvl
     segments
     ws_S
     ws_F

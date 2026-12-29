@@ -49,6 +49,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Various bugs in GPU loop tiling that could cause compiler crashes.
 
+* Flattening would crash on nested `map`-`reduce`/`scan` compositions where the
+  `map` part produced a nonuniform array.
+
 ## [1.0.1]
 
 ### Added
