@@ -112,7 +112,13 @@ pdBinOp (UCeilDiv it _) a b =
 pdBinOp (UMod it _) _ _ = (iConst it 1, iConst it 0) -- FIXME
 pdBinOp (SMod it _) _ _ = (iConst it 1, iConst it 0) -- FIXME
 pdBinOp (SRem it _) _ _ = (iConst it 1, iConst it 0) -- FIXME
-pdBinOp (FMod ft) _ _ = (fConst ft 1, fConst ft 0) -- FIXME
+pdBinOp (FMod ft) a b =
+  floatBinOp (derivs floor16) (derivs floor32) (derivs floor64) ft a b
+  where
+    derivs floor_f x y = (1, negate $ floor_f $ x / y)
+    floor16 e = isF16 $ FunExp "floor16" [untyped e] $ FloatType Float16
+    floor32 e = isF32 $ FunExp "floor32" [untyped e] $ FloatType Float32
+    floor64 e = isF64 $ FunExp "floor64" [untyped e] $ FloatType Float64
 pdBinOp (UMax it) a b =
   intBinOp derivs derivs derivs derivs it a b
   where

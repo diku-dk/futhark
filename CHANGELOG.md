@@ -54,6 +54,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * Flattening would mishandle some complicated nonuniformly nested `scatter`s.
 
+* The derivative for floating-point modulo is now correct.
+
 ## [1.0.1]
 
 ### Added
