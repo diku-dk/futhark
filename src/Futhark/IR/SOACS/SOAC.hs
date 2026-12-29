@@ -751,12 +751,10 @@ instance IsOp SOAC where
       lam
       (zipWith (<>) (map depsOf' args) (map depsOf' vec))
       <> map (const $ freeIn args <> freeIn lam) (lambdaParams lam)
-  opDependencies (WithVJP args lam _lam_adj) =
-    lambdaDependencies
-      mempty
-      lam
-      (map depsOf' args)
-      <> map (const $ freeIn args <> freeIn lam) (lambdaParams lam)
+  -- AD uses lam_adj in place of the derivative of lam, so the results also
+  -- depend on the free variables of lam_adj.
+  opDependencies (WithVJP args lam lam_adj) =
+    map (<> freeIn lam_adj) $ lambdaDependencies mempty lam (map depsOf' args)
   opDependencies (FlatMap w arrs lam) =
     -- FIXME: this is strictly speaking not accurate, although it will not cause
     -- trouble anytime soon.
