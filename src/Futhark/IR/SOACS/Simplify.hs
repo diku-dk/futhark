@@ -450,6 +450,7 @@ removeReplicateInput vtable fun arrs
     isReplicateAndNotConsumed p v
       | Just (BasicOp (Replicate (Shape (_ : ds)) e), v_cs) <-
           ST.lookupExp v vtable,
+        ST.subExpAvailable e vtable,
         paramName p `notNameIn` consumedByLambda fun =
           Right
             ( [paramName p],
