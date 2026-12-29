@@ -5,7 +5,7 @@ module Futhark.Optimise.Simplify.Rules.Match (matchRules) where
 
 import Control.Monad
 import Data.Either
-import Data.List (intersect, partition, tails, transpose, unzip4, zip5)
+import Data.List (find, intersect, partition, tails, transpose, unzip4, zip5)
 import Data.Map qualified as M
 import Futhark.Analysis.PrimExp.Convert
 import Futhark.Analysis.SymbolTable qualified as ST
@@ -212,6 +212,59 @@ hoistBranchInvariant _ pat _ (cond, cases, defbody, MatchDec ret ifsort) =
     reshapeResult se _ =
       pure se
 
+-- | If all branches return the same subexpression, but with branch-variant
+-- certificates, then return all certificates from the branches instead, and
+-- bind the subexpression after the Match, certified by them. We don't touch
+-- results that are used (or used) in other results, as this would change the
+-- type of the statement.
+--
+-- This somewhat contrived rule serves solely to optimise a pattern that is
+-- produced semi-frequently by AD. It may be worth at one point to investigate
+-- whether it can be addressed at the source instead. It could perhaps also be
+-- replaced with more sophisticated assertion optimisastion.
+hoistCertifiedBranchInvariant :: (BuilderOps rep) => TopDownRuleMatch rep
+hoistCertifiedBranchInvariant _ pat aux (cond, cases, defbody, MatchDec ret ifsort)
+  | ifsort /= MatchEquiv,
+    Just i <- find certifiedInvariant [0 .. length ret - 1] = Simplify $ do
+      let certsAt = unCerts . resCerts . (!! i) . bodyResult
+          num_certs = maximum $ map (length . certsAt) bodies
+          certsRes body =
+            let cs = certsAt body
+             in map (subExpRes . Var) cs
+                  <> replicate
+                    (num_certs - length cs)
+                    (subExpRes $ Constant UnitValue)
+          onBody body =
+            mkBodyM (bodyStms body) $ replaceAt i (certsRes body) $ bodyResult body
+          adjust = mapExt $ \x -> if x > i then x + num_certs - 1 else x
+      certs <- replicateM num_certs $ newVName "branch_certs"
+      cases' <- mapM (traverse onBody) cases
+      defbody' <- onBody defbody
+      auxing aux . letBindNames (replaceAt i certs $ patNames pat) $
+        Match cond cases' defbody' $
+          MatchDec (replaceAt i (replicate num_certs $ primBodyType Unit) $ map adjust ret) ifsort
+      certifying (Certs certs) . letBind (Pat [patElems pat !! i]) $
+        BasicOp (SubExp $ resSubExp $ bodyResult defbody !! i)
+  | otherwise = Skip
+  where
+    bodies = defbody : map caseBody cases
+
+    bound_in_branches = foldMap boundInBody bodies
+
+    certifiedInvariant i =
+      let pe = patElems pat !! i
+          reses = map ((!! i) . bodyResult) bodies
+          v = resSubExp $ bodyResult defbody !! i
+       in patElemName pe `notNameIn` freeIn (patElems pat)
+            && not (freeIn pe `namesIntersect` namesFromList (patNames pat))
+            && all ((== v) . resSubExp) reses
+            && not (bound_in_branches `namesIntersect` freeIn v)
+            && bound_in_branches `namesIntersect` foldMap (freeIn . resCerts) reses
+
+-- | Replace the element at the given index with the given elements.
+replaceAt :: Int -> [a] -> [a] -> [a]
+replaceAt i ys xs = take i xs ++ ys ++ drop (i + 1) xs
+
 -- | Pairs @(i,j)@ with @i<j@ of the indexes of identical body results.
 duplicateResults :: Body rep -> [(Int, Int)]
 duplicateResults body = do
@@ -297,6 +350,7 @@ topDownRules :: (BuilderOps rep) => [TopDownRule rep]
 topDownRules =
   [ RuleMatch ruleMatch,
     RuleMatch hoistBranchInvariant,
+    RuleMatch hoistCertifiedBranchInvariant,
     RuleMatch unifyBranchDuplicate
   ]
 
