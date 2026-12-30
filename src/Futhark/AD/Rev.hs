@@ -126,9 +126,12 @@ diffBasicOp pat aux e m =
       (_pat_v, pat_adj) <- commonBasicOp pat aux e m
       t <- lookupType pat_adj
       returnSweepCode $ do
+        -- See Note [Aliases of Adjoints].
         forM_ (zip [(0 :: Int64) ..] elems) $ \(i, se) -> do
           slice <- vecSlice t [DimFix (constant i)]
-          updateSubExpAdj se <=< letExp "elem_adj" $ BasicOp $ Index pat_adj slice
+          updateSubExpAdj se <=< copyIfArray <=< letExp "elem_adj" $
+            BasicOp $
+              Index pat_adj slice
     --
     Index arr slice -> do
       (_pat_v, pat_adj) <- commonBasicOp pat aux e m
@@ -205,7 +208,8 @@ diffBasicOp pat aux e m =
 
         slices <- sliceAdj (intConst Int64 0) $ arr : arrs
 
-        zipWithM_ updateAdj (arr : arrs) slices
+        -- See Note [Aliases of Adjoints].
+        zipWithM_ updateAdj (arr : arrs) =<< mapM copyIfArray slices
     --
     Manifest se _ -> do
       (_pat_v, pat_adj) <- commonBasicOp pat aux e m
@@ -223,6 +227,7 @@ diffBasicOp pat aux e m =
         adj_shape <- askShape
         let adj_slice = Slice $ map sliceDim (shapeDims adj_shape) ++ unSlice slice
         v_adj <- letExp "update_val_adj" $ BasicOp $ Index pat_adj adj_slice
+        -- See Note [Aliases of Adjoints].
         v_adj_copy <- copyIfArray v_adj
         updateSubExpAdj v v_adj_copy
         v_adj_t <- lookupType v_adj
@@ -371,3 +376,18 @@ revVJP scope shape attrs (Lambda params ts body) = do
           body
 
     pure $ Lambda (params ++ params_adj) (ts <> map paramType params) body'
+
+-- Note [Aliases of Adjoints]
+--
+-- Adjoints for primal arrays are often arrays (sometimes accumulators), and it
+-- is easy to get in trouble when they alias each other. Consider a primal
+-- concatenation:
+--
+--     let cs = concat(as,bs)
+--
+-- Semantically, the adjoints of `as` and `bs` ought to just be slices of the
+-- adjoint of `cs`, but then they are aliased, and if we later perform in-place
+-- updates on them (which is common), then we will get use-after-consume errors.
+-- If we had some kind of "consuming split" operation, then we could use that.
+-- Instead, we establish the principle that a statement never gives different
+-- variables adjoints that alias each other.

@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * The derivative for floating-point modulo is now correct.
 
+* `vjp` of array concatenation could in some cases produce code that triggered a
+  compiler crash.
+
 ## [1.0.1]
 
 ### Added
