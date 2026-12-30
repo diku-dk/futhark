@@ -19,6 +19,7 @@ module Futhark.AD.Rev.Monad
     adjFromVar,
     lookupAdj,
     lookupAdjVal,
+    withNonzeroAdj,
     adjVal,
     updateAdj,
     updateSubExpAdj,
@@ -500,6 +501,19 @@ lookupAdj v = do
 
 lookupAdjVal :: VName -> ADM VName
 lookupAdjVal v = adjVal =<< lookupAdj v
+
+-- | Run the action with the adjoint of the variable, unless the adjoint is
+-- statically known to be zero. A zero adjoint contributes nothing. This is not
+-- just an optimisation; it also helps avoid multiplying a zero adjoint with an
+-- infinity (which would produce NaN). The issue is that a zero adjoint is
+-- really more like a "null" value, but that is not how it is treated by IEEE
+-- arithmetic.
+withNonzeroAdj :: VName -> (VName -> ADM ()) -> ADM ()
+withNonzeroAdj v f = do
+  v_adj <- lookupAdj v
+  case v_adj of
+    AdjZero {} -> pure ()
+    _ -> f =<< adjVal v_adj
 
 updateAdjIndex :: VName -> (InBounds, SubExp) -> SubExp -> ADM ()
 updateAdjIndex v (check, i) se = do

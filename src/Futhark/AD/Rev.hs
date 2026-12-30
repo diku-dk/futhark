@@ -34,19 +34,13 @@ patName pat = error $ "Expected single-element pattern: " ++ prettyString pat
 
 -- The vast majority of BasicOps require no special treatment in the forward
 -- pass and produce one value (and hence one adjoint). We deal with that case
--- here. The action produces the return sweep from the adjoint. It is skipped
--- when the adjoint is statically known to be zero. This is not just an
--- optimisation; it also helps avoid multiplying a zero adjoint with an infinity
--- (which would produce NaN). The issue is that a zero adjoint is really more
--- like a "null" value, but that is not how it is treated by IEEE arithmetic.
+-- here. The action produces the return sweep from the adjoint.
 commonBasicOp :: Pat Type -> StmAux () -> BasicOp -> ADM () -> (VName -> ADM ()) -> ADM ()
 commonBasicOp pat aux op m f = do
   addStm $ Let pat aux $ BasicOp op
   m
-  pat_adj <- lookupAdj =<< patName pat
-  case pat_adj of
-    AdjZero {} -> pure ()
-    _ -> returnSweepCode . f =<< adjVal pat_adj
+  pat_v <- patName pat
+  withNonzeroAdj pat_v $ returnSweepCode . f
 
 -- | A rebinding of the 'SubExp' that depends on the given certificates. This is
 -- is necessary whenever adjoint code depends on primal certificates (in
