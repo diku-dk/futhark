@@ -24,6 +24,7 @@ module Futhark.AD.Rev.Monad
     updateSubExpAdj,
     updateAdjSlice,
     updateAdjIndex,
+    updateAdjIndices,
     setAdj,
     insAdj,
     adjsReps,
@@ -59,6 +60,8 @@ module Futhark.AD.Rev.Monad
     vecSlice,
     withOperatorAccs,
     isOperatorAcc,
+    withAcc,
+    withAccInput,
   )
 where
 
@@ -75,7 +78,7 @@ import Futhark.Builder
 import Futhark.IR.Aliases (consumedInStms)
 import Futhark.IR.Prop.Aliases
 import Futhark.IR.SOACS
-import Futhark.Tools
+import Futhark.Tools hiding (withAcc)
 import Futhark.Transform.Substitute
 import Futhark.Util (chunks)
 
@@ -186,11 +189,11 @@ addAdjSlice vec_rank adj slice d = do
 updateAccSlice :: Safety -> Int -> VName -> Slice SubExp -> VName -> ADM VName
 updateAccSlice safety vec_rank acc slice d = do
   attrs <- asks envAttrs
-  dims <- arrayDims <$> lookupType d
+  shape <- arrayShape <$> lookupType d
   let slice_rank = length $ sliceDims slice
   ~[acc'] <-
     attributing attrs $
-      tabNest (length dims) [d, acc] $ \is [d', acc'] -> do
+      tabNest shape [d, acc] $ \is [d', acc'] -> do
         let (vec_is, val_is) = splitAt vec_rank is
             (slice_is, elem_is) = splitAt slice_rank val_is
         slice_is' <-
@@ -404,18 +407,20 @@ noAdjsFor names m = do
   where
     names' = namesToList names
 
+-- | @tabNest shape vs f@ constructs a map nest over @shape@, which also maps
+-- over the outer dimensions of the arrays @vs@.  Accumulators in @vs@ are
+-- passed through.  In the innermost body, @f@ is called with the indices and
+-- the elements of @vs@.
 tabNest ::
   (MonadBuilder m, Rep m ~ SOACS) =>
-  Int ->
+  Shape ->
   [VName] ->
   ([VName] -> [VName] -> m [VName]) ->
   m [VName]
-tabNest = tabNest' []
+tabNest = tabNest' [] . shapeDims
   where
-    tabNest' is 0 vs f = f (reverse is) vs
-    tabNest' is n vs f = do
-      vs_ts <- mapM lookupType vs
-      let w = arraysSize 0 vs_ts
+    tabNest' is [] vs f = f (reverse is) vs
+    tabNest' is (w : ws) vs f = do
       iota <-
         letExp "tab_iota" . BasicOp $
           Iota w (intConst Int64 0) (intConst Int64 1) Int64
@@ -423,7 +428,7 @@ tabNest = tabNest' []
       params <- forM vs $ \v ->
         newParam (baseName v <> "_p") . rowType =<< lookupType v
       ((ret, res), stms) <- collectStms . localScope (scopeOfLParams (iparam : params)) $ do
-        res <- tabNest' (paramName iparam : is) (n - 1) (map paramName params) f
+        res <- tabNest' (paramName iparam : is) ws (map paramName params) f
         ret <- mapM lookupType res
         pure (ret, varsRes res)
       let lam = Lambda (iparam : params) ret (Body () stms res)
@@ -514,6 +519,63 @@ updateAdjIndex v (check, i) se = do
     Just adj@AdjVal {} -> do
       v_adj <- adjVal adj
       insAdj v =<< addAdjIndex check vec_dims v_adj i se
+
+-- | @updateAdjIndices v shape f@ adds to the adjoint of @v@ at many indices.
+-- For each index @is@ of @shape@, @f is@ returns an index of @v@ and the value
+-- to add there.  Values added at the same index are summed, and out-of-bounds
+-- indices are ignored.
+--
+-- Potential future improvement: if we know that the indices a distinct (very
+-- common) and @v@ does not have any adjoint (meaning implicitly all-zero), then
+-- we could do this with a @scatter@-like 'WithAcc' with no operator, and thus
+-- saving a read before the write. I think this case is reasonably common.
+updateAdjIndices :: VName -> Shape -> ([VName] -> Builder SOACS ([SubExp], VName)) -> ADM ()
+updateAdjIndices v shape f = do
+  v_adj <- lookupAdjVal v
+  v_adj_t <- lookupType v_adj
+  case v_adj_t of
+    Acc {} -> insAdj v =<< update v_adj
+    _ -> do
+      input <- withAccInput v_adj
+      ~[v_adj'] <- withAcc [input] $ \ ~[acc] -> varsRes . pure <$> update acc
+      insAdj v v_adj'
+  where
+    update acc = do
+      vec_rank <- shapeRank <$> askShape
+      ~[acc'] <- tabNest shape [acc] $ \is ~[acc_p] -> do
+        ((i, x), stms) <- runBuilder $ f is
+        addStms stms
+        pure <$> updateAccSlice Safe vec_rank acc_p (Slice $ map DimFix i) x
+      pure acc'
+
+-- | Construct a 'WithAcc' with the given inputs, whose body is produced by the
+-- action from the accumulators.
+withAcc ::
+  [(Shape, [VName], Maybe (Lambda SOACS, [SubExp]))] ->
+  ([VName] -> ADM Result) ->
+  ADM [VName]
+withAcc [] m =
+  mapM (letExp "withacc_res" . BasicOp . SubExp . resSubExp) =<< m []
+withAcc inputs m = do
+  (cert_params, acc_params) <- fmap unzip $
+    forM inputs $ \(shape, arrs, _) -> do
+      cert_param <- newParam "acc_cert_p" $ Prim Unit
+      ts <- mapM (fmap (stripArray (shapeRank shape)) . lookupType) arrs
+      acc_param <- newParam "acc_p" $ Acc (paramName cert_param) shape ts
+      pure (cert_param, acc_param)
+  acc_lam <-
+    subAD $ mkLambda (cert_params ++ acc_params) $ m $ map paramName acc_params
+  letTupExp "withhacc_res" $ WithAcc inputs acc_lam
+
+-- | A 'WithAcc' input whose updates are added to the given adjoint array.
+withAccInput :: VName -> ADM (Shape, [VName], Maybe (Lambda SOACS, [SubExp]))
+withAccInput v_adj = do
+  v_adj_t <- lookupType v_adj
+  let shape = arrayShape v_adj_t
+      pt = elemType v_adj_t
+  add_lam <- accAddLambda (shapeRank shape) [Prim pt]
+  zero <- letSubExp "zero" $ zeroExp $ Prim pt
+  pure (shape, [v_adj], Just (add_lam, [zero]))
 
 updateAdj :: VName -> VName -> ADM ()
 updateAdj = updateAdjSlice (Slice [])

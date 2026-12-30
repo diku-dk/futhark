@@ -21,11 +21,6 @@ import Futhark.IR.SOACS
 import Futhark.Tools
 import Futhark.Transform.Rename
 
-getBinOpPlus :: PrimType -> BinOp
-getBinOpPlus (IntType x) = Add x OverflowUndef
-getBinOpPlus (FloatType f) = FAdd f
-getBinOpPlus _ = error "In getBinOpMul, Hist.hs: input not supported"
-
 getBinOpDiv :: PrimType -> BinOp
 getBinOpDiv (IntType t) = SDiv t Unsafe
 getBinOpDiv (FloatType t) = FDiv t
@@ -161,11 +156,7 @@ multiIndex vs s = do
 --                              else 0
 --                     ) x_inds x_bar
 
---     vs_ctrbs = map2 (\i b -> if i == -1
---                              then 0
---                              else vs_bar[i] + b
---                     ) x_inds x_bar
---     vs_bar <- scatter vs_bar x_inds vs_ctrbs
+--     vs_bar <- reduce_by_index vs_bar (+) 0 x_inds x_bar
 diffMinMaxHist ::
   VjpOps -> VName -> StmAux () -> SubExp -> BinOp -> SubExp -> VName -> VName -> SubExp -> SubExp -> VName -> ADM () -> ADM ()
 diffMinMaxHist _ops x aux n minmax ne is vs w rf dst m = do
@@ -261,72 +252,11 @@ diffMinMaxHist _ops x aux n minmax ne is vs w rf dst m = do
 
     updateAdj dst dst_bar
 
-    vs_bar <- lookupAdjVal vs
-
-    inds' <- traverse (letExp "inds" . BasicOp . Replicate (Shape [w]) . Var) =<< mk_indices inner_dims []
-    let inds = x_inds : inds'
-
-    par_x_ind_vs <- replicateM nr_dims $ newParam (baseName x <> "_ind_param") $ Prim int64
-    par_x_bar_vs <- newParam (baseName x <> "_bar_param") $ Prim t
-    vs_lam_inner <-
-      mkLambda (par_x_bar_vs : par_x_ind_vs) $
-        fmap varsRes . letTupExp "res"
-          =<< eIf
-            (toExp $ le64 (paramName $ head par_x_ind_vs) .==. -1)
-            (eBody $ pure $ eSubExp $ Constant $ blankPrimValue t)
-            ( eBody $
-                pure $ do
-                  vs_bar_i <-
-                    letSubExp (baseName vs_bar <> "_el") . BasicOp $
-                      Index vs_bar . Slice $
-                        fmap (DimFix . Var . paramName) par_x_ind_vs
-                  eBinOp (getBinOpPlus t) (eParam par_x_bar_vs) (eSubExp vs_bar_i)
-            )
-    vs_lam <- nestedmap inner_dims (vs_elm_type : replicate nr_dims int64) vs_lam_inner
-
-    vs_bar_p <-
-      letExp (baseName vs <> "_partial") . Op . Screma w (x_bar : inds)
-        =<< mapSOAC vs_lam
-
-    q <-
-      letSubExp "q"
-        =<< foldBinOp (Mul Int64 OverflowUndef) (intConst Int64 1) dst_dims
-
-    scatter_inps <- do
-      -- traverse (letExp "flat" . BasicOp . Reshape [DimNew q]) $ inds ++ [vs_bar_p]
-      -- ToDo: Cosmin asks: is the below the correct translation of the line above?
-      forM (inds ++ [vs_bar_p]) $ \v -> do
-        v_t <- lookupType v
-        letExp "flat" . BasicOp . Reshape v $
-          reshapeAll (arrayShape v_t) (Shape [q])
-
-    vs_bar' <-
-      fmap head $
-        doScatter (baseName vs <> "_bar") nr_dims [vs_bar] scatter_inps $
-          pure . map (Var . paramName)
-    insAdj vs vs_bar'
-  where
-    mk_indices :: [SubExp] -> [SubExp] -> ADM [VName]
-    mk_indices [] _ = pure []
-    mk_indices [d] iotas = do
-      reps <- traverse (letExp "rep" . BasicOp . Replicate (Shape [d])) iotas
-      iota_d <-
-        letExp "red_iota" . BasicOp $
-          Iota d (intConst Int64 0) (intConst Int64 1) Int64
-      pure $ reps ++ [iota_d]
-    mk_indices (d : dims) iotas = do
-      iota_d <-
-        letExp "red_iota" . BasicOp $
-          Iota d (intConst Int64 0) (intConst Int64 1) Int64
-
-      i_param <- newParam "i" $ Prim int64
-      lam <-
-        mkLambda [i_param] $
-          fmap varsRes $
-            mk_indices dims $
-              iotas ++ [Var $ paramName i_param]
-
-      letTupExp "res" . Op . Screma d [iota_d] =<< mapSOAC lam
+    updateAdjIndices vs (Shape dst_dims) $ \x_is -> do
+      let slice = Slice $ map (DimFix . Var) x_is
+      x_ind <- letSubExp "x_ind" $ BasicOp $ Index x_inds slice
+      x_bar_el <- letExp "x_bar_el" $ BasicOp $ Index x_bar slice
+      pure (x_ind : map Var (drop 1 x_is), x_bar_el)
 
 --
 -- special case of histogram with multiplication as operator.

@@ -11,7 +11,7 @@ import Data.Bifunctor (first, second)
 import Data.Either (rights)
 import Data.Maybe (catMaybes, fromMaybe)
 import Futhark.AD.Rev.Monad
-import Futhark.AD.Shared (accAddLambda, asVName, trivialVecPerm, vecPerm)
+import Futhark.AD.Shared (asVName, trivialVecPerm, vecPerm)
 import Futhark.Analysis.PrimExp.Convert
 import Futhark.Builder
 import Futhark.IR.SOACS
@@ -24,9 +24,8 @@ import Futhark.Util (splitAt3)
 data AdjVar
   = -- | Adjoint is already an accumulator.
     FreeAcc VName
-  | -- | Currently has no adjoint, but should be given one, and is an
-    -- array with this shape and element type.
-    FreeArr VName Shape PrimType
+  | -- | Adjoint is an array, which should be turned into an accumulator.
+    FreeArr VName
   | -- | Does not need an accumulator adjoint (might still be an array).
     FreeNonAcc VName
 
@@ -37,18 +36,18 @@ classifyAdjVars = mapM f
       v_adj <- lookupAdjVal v
       v_adj_t <- lookupType v_adj
       case v_adj_t of
-        Array pt shape _ ->
-          pure $ FreeArr v shape pt
+        Array {} ->
+          pure $ FreeArr v
         Acc {} ->
           pure $ FreeAcc v
         _ ->
           pure $ FreeNonAcc v
 
-partitionAdjVars :: [AdjVar] -> ([(VName, (Shape, PrimType))], [VName], [VName])
+partitionAdjVars :: [AdjVar] -> ([VName], [VName], [VName])
 partitionAdjVars [] = ([], [], [])
 partitionAdjVars (fv : fvs) =
   case fv of
-    FreeArr v shape t -> ((v, (shape, t)) : xs, ys, zs)
+    FreeArr v -> (v : xs, ys, zs)
     FreeAcc v -> (xs, v : ys, zs)
     FreeNonAcc v -> (xs, ys, v : zs)
   where
@@ -62,23 +61,6 @@ buildRenamedBody m = do
   (body, x) <- buildBody m
   body' <- renameBody body
   pure (body', x)
-
-withAcc ::
-  [(Shape, [VName], Maybe (Lambda SOACS, [SubExp]))] ->
-  ([VName] -> ADM Result) ->
-  ADM [VName]
-withAcc [] m =
-  mapM (letExp "withacc_res" . BasicOp . SubExp . resSubExp) =<< m []
-withAcc inputs m = do
-  (cert_params, acc_params) <- fmap unzip $
-    forM inputs $ \(shape, arrs, _) -> do
-      cert_param <- newParam "acc_cert_p" $ Prim Unit
-      ts <- mapM (fmap (stripArray (shapeRank shape)) . lookupType) arrs
-      acc_param <- newParam "acc_p" $ Acc (paramName cert_param) shape ts
-      pure (cert_param, acc_param)
-  acc_lam <-
-    subAD $ mkLambda (cert_params ++ acc_params) $ m $ map paramName acc_params
-  letTupExp "withhacc_res" $ WithAcc inputs acc_lam
 
 pushAdjShape :: VName -> ADM VName
 pushAdjShape v = do
@@ -100,15 +82,6 @@ popAdjShape v = do
       let perm = rearrangeInverse $ vecPerm adj_shape v_t
       letExp (baseName v <> "_tr") $ BasicOp $ Rearrange v perm
 
-withAccInput ::
-  (VName, (Shape, PrimType)) ->
-  ADM (Shape, [VName], Maybe (Lambda SOACS, [SubExp]))
-withAccInput (v, (shape, pt)) = do
-  v_adj <- lookupAdjVal v
-  add_lam <- accAddLambda (shapeRank shape) [Prim pt]
-  zero <- letSubExp "zero" $ zeroExp $ Prim pt
-  pure (shape, [v_adj], Just (add_lam, [zero]))
-
 -- | Run an action in a context where the array-typed adjoints of the given
 -- free variables have been turned into accumulators, so that the contributions
 -- from each iteration of the SOAC are summed.  The action is passed the free
@@ -118,21 +91,21 @@ accAdjoints :: [VName] -> [VName] -> ([VName] -> Names -> ADM ()) -> ADM ()
 accAdjoints as free m = do
   (arr_free, acc_free, nonacc_free) <-
     partitionAdjVars <$> classifyAdjVars free
-  arr_free' <- mapM withAccInput arr_free
+  arr_free' <- mapM (withAccInput <=< lookupAdjVal) arr_free
   -- We only consider those input arrays that are also not free in
   -- the lambda.
   let as_nonfree = filter (`notElem` free) as
   (arr_adjs, acc_adjs, rest_adjs) <-
     fmap (splitAt3 (length arr_free) (length acc_free)) . withAcc arr_free' $ \accs -> do
-      zipWithM_ insAdj (map fst arr_free) accs
-      () <- m (acc_free ++ map fst arr_free) (namesFromList nonacc_free)
+      zipWithM_ insAdj arr_free accs
+      m (acc_free ++ arr_free) (namesFromList nonacc_free)
       acc_free_adj <- mapM lookupAdjVal acc_free
-      arr_free_adj <- mapM (lookupAdjVal . fst) arr_free
+      arr_free_adj <- mapM lookupAdjVal arr_free
       nonacc_free_adj <- mapM lookupAdjVal nonacc_free
       as_nonfree_adj <- mapM lookupAdjVal as_nonfree
       pure $ varsRes $ arr_free_adj <> acc_free_adj <> nonacc_free_adj <> as_nonfree_adj
   zipWithM_ insAdj acc_free acc_adjs
-  zipWithM_ insAdj (map fst arr_free) arr_adjs
+  zipWithM_ insAdj arr_free arr_adjs
   let (nonacc_adjs, as_nonfree_adjs) = splitAt (length nonacc_free) rest_adjs
   zipWithM_ insAdj nonacc_free nonacc_adjs
   zipWithM_ insAdj as_nonfree as_nonfree_adjs
