@@ -199,10 +199,11 @@ mapReturnSweep ops aux (w, as) lam extra mkAdjs onContribs = do
 -- result of the map.
 vjpMap :: VjpOps -> [Adj] -> StmAux () -> SubExp -> Lambda SOACS -> [VName] -> ADM ()
 vjpMap ops res_adjs _ w map_lam as
-  | Just res_ivs <- mapM isSparse res_adjs = returnSweepCode $ do
+  | Just res_ivs <- zipWithM isSparse (lambdaReturnType map_lam) res_adjs = returnSweepCode $ do
       -- Since at most only a constant number of adjoint are nonzero
       -- (length res_ivs), there is no need for the return sweep code to
-      -- contain a Map at all.
+      -- contain a Map at all.  A zero adjoint has no nonzero elements, so
+      -- when all adjoints are zero, there is no return sweep code at all.
 
       free <- filterM isActive $ namesToList $ freeIn map_lam
       free_ts <- mapM lookupType free
@@ -275,26 +276,37 @@ vjpMap ops res_adjs _ w map_lam as
 
       zipWithM_ forRes [0 ..] res_ivs
   where
-    isSparse (AdjSparse (Sparse shape _ vd ivs)) = do
+    isSparse Acc {} _ = Nothing
+    isSparse _ AdjZero {} = Just []
+    isSparse _ (AdjSparse (Sparse shape _ vd ivs)) = do
       guard $ drop vd (shapeDims shape) == [w]
       Just ivs
-    isSparse _ =
+    isSparse _ _ =
       Nothing
 -- See Note [Adjoints of accumulators] for how we deal with
 -- accumulators - it's a bit tricky here.
 vjpMap ops pat_adj aux w map_lam as = returnSweepCode $ do
+  -- A zero adjoint is passed to the lambda as a zero adjoint, rather than as
+  -- an array of zeroes, so that it contributes nothing.
   pat_adj_vals <- forM (zip pat_adj (lambdaReturnType map_lam)) $ \(adj, t) ->
-    case t of
-      Acc {} -> letExp "acc_adj_rep" . BasicOp . Replicate (Shape [w]) . Var =<< adjVal adj
-      _ -> pushAdjShape =<< adjVal adj
+    case (t, adj) of
+      (Acc {}, _) ->
+        fmap Just . letExp "acc_adj_rep" . BasicOp . Replicate (Shape [w]) . Var
+          =<< adjVal adj
+      (_, AdjZero {}) -> pure Nothing
+      _ -> fmap Just . pushAdjShape =<< adjVal adj
 
   pat_adj_params <-
-    mapM (newParam "map_adj_p" . rowType <=< lookupType) pat_adj_vals
+    mapM (traverse $ newParam "map_adj_p" . rowType <=< lookupType) pat_adj_vals
 
+  adj_shape <- askShape
   map_lam' <- renameLambda map_lam
   let param_ts = map paramType (lambdaParams map_lam')
-      extra = zip pat_adj_vals pat_adj_params
-      mkAdjs = pure (map adjFromParam pat_adj_params, map_lam')
+      extra = zip (catMaybes pat_adj_vals) (catMaybes pat_adj_params)
+      resAdj _ (Just p) = adjFromParam p
+      resAdj t Nothing = AdjZero (adj_shape <> arrayShape t) (elemType t)
+      mkAdjs =
+        pure (zipWith resAdj (lambdaReturnType map_lam') pat_adj_params, map_lam')
 
   mapReturnSweep ops aux (w, as) map_lam' extra mkAdjs $ \param_contribs ->
     forM_ (zip3 param_ts as param_contribs) $ \(param_t, a, param_contrib) ->

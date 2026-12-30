@@ -9,6 +9,7 @@
 module Futhark.AD.Rev (revVJP) where
 
 import Control.Monad
+import Data.List (transpose)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map qualified as M
 import Data.Tuple
@@ -31,16 +32,21 @@ patName :: Pat Type -> ADM VName
 patName (Pat [pe]) = pure $ patElemName pe
 patName pat = error $ "Expected single-element pattern: " ++ prettyString pat
 
--- The vast majority of BasicOps require no special treatment in the
--- forward pass and produce one value (and hence one adjoint).  We
--- deal with that case here.
-commonBasicOp :: Pat Type -> StmAux () -> BasicOp -> ADM () -> ADM (VName, VName)
-commonBasicOp pat aux op m = do
+-- The vast majority of BasicOps require no special treatment in the forward
+-- pass and produce one value (and hence one adjoint). We deal with that case
+-- here. The action produces the return sweep from the adjoint. It is skipped
+-- when the adjoint is statically known to be zero. This is not just an
+-- optimisation; it also helps avoid multiplying a zero adjoint with an infinity
+-- (which would produce NaN). The issue is that a zero adjoint is really more
+-- like a "null" value, but that is not how it is treated by IEEE arithmetic.
+commonBasicOp :: Pat Type -> StmAux () -> BasicOp -> ADM () -> (VName -> ADM ()) -> ADM ()
+commonBasicOp pat aux op m f = do
   addStm $ Let pat aux $ BasicOp op
   m
-  pat_v <- patName pat
-  pat_adj <- lookupAdjVal pat_v
-  pure (pat_v, pat_adj)
+  pat_adj <- lookupAdj =<< patName pat
+  case pat_adj of
+    AdjZero {} -> pure ()
+    _ -> returnSweepCode . f =<< adjVal pat_adj
 
 -- | A rebinding of the 'SubExp' that depends on the given certificates. This is
 -- is necessary whenever adjoint code depends on primal certificates (in
@@ -57,14 +63,13 @@ diffBasicOp :: Pat Type -> StmAux () -> BasicOp -> ADM () -> ADM ()
 diffBasicOp pat aux e m =
   case e of
     CmpOp {} ->
-      void $ commonBasicOp pat aux e m
+      noContribs
     --
     ConvOp op _
       | piecewiseConstant op ->
-          void $ commonBasicOp pat aux e m
-    ConvOp op x -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      returnSweepCode $ do
+          noContribs
+    ConvOp op x ->
+      commonBasicOp pat aux e m $ \pat_adj -> do
         adj_shape <- askShape
 
         contrib <- letExp "convop_contrib" <=< mapNest adj_shape (MkSolo (Var pat_adj)) $
@@ -73,10 +78,8 @@ diffBasicOp pat aux e m =
 
         updateSubExpAdj x contrib
     --
-    UnOp op x -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-
-      returnSweepCode $ do
+    UnOp op x ->
+      commonBasicOp pat aux e m $ \pat_adj -> do
         let t = unOpType op
 
         adj_shape <- askShape
@@ -87,10 +90,8 @@ diffBasicOp pat aux e m =
 
         updateSubExpAdj x contrib
     --
-    BinOp op x y -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-
-      returnSweepCode $ do
+    BinOp op x y ->
+      commonBasicOp pat aux e m $ \pat_adj -> do
         let t = binOpType op
             (wrt_x, wrt_y) =
               pdBinOp op (primExpFromSubExp t x) (primExpFromSubExp t y)
@@ -112,20 +113,18 @@ diffBasicOp pat aux e m =
         updateSubExpAdj x adj_x
         updateSubExpAdj y adj_y
     --
-    SubExp se -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      returnSweepCode $ updateSubExpAdj se pat_adj
+    SubExp se ->
+      commonBasicOp pat aux e m $ updateSubExpAdj se
     --
     Assert {} ->
-      void $ commonBasicOp pat aux e m
+      noContribs
     --
     ArrayVal {} ->
-      void $ commonBasicOp pat aux e m
+      noContribs
     --
-    ArrayLit elems _ -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      t <- lookupType pat_adj
-      returnSweepCode $ do
+    ArrayLit elems _ ->
+      commonBasicOp pat aux e m $ \pat_adj -> do
+        t <- lookupType pat_adj
         -- See Note [Aliases of Adjoints].
         forM_ (zip [(0 :: Int64) ..] elems) $ \(i, se) -> do
           slice <- vecSlice t [DimFix (constant i)]
@@ -133,21 +132,18 @@ diffBasicOp pat aux e m =
             BasicOp $
               Index pat_adj slice
     --
-    Index arr slice -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      returnSweepCode $ do
+    Index arr slice ->
+      commonBasicOp pat aux e m $ \pat_adj -> do
         slice' <- traverse (certifiedSubExp (stmAuxCerts aux)) slice
         void $ updateAdjSlice slice' arr pat_adj
     FlatIndex {} -> error "FlatIndex not handled by AD yet."
     FlatUpdate {} -> error "FlatUpdate not handled by AD yet."
     --
-    Opaque _ se -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      returnSweepCode $ updateSubExpAdj se pat_adj
+    Opaque _ se ->
+      commonBasicOp pat aux e m $ updateSubExpAdj se
     --
-    Reshape arr newshape -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      returnSweepCode $ do
+    Reshape arr newshape ->
+      commonBasicOp pat aux e m $ \pat_adj -> do
         adj_shape <- askShape
         arr_shape <- arrayShape <$> lookupType arr
         void $
@@ -155,20 +151,17 @@ diffBasicOp pat aux e m =
             Reshape pat_adj . newshapeInner adj_shape $
               reshapeAll (newShape newshape) arr_shape
     --
-    Rearrange arr perm -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      r <- shapeRank <$> askShape
-      returnSweepCode $
+    Rearrange arr perm ->
+      commonBasicOp pat aux e m $ \pat_adj -> do
+        r <- shapeRank <$> askShape
         void . updateAdj arr <=< letExp "adj_rearrange" . BasicOp $
           Rearrange pat_adj ([0 .. r - 1] <> map (+ r) (rearrangeInverse perm))
     --
-    Replicate (Shape []) (Var se) -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      returnSweepCode $ void $ updateAdj se pat_adj
+    Replicate (Shape []) (Var se) ->
+      commonBasicOp pat aux e m $ void . updateAdj se
     --
-    Replicate (Shape ns) x -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      returnSweepCode $ do
+    Replicate (Shape ns) x ->
+      commonBasicOp pat aux e m $ \pat_adj -> do
         adj_shape <- askShape
         x_t <- subExpType x
         lam <- addLambda x_t
@@ -188,9 +181,8 @@ diffBasicOp pat aux e m =
 
         updateSubExpAdj x contrib
     --
-    Concat d (arr :| arrs) _ -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      returnSweepCode $ do
+    Concat d (arr :| arrs) _ ->
+      commonBasicOp pat aux e m $ \pat_adj -> do
         let sliceAdj _ [] = pure []
             sliceAdj start (v : vs) = do
               v_t <- lookupType v
@@ -211,19 +203,17 @@ diffBasicOp pat aux e m =
         -- See Note [Aliases of Adjoints].
         zipWithM_ updateAdj (arr : arrs) =<< mapM copyIfArray slices
     --
-    Manifest se _ -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      returnSweepCode $ void $ updateAdj se pat_adj
+    Manifest se _ ->
+      commonBasicOp pat aux e m $ void . updateAdj se
     --
     Scratch {} ->
-      void $ commonBasicOp pat aux e m
+      noContribs
     --
     Iota {} ->
-      void $ commonBasicOp pat aux e m
+      noContribs
     --
-    Update safety arr slice v -> do
-      (_pat_v, pat_adj) <- commonBasicOp pat aux e m
-      returnSweepCode $ do
+    Update safety arr slice v ->
+      commonBasicOp pat aux e m $ \pat_adj -> do
         adj_shape <- askShape
         let adj_slice = Slice $ map sliceDim (shapeDims adj_shape) ++ unSlice slice
         v_adj <- letExp "update_val_adj" $ BasicOp $ Index pat_adj adj_slice
@@ -239,7 +229,9 @@ diffBasicOp pat aux e m =
       diffUpdateAcc pat aux safety acc is vs m
     --
     UserParam {} ->
-      void $ commonBasicOp pat aux e m
+      noContribs
+  where
+    noContribs = commonBasicOp pat aux e m $ const $ pure ()
 
 vjpOps :: VjpOps
 vjpOps =
@@ -293,18 +285,28 @@ diffStm stm@(Let pat _ (Match ses cases defbody _)) m = do
 
     adjs <- mapM lookupAdj $ patNames pat
 
+    cases_adj <- mapM (traverse $ diffBodyChanges adjs branches_free) cases
+    defbody_adj <- diffBodyChanges adjs branches_free defbody
+
     branches_free_adj <-
       ( pure . takeLast (length branches_free)
           <=< letTupExp "branch_adj"
           <=< renameExp
       )
-        =<< eMatch
-          ses
-          (map (fmap $ diffBody adjs branches_free) cases)
-          (diffBody adjs branches_free defbody)
+        =<< eMatch ses (map (fmap $ pure . fst) cases_adj) (pure $ fst defbody_adj)
+
+    -- Only the adjoints that some branch changes are updated. The others keep
+    -- their adjoint from before the Match, which may be zero, and their results
+    -- from the Match are dead and later removed by the simplifier.
+    let changed =
+          map or $ transpose $ map snd $ defbody_adj : map caseBody cases_adj
+        changed_adjs =
+          map fst $ filter snd $ zip (zip branches_free branches_free_adj) changed
+
     -- See Note [Array Adjoints of Match]
-    forM_ (zip branches_free branches_free_adj) $ \(v, v_adj) ->
-      insAdj v =<< copyIfArray v_adj
+    num_arrays <- length . filter ((> 0) . arrayRank) <$> mapM (lookupType . snd) changed_adjs
+    forM_ changed_adjs $ \(v, v_adj) ->
+      insAdj v =<< if num_arrays > 1 then copyIfArray v_adj else pure v_adj
 diffStm (Let pat aux (Op soac)) m =
   -- We add the attributes from 'aux' to every SOAC (but only SOAC) produced. We
   -- could do this on *every* stm, but it would be very verbose.
@@ -336,16 +338,25 @@ diffStms all_stms
 preprocess :: Stms SOACS -> ADM (Stms SOACS)
 preprocess = stripmineStms
 
-diffBody :: [Adj] -> [VName] -> Body SOACS -> ADM (Body SOACS)
-diffBody res_adjs get_adjs_for (Body () stms res) = subAD $
+-- | Like 'diffBody', but also says, for each variable whose adjoint is
+-- requested, whether the body changes that adjoint.
+diffBodyChanges :: [Adj] -> [VName] -> Body SOACS -> ADM (Body SOACS, [Bool])
+diffBodyChanges res_adjs get_adjs_for (Body () stms res) = subAD $
   subSubsts $ do
     let onResult (SubExpRes _ (Constant _)) _ = pure ()
+        onResult _ AdjZero {} = pure ()
         onResult (SubExpRes _ (Var v)) v_adj = void $ updateAdj v =<< adjVal v_adj
-    (adjs, stms') <- collectStms $ do
+    initial_adjs <- mapM lookupAdj get_adjs_for
+    ((adjs, changes), stms') <- collectStms $ do
       zipWithM_ onResult (takeLast (length res_adjs) res) res_adjs
       diffStms =<< preprocess stms
-      mapM lookupAdjVal get_adjs_for
-    pure $ Body () stms' $ res <> varsRes adjs
+      final_adjs <- mapM lookupAdj get_adjs_for
+      adjs <- mapM adjVal final_adjs
+      pure (adjs, zipWith (/=) initial_adjs final_adjs)
+    pure (Body () stms' $ res <> varsRes adjs, changes)
+
+diffBody :: [Adj] -> [VName] -> Body SOACS -> ADM (Body SOACS)
+diffBody res_adjs get_adjs_for = fmap fst . diffBodyChanges res_adjs get_adjs_for
 
 diffLambda :: [Adj] -> [VName] -> Lambda SOACS -> ADM (Lambda SOACS)
 diffLambda res_adjs get_adjs_for (Lambda params _ body) =

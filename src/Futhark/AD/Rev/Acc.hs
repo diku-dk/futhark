@@ -180,14 +180,13 @@ where
 --                       then (A_adj, B_adj)
 --                       else (B_adj, A_adj)
 --
--- which completely reflects the primal code. However, while it is
--- unlikely that any consumption takes place for the original primal
--- variables, it is almost guaranteed that X_adj and Y_adj will be
--- consumed (that is the main way we use adjoints after all), and due
--- to the conservative aliasing, when one is consumed, so is the
--- other! To avoid this tragic fate, we are forced to copy any
--- array-typed adjoints returned by a Match. This can be quite costly.
--- However:
+-- which completely reflects the primal code. However, while it is unlikely that
+-- any consumption takes place for the original primal variables, it is almost
+-- guaranteed that X_adj and Y_adj will be consumed (that is the main way we use
+-- adjoints after all), and due to the conservative aliasing, when one is
+-- consumed, so is the other! To avoid this tragic fate, when a Match returns
+-- several array-typed adjoints, we are forced to copy them. The copies can be
+-- quite costly. However:
 --
 -- 1) Futhark has pretty OK copy removal, so maybe it can get rid of
 --    these by using information not available to the AD pass.

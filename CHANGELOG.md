@@ -59,6 +59,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * `vjp` of array concatenation could in some cases produce code that triggered a
   compiler crash.
 
+* AD would in some cases misbehave for input containing infinities, by
+  multiplying them with a zero and producing NaNs. Now infinities are properly
+  preserved.
+
 ## [1.0.1]
 
 ### Added
