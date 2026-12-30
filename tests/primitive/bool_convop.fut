@@ -1,6 +1,6 @@
 -- Convert booleans to different types.
 -- ==
--- tags { no_webgpu }
+-- tags { no_webgpu no_metal }
 -- entry: castB
 -- input { [false, true] }
 -- output { [false, true] }

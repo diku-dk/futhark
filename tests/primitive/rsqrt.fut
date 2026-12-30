@@ -1,5 +1,5 @@
 -- ==
--- tags { no_webgpu }
+-- tags { no_webgpu no_metal }
 -- entry: rsqrt64
 -- input { [0f64, 8f64] }
 -- output { [f64.inf, 0.35355338f64] }

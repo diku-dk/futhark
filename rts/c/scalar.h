@@ -1038,8 +1038,15 @@ SCALAR_FUN_ATTR float uitofp_i64_f32(uint64_t x) { return (float) x; }
 
 #ifdef __OPENCL_VERSION__
 SCALAR_FUN_ATTR float fabs32(float x)          { return fabs(x); }
+#ifdef FUTHARK_METAL
+// The fmax() and fmin() of the Metal Shading Language pick either zero
+// depending on operand order.  See the ISPC definitions below.
+SCALAR_FUN_ATTR float fmax32(float x, float y) { return isnan(x) ? y : isnan(y) ? x : x == y ? as_float(as_int(x) & as_int(y)) : fmax(x, y); }
+SCALAR_FUN_ATTR float fmin32(float x, float y) { return isnan(x) ? y : isnan(y) ? x : x == y ? as_float(as_int(x) | as_int(y)) : fmin(x, y); }
+#else
 SCALAR_FUN_ATTR float fmax32(float x, float y) { return fmax(x, y); }
 SCALAR_FUN_ATTR float fmin32(float x, float y) { return fmin(x, y); }
+#endif
 SCALAR_FUN_ATTR float fpow32(float x, float y) { return pow(x, y); }
 
 #elif defined(ISPC)
