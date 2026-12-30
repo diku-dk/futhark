@@ -199,6 +199,17 @@ stripmineStm stm = pure $ oneStm stm
 stripmineStms :: Stms SOACS -> ADM (Stms SOACS)
 stripmineStms = traverseFold stripmineStm
 
+-- | Is the value of this loop parameter saved on the tape in every iteration?
+-- Otherwise the reverse loop uses its final value.  Parameters with the
+-- @true_dep@ attribute are not saved, and neither are accumulators, which
+-- cannot be stored in arrays.  The reverse loop uses an accumulator only in
+-- recomputed updates, which are dead code (see Note [Adjoints of
+-- accumulators]).
+savedOnTape :: Param DeclType -> Bool
+savedOnTape p = case paramDec p of
+  Acc {} -> False
+  _ -> not $ inAttrs (AttrName "true_dep") $ paramAttrs p
+
 -- | Forward pass transformation of a loop. This includes modifying the loop
 -- to save the loop values at each iteration onto a tape as well as copying
 -- any consumed arrays in the loop's body and consuming said copies in lieu of
@@ -208,8 +219,7 @@ fwdLoop pat aux loop =
   bindForLoop loop $ \val_pats form i _it bound body -> do
     bound64 <- asIntS Int64 bound
     let loop_params = map fst val_pats
-        is_true_dep = inAttrs (AttrName "true_dep") . paramAttrs
-        dont_copy_params = filter is_true_dep loop_params
+        dont_copy_params = filter (not . savedOnTape) loop_params
         dont_copy = map paramName dont_copy_params
         loop_params_to_copy = loop_params \\ dont_copy_params
 
@@ -287,7 +297,7 @@ restore stms_adj loop_params' i' =
   M.fromList . catMaybes <$> mapM f loop_params'
   where
     dont_copy =
-      map paramName $ filter (inAttrs (AttrName "true_dep") . paramAttrs) loop_params'
+      map paramName $ filter (not . savedOnTape) loop_params'
     f p
       | v `notElem` dont_copy = do
           m_vs <- lookupLoopTape v
@@ -368,7 +378,7 @@ revLoop diffStms pat loop =
             let body_adj = mkBody stms_adj $ varsRes $ concat loop_adjs
                 restore_true_deps = M.fromList $
                   flip mapMaybe (zip loop_params' $ patElems pat) $ \(p, pe) ->
-                    if p `elem` filter (inAttrs (AttrName "true_dep") . paramAttrs) loop_params'
+                    if not $ savedOnTape p
                       then Just (paramName p, patElemName pe)
                       else Nothing
             adjs' <-
