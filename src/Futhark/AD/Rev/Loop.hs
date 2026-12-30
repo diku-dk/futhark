@@ -164,7 +164,7 @@ stripmine n pat loop = do
       letSubExp "total_iters" . BasicOp $
         BinOp (UPow it) bound_int (Constant $ IntValue $ intValue it n)
     remain_iters <-
-      letSubExp "remain_iters" $ BasicOp $ BinOp (Sub it OverflowUndef) bound total_iters
+      letSubExp "remain_iters" $ BasicOp $ BinOp (Sub it OverflowUndef) bound_nonneg total_iters
     mined_loop <- nestifyLoop bound_int n loop
     pat' <- renamePat pat
     renameForLoop loop $ \_loop val_pats' _form' i' it' _bound' body' -> do
