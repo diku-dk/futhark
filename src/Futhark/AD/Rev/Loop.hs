@@ -10,6 +10,7 @@ import Futhark.AD.Rev.Monad
 import Futhark.Analysis.Alias qualified as Alias
 import Futhark.Analysis.PrimExp.Convert
 import Futhark.Builder
+import Futhark.Error (compilerLimitation)
 import Futhark.IR.Aliases (consumedInStms)
 import Futhark.IR.SOACS
 import Futhark.Tools
@@ -383,6 +384,11 @@ revLoop diffStms pat loop =
 -- | Transforms a loop into its reverse-mode derivative.
 diffLoop :: (Stms SOACS -> ADM ()) -> Pat Type -> StmAux () -> Exp SOACS -> ADM () -> ADM ()
 diffLoop diffStms pat aux loop m
+  | Loop val_pats _ _ <- loop,
+    let params = namesFromList $ map (paramName . fst) val_pats,
+    any (namesIntersect params . freeIn . paramType . fst) val_pats =
+      compilerLimitation . addProvenance (stmAuxLoc aux) $
+        "Cannot reverse-mode differentiate a loop whose parameters may change size between iterations."
   | isWhileLoop loop =
       let getBound (AttrComp "bound" [AttrInt b]) = Just b
           getBound _ = Nothing

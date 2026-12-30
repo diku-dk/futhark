@@ -252,16 +252,6 @@ evalStm funs env (Let pat aux expression) = do
   let names = map patElemName $ patElems pat
   pure $ M.union (M.fromList $ zip names vals) env
 
-addProvenance :: Provenance -> T.Text -> T.Text
-addProvenance (Provenance locations location) message
-  | location == mempty = message
-  | otherwise =
-      message
-        <> "\n"
-        <> prettyStacktrace
-          0
-          (map locText $ location : reverse locations)
-
 -- Produce one Val per pattern element the expression is expected to bind.
 evalExp :: FunEnv rep -> Env -> Exp rep -> InterpM rep [Val]
 evalExp _ env (BasicOp op) = evalBasicOp env op

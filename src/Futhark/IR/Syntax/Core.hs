@@ -78,6 +78,7 @@ module Futhark.IR.Syntax.Core
     -- * Provenance
     Provenance (..),
     stackProvenance,
+    addProvenance,
   )
 where
 
@@ -671,6 +672,18 @@ stackProvenance (Provenance xs x) (Provenance ys y) =
   case splitFromEnd 1 $ clean $ xs <> [x] <> ys <> [y] of
     (zs', [z']) -> Provenance zs' z'
     _ -> mempty -- Zero-information case.
+
+-- | Append the provenance to the message as a stack trace, unless the
+-- provenance is empty.
+addProvenance :: Provenance -> T.Text -> T.Text
+addProvenance (Provenance locations location) message
+  | location == mempty = message
+  | otherwise =
+      message
+        <> "\n"
+        <> prettyStacktrace
+          0
+          (map locText $ location : reverse locations)
 
 instance Monoid Provenance where
   mempty = Provenance mempty mempty
