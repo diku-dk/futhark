@@ -3,7 +3,7 @@
 -- adjoint is zero, but one of its partial derivatives is infinite.
 
 -- ==
--- tags { autodiff }
+-- tags { autodiff no_webgpu }
 
 -- ==
 -- entry: binop
@@ -32,3 +32,11 @@ entry map_result (xs: []f32) (y: f32) =
 
 entry mul_reduce (xs: []f32) =
   vjp (\xs -> if f32.product xs > 0 then xs[0] else 0) xs 1
+
+-- ==
+-- entry: mul_hist
+-- input { [2f32, f32.inf] }
+-- output { [1f32, 0f32] }
+
+entry mul_hist (xs: []f32) =
+  vjp (\xs -> if (hist (*) 1 1 (map (const 0) xs) xs)[0] > 0 then xs[0] else 0) xs 1

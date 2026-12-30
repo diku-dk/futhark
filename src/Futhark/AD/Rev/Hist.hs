@@ -350,9 +350,7 @@ diffMulHist _ops x aux n mul ne is vs w rf dst m = do
 
   m
 
-  locallyNonvector (x, dst, vs) $ do
-    x_bar <- lookupAdjVal x
-
+  locallyNonvector (x, dst, vs) . withNonzeroAdj x $ \x_bar -> do
     lam_mul'' <- renameLambda lam_mul'
     dst_bar_res <- eLambda lam_mul'' $ map (eSubExp . Var) [h_part, x_bar]
     dst_bar <- bindSubExpRes (baseName dst <> "_bar") dst_bar_res
