@@ -10,6 +10,7 @@ module Futhark.AD.Rev.Hist
     diffAddHist,
     diffVecHist,
     diffHist,
+    flattenHist,
   )
 where
 
@@ -887,3 +888,35 @@ diffHist ops xs aux n lam0 ne as w rf dst m = do
                   let [vs_i, vs_p] = vs
                   toExp $ bNot $ le64 vs_i .==. le64 vs_p
             )
+
+-- | @flattenHist pat n as op@ binds @pat@ to the result of the histogram
+-- @Hist n as [op]@ with an identity bucket function, but computed with a
+-- one-dimensional operator.  The indices are flattened, with -1 for those out
+-- of bounds, and the destinations are reshaped to match.
+flattenHist :: Pat Type -> SubExp -> [VName] -> HistOp SOACS -> ADM ()
+flattenHist pat n as op = do
+  let ws = shapeDims $ histShape op
+      (is, vs) = splitAt (length ws) as
+  w <- letSubExp "hist_flat_w" =<< toExp (product $ map pe64 ws)
+  i_params <- mapM (const $ newParam "i" $ Prim int64) is
+  let i_vs = map paramName i_params
+  flat_lam <-
+    mkLambda i_params $
+      fmap varsRes . letTupExp "flat_i"
+        =<< eIf
+          (toExp $ withinBounds $ zip ws i_vs)
+          (eBody [toExp $ flattenIndex (map pe64 ws) (map le64 i_vs)])
+          (eBody [eSubExp $ intConst Int64 (-1)])
+  flat_is <- letExp "hist_flat_is" . Op . Screma n is =<< mapSOAC flat_lam
+  dst <- forM (histDest op) $ \d -> do
+    d_shape <- arrayShape <$> lookupType d
+    letExp (baseName d <> "_flat") . BasicOp . Reshape d $
+      reshapeAll d_shape (Shape [w] <> stripDims (length ws) d_shape)
+  f <- mkIdentityLambda . (Prim int64 :) . map rowType =<< mapM lookupType vs
+  res <-
+    letTupExp "hist_flat" . Op $
+      Hist n (flat_is : vs) [op {histShape = Shape [w], histDest = dst}] f
+  forM_ (zip (patElems pat) res) $ \(pe, v) -> do
+    v_shape <- arrayShape <$> lookupType v
+    letBindNames [patElemName pe] . BasicOp . Reshape v $
+      reshapeAll v_shape (arrayShape $ patElemType pe)

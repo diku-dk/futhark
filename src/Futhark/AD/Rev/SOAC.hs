@@ -37,17 +37,20 @@ splitScanRed vjpops (opSOAC, opNeutral) (pat, aux, ops, w, as) m = do
 -- We split multi-op histograms into multiple operations so we
 -- can take advantage of special cases. Post-AD, the result may
 -- be fused again.
-splitHist :: VjpOps -> Pat Type -> StmAux () -> [HistOp SOACS] -> SubExp -> [VName] -> [VName] -> ADM () -> ADM ()
-splitHist vjpops pat aux ops w is as m = do
+splitHist :: VjpOps -> Pat Type -> StmAux () -> [HistOp SOACS] -> SubExp -> [VName] -> ADM () -> ADM ()
+splitHist vjpops pat aux ops w as m = do
   let ks = map (length . histNeutral) ops
+      ranks = map (shapeRank . histShape) ops
+      (is, vs) = splitAt (sum ranks) as
       pat_per_op = map Pat $ chunks ks $ patElems pat
-      as_per_op = chunks ks as
-      onOps (op : ops') (op_pat : op_pats') (op_is : op_is') (op_as : op_as') = do
-        f <- mkIdentityLambda . (Prim int64 :) =<< traverse lookupType op_as
-        vjpSOAC vjpops op_pat aux (Hist w (op_is : op_as) [op] f) $
-          onOps ops' op_pats' op_is' op_as'
+      onOps (op : ops') (op_pat : op_pats') (op_is : op_is') (op_vs : op_vs') = do
+        f <-
+          mkIdentityLambda . (map (const $ Prim int64) op_is ++) . map rowType
+            =<< traverse lookupType op_vs
+        vjpSOAC vjpops op_pat aux (Hist w (op_is ++ op_vs) [op] f) $
+          onOps ops' op_pats' op_is' op_vs'
       onOps _ _ _ _ = m
-  onOps ops pat_per_op is as_per_op
+  onOps ops pat_per_op (chunks ranks is) (chunks ks vs)
 
 -- unfusing a map-histogram construct into a map and a histogram.
 histomapToMapAndHist :: Pat Type -> (SubExp, [HistOp SOACS], Lambda SOACS, [VName]) -> ADM (Stm SOACS, Stm SOACS)
@@ -149,12 +152,18 @@ vjpSOAC ops pat aux (Screma w as form) m
       stms <- collectStms_ $ auxing aux $ extractPostLambda pat w as form
       foldr (vjpStm ops) m stms
 
--- Differentiating Histograms
+-- Differentiating Histograms.  Histograms with several operators are split, and
+-- multidimensional operators are flattened, so the remaining rules handle a
+-- single one-dimensional operator.
 vjpSOAC ops pat aux (Hist n as histops f) m
   | isIdentityLambda f,
-    length histops > 1 = do
-      let (is, vs) = splitAt (length histops) as
-      splitHist ops pat aux histops n is vs m
+    length histops > 1 =
+      splitHist ops pat aux histops n as m
+vjpSOAC ops pat aux (Hist n as [histop] f) m
+  | isIdentityLambda f,
+    shapeRank (histShape histop) > 1 = do
+      stms <- collectStms_ $ auxing aux $ flattenHist pat n as histop
+      foldr (vjpStm ops) m stms
 vjpSOAC ops pat aux (Hist n [is, vs] [histop] f) m
   | isIdentityLambda f,
     [x] <- patNames pat,
