@@ -290,47 +290,46 @@ diffMulReduce _ops x aux w mul ne as m = do
 
   m
 
-  x_adj <- lookupAdjVal x
+  withNonzeroAdj x $ \x_adj -> do
+    adj_shape <- askShape
 
-  adj_shape <- askShape
+    zero_contrib <- letExp "zero_contrib" $ BasicOp $ Replicate adj_shape zero
 
-  zero_contrib <- letExp "zero_contrib" $ BasicOp $ Replicate adj_shape zero
+    a_param_rev <- newParam "a" $ Prim t
+    map_lam_rev <-
+      mkLambda [a_param_rev] $
+        fmap varsRes . letTupExp "adj_res"
+          =<< eIf
+            (toExp $ 0 .==. le64 zr_count)
+            ( eBody
+                [ mapNest adj_shape (MkSolo (Var x_adj)) $ \(MkSolo x_adj') ->
+                    eBinOp mul (eSubExp x_adj') $
+                      eBinOp (getDiv t) (eVar nz_prods) $
+                        eParam a_param_rev
+                ]
+            )
+            ( eBody
+                [ eIf
+                    (toExp $ 1 .==. le64 zr_count)
+                    ( eBody
+                        [ eIf
+                            (eCmpOp (CmpEq t) (eParam a_param_rev) const_zero)
+                            ( eBody
+                                [ mapNest adj_shape (MkSolo (Var x_adj)) $
+                                    \(MkSolo x_adj') ->
+                                      eBinOp mul (eSubExp x_adj') $ eVar nz_prods
+                                ]
+                            )
+                            (eBody [eVar zero_contrib])
+                        ]
+                    )
+                    (eBody [eVar zero_contrib])
+                ]
+            )
 
-  a_param_rev <- newParam "a" $ Prim t
-  map_lam_rev <-
-    mkLambda [a_param_rev] $
-      fmap varsRes . letTupExp "adj_res"
-        =<< eIf
-          (toExp $ 0 .==. le64 zr_count)
-          ( eBody
-              [ mapNest adj_shape (MkSolo (Var x_adj)) $ \(MkSolo x_adj') ->
-                  eBinOp mul (eSubExp x_adj') $
-                    eBinOp (getDiv t) (eVar nz_prods) $
-                      eParam a_param_rev
-              ]
-          )
-          ( eBody
-              [ eIf
-                  (toExp $ 1 .==. le64 zr_count)
-                  ( eBody
-                      [ eIf
-                          (eCmpOp (CmpEq t) (eParam a_param_rev) const_zero)
-                          ( eBody
-                              [ mapNest adj_shape (MkSolo (Var x_adj)) $
-                                  \(MkSolo x_adj') ->
-                                    eBinOp mul (eSubExp x_adj') $ eVar nz_prods
-                              ]
-                          )
-                          (eBody [eVar zero_contrib])
-                      ]
-                  )
-                  (eBody [eVar zero_contrib])
-              ]
-          )
+    as_adjup <- letExp "prod_contrib" . Op . Screma w [as] =<< mapSOAC map_lam_rev
 
-  as_adjup <- letExp "prod_contrib" . Op . Screma w [as] =<< mapSOAC map_lam_rev
-
-  updateAdj as =<< vecToInner as_adjup
+    updateAdj as =<< vecToInner as_adjup
   where
     getDiv :: PrimType -> BinOp
     getDiv (IntType t) = SDiv t Unsafe

@@ -1,6 +1,6 @@
 -- A zero adjoint must contribute nothing, even where a partial derivative is
 -- infinite.  In each entry, a value is used only in a comparison, so its
--- adjoint is zero, but its partial derivative with respect to x is y = inf.
+-- adjoint is zero, but one of its partial derivatives is infinite.
 
 -- ==
 -- tags { autodiff }
@@ -24,3 +24,11 @@ entry map_result (xs: []f32) (y: f32) =
          in if as[0] > 0 then f32.sum bs else 0)
       (xs, y)
       1
+
+-- ==
+-- entry: mul_reduce
+-- input { [2f32, f32.inf] }
+-- output { [1f32, 0f32] }
+
+entry mul_reduce (xs: []f32) =
+  vjp (\xs -> if f32.product xs > 0 then xs[0] else 0) xs 1
