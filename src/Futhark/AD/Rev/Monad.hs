@@ -40,7 +40,6 @@ module Futhark.AD.Rev.Monad
     subSubsts,
     isActive,
     --
-    tabNest,
     oneExp,
     zeroExp,
     zeroArray,
