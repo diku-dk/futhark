@@ -5,10 +5,8 @@ where
 
 import Control.Monad
 import Control.Monad.Reader (runReaderT)
-import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable
 import Data.List qualified as L
-import Data.Map qualified as M
 import Data.Set qualified as S
 import Data.Tuple.Solo
 import Futhark.IR.GPU
@@ -336,13 +334,9 @@ flattenLoop ops segments env inps res (_pat, aux) (merge, ForLoop i it n, body) 
               v `nameIn` body_free,
               not $ v `S.member` loopParamNames
             ]
-          regularInput (_, inp) =
+          regularInput (v, inp) =
             not (any (variantDim inps loopParamNames) (arrayDims (distInputType inp)))
-              && case inp of
-                DistInputFree {} -> True
-                DistInput rt _ -> case resVar rt env of
-                  Regular {} -> True
-                  Irregular {} -> False
+              && isRegularInputArr env inps v
           regularRep Regular {} = True
           regularRep Irregular {} = False
           simpleParam p = case declTypeOf p of
@@ -508,19 +502,8 @@ flattenLoop ops segments env inps res (_pat, aux) (merge, WhileLoop cond, body) 
             (_, _, rep) <- splitInput lvl segments loop_env_local loop_new_inputs inactive_inds mempty (paramName p)
             pure rep
 
-          let free_in_body =
-                filter
-                  (isVariant loop_new_inputs . Var)
-                  (namesToList $ freeIn body)
-          free_sizes <-
-            foldMap freeIn <$> mapM (lookupInputType loop_new_inputs) free_in_body
-          let free_variant_sizes = filter (isVariant loop_new_inputs . Var) (namesToList free_sizes)
-              free_size_vars = nubOrd (free_variant_sizes <> free_in_body)
-          (ts, vs, reps) <- unzip3 <$> mapM (splitInput lvl segments loop_env_local loop_new_inputs active_inds mempty) free_size_vars
-          let subset_inputs = do
-                (v, t, i) <- zip3 vs ts [0 ..]
-                pure (v, DistInput (ResTag i) t)
-              env_subset = DistEnv $ M.fromList $ zip (map ResTag [0 ..]) reps
+          (subset_inputs, env_subset) <-
+            splitFreeInputs lvl segments loop_env_local loop_new_inputs active_inds mempty body
           let subset_segments = [active_size]
           let (subset_inputs', subset_dstms) =
                 distributeBodyWith ops scope subset_segments subset_inputs body

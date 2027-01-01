@@ -5,7 +5,6 @@ module Futhark.Pass.Flatten.Match
 where
 
 import Control.Monad
-import Data.Containers.ListUtils (nubOrd)
 import Data.List qualified as L
 import Data.Map qualified as M
 import Data.Maybe
@@ -29,19 +28,9 @@ distributeBranch ::
   M.Map VName ResRep ->
   FlattenM (DistInputs, DistEnv, DistStms)
 distributeBranch ops segments env inps is body acc_reps = do
-  let lvl = flattenSegLevel ops
-      free_in_body = filter (isVariant inps . Var) (namesToList $ freeIn body)
   scope <- askScope
-  free_sizes <-
-    foldMap freeIn <$> mapM (lookupInputType inps) free_in_body
-  let free_variant_sizes = filter (isVariant inps . Var) (namesToList free_sizes)
-      free_size_vars = nubOrd (free_variant_sizes <> free_in_body)
-  (ts, vs, reps) <-
-    unzip3 <$> mapM (splitInput lvl segments env inps is acc_reps) free_size_vars
-  let inputs = do
-        (v, t, i) <- zip3 vs ts [0 ..]
-        pure (v, DistInput (ResTag i) t)
-  let env' = DistEnv $ M.fromList $ zip (map ResTag [0 ..]) reps
+  (inputs, env') <-
+    splitFreeInputs (flattenSegLevel ops) segments env inps is acc_reps body
   let (inputs', dstms) = distributeBodyWith ops scope segments inputs body
   pure (inputs', env', dstms)
 

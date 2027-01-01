@@ -36,6 +36,7 @@ module Futhark.Pass.Flatten.General
     -- * Various
     scopeOfDistInputs,
     lookupInputType,
+    freeWithTypeDeps,
     subExpInputType,
     localiseInputs,
     replicateForDims,
@@ -47,6 +48,7 @@ module Futhark.Pass.Flatten.General
     repToFlatResult,
     distributeAndFlattenBody,
     splitInput,
+    splitFreeInputs,
     isVariant,
     segmentDims,
     flattenDistStm,
@@ -308,6 +310,13 @@ lookupInputType inps v =
     Just inp -> pure $ distInputType inp
     Nothing -> lookupType v
 
+-- | These names, along with the sizes of their types. The sizes come first,
+-- because they must be bound before the variables whose types mention them.
+freeWithTypeDeps :: DistInputs -> Names -> FlattenM [VName]
+freeWithTypeDeps inps free = do
+  free_sizes <- foldMap freeIn <$> mapM (lookupInputType inps) (namesToList free)
+  pure $ namesToList free_sizes <> namesToList (free `namesSubtract` free_sizes)
+
 subExpInputType :: DistInputs -> SubExp -> FlattenM Type
 subExpInputType _ (Constant val) =
   pure $ Prim $ primValueType val
@@ -498,6 +507,27 @@ splitInput lvl segments env inps is acc_reps v = do
               irregularD = elems',
               irregularK = Dense
             }
+
+-- | Use 'splitInput' on all the inputs needed by a body, producing the inputs
+-- and environment for distributing the body over only the segments @is@.
+splitFreeInputs ::
+  SegLevel ->
+  Segments ->
+  DistEnv ->
+  DistInputs ->
+  VName ->
+  M.Map VName ResRep ->
+  Body SOACS ->
+  FlattenM (DistInputs, DistEnv)
+splitFreeInputs lvl segments env inps is acc_reps body = do
+  needed <- filter (isVariant inps . Var) <$> freeWithTypeDeps inps (freeIn body)
+  (ts, vs, reps) <-
+    unzip3 <$> mapM (splitInput lvl segments env inps is acc_reps) needed
+  let tags = map ResTag [0 ..]
+  pure
+    ( zip vs $ zipWith DistInput tags ts,
+      DistEnv $ M.fromList $ zip tags reps
+    )
 
 -- | Flatten the arrays of an IrregularRep to be entirely one-dimensional.
 flattenIrregularRep :: SegLevel -> IrregularRep -> FlattenM IrregularRep

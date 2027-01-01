@@ -10,7 +10,6 @@ module Futhark.Pass.Flatten.SOAC
 where
 
 import Control.Monad
-import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable
 import Data.Functor.Identity (runIdentity)
 import Data.Map qualified as M
@@ -45,11 +44,9 @@ data InnerMapMode
     -- segment dimension.
     SingleDim
 
-freeWithTypeDeps :: DistInputs -> Names -> FlattenM [VName]
-freeWithTypeDeps inps free = do
-  let free_names = namesToList free
-  free_sizes <- foldMap freeIn <$> mapM (lookupInputType inps) free_names
-  pure $ nubOrd $ namesToList free_sizes <> free_names
+-- | Is everything that is free in this construct invariant to the nest?
+noFreeVariant :: (FreeIn a) => DistInputs -> a -> Bool
+noFreeVariant inps = allNames (not . isVariant inps . Var) . freeIn
 
 -- Reduction or scan operators may not have any free variables that are variant
 -- to the nest (that is, are inputs to the distributed operation), and must
@@ -58,16 +55,9 @@ freeWithTypeDeps inps free = do
 -- SegOp representation, but it is likely not worth it, as such operators are
 -- extremely rare - and we can just fall back on sequentialising the SOAC and
 -- flattening the resulting loop.
-suitableOperator :: DistEnv -> DistInputs -> Lambda SOACS -> [SubExp] -> Bool
-suitableOperator _env inps lam _nes =
-  allNames notVariant (freeIn lam)
-    && all primType (lambdaReturnType lam)
-  where
-    notVariant = not . isVariant inps . Var
-
-suitableUniformOperator :: DistInputs -> Lambda SOACS -> Bool
-suitableUniformOperator inps lam =
-  allNames (not . isVariant inps . Var) (freeIn lam)
+suitableOperator :: DistInputs -> Lambda SOACS -> Bool
+suitableOperator inps lam =
+  noFreeVariant inps lam && all primType (lambdaReturnType lam)
 
 regularToReplicatedIrregularRep ::
   SegLevel ->
@@ -854,13 +844,14 @@ flattenMapForInBlock ops lvl pat w arrs map_lam = do
   where
     ops' = atSegLevel lvl ops
 
-resultMapMode :: InnerMapMode -> DistInputs -> Type -> InnerMapMode
-resultMapMode SingleDim _ _ = SingleDim
-resultMapMode MultiDim new_inps v_t
-  | any (isVariant new_inps) (arrayDims v_t) = SingleDim
+resultMapMode :: Scope GPU -> InnerMapMode -> Type -> InnerMapMode
+resultMapMode _ SingleDim _ = SingleDim
+resultMapMode outer_scope MultiDim v_t
+  | nonuniformType outer_scope v_t = SingleDim
   | otherwise = MultiDim
 
 irregularMapResult ::
+  Scope GPU ->
   SegLevel ->
   InnerMapMode ->
   (VName, VName, VName) ->
@@ -868,12 +859,11 @@ irregularMapResult ::
   IrregularRep ->
   VName ->
   Type ->
-  DistInputs ->
   FlattenM ResRep
-irregularMapResult lvl mode (ws, ws_F, ws_O) segments irreg v v_t new_inps =
+irregularMapResult outer_scope lvl mode (ws, ws_F, ws_O) segments irreg v v_t =
   do
     irreg_dense <- ensureDenseIrregular lvl (baseName v <> "_map_result") irreg
-    if any (isVariant new_inps) (arrayShape v_t)
+    if nonuniformType outer_scope v_t
       then do
         old_segment <- arraySize 0 <$> lookupType ws
         -- The size of each flattened outer segment is the sum of its rows'
@@ -915,21 +905,12 @@ transformDistributedInnerMap ::
   FlattenM [(VName, ResRep)]
 transformDistributedInnerMap ops mode (ws_F, ws_O, ws) irregs segments dist = do
   let Distributed dstms (DistResults resmap reps) = dist
-  -- A name bound inside the distributed body is variant whether or not another
-  -- statement uses it, so a result sized by such a name is irregular. Only
-  -- counting the names that are used would leave the size existentially bound
-  -- by a 'FlatMap' lambda (returned, but used by nothing) looking invariant,
-  -- and the result would be given a type mentioning a name that is not in
-  -- scope.
-  let asInput (DistResult tag (DistType _ _ t) v) = (v, DistInput tag t)
-      new_inps =
-        concatMap distStmInputs dstms
-          <> map asInput (concatMap distStmResult dstms)
+  outer_scope <- askScope
   env <- foldM (flattenDistStm ops segments) env_initial dstms
   resmap_res <- fmap concat $ forM (M.toList resmap) $ \(rt, binds) ->
     forM binds $ \(cs_inps, v, v_t) ->
       certifying (distResCerts env cs_inps) $
-        case (resultMapMode mode new_inps v_t, resVar rt env) of
+        case (resultMapMode outer_scope mode v_t, resVar rt env) of
           (MultiDim, Regular v')
             | isAcc v_t -> pure (v, Regular v')
             | otherwise ->
@@ -939,7 +920,7 @@ transformDistributedInnerMap ops mode (ws_F, ws_O, ws) irregs segments dist = do
             | isAcc v_t -> pure (v, Regular v')
             | otherwise -> (v,) <$> mapResultRep lvl SingleDim (ws, ws_F, ws_O) v'
           (result_mode, Irregular irreg) -> do
-            rep <- irregularMapResult lvl result_mode (ws, ws_F, ws_O) segments irreg v v_t new_inps
+            rep <- irregularMapResult outer_scope lvl result_mode (ws, ws_F, ws_O) segments irreg v v_t
             pure (v, rep)
   reps_res <- forM reps $ \(cs_inps, v, r) ->
     traverse (certifyRep (distResCerts env cs_inps)) =<< case r of
@@ -951,15 +932,15 @@ transformDistributedInnerMap ops mode (ws_F, ws_O, ws) irregs segments dist = do
       Right (DistInputFree arr t)
         | isAcc t -> pure (v, Regular arr)
         | otherwise ->
-            (v,) <$> mapResultRep lvl (resultMapMode mode new_inps t) (ws, ws_F, ws_O) arr
+            (v,) <$> mapResultRep lvl (resultMapMode outer_scope mode t) (ws, ws_F, ws_O) arr
       Right (DistInput rt t) ->
-        let result_mode = resultMapMode mode new_inps t
+        let result_mode = resultMapMode outer_scope mode t
          in case resVar rt env of
               Regular v'
                 | isAcc t -> pure (v, Regular v')
                 | otherwise -> (v,) <$> mapResultRep lvl result_mode (ws, ws_F, ws_O) v'
               Irregular irreg -> do
-                rep <- irregularMapResult lvl result_mode (ws, ws_F, ws_O) segments irreg v t new_inps
+                rep <- irregularMapResult outer_scope lvl result_mode (ws, ws_F, ws_O) segments irreg v t
                 pure (v, rep)
   pure $ resmap_res <> reps_res
   where
@@ -1037,15 +1018,9 @@ transformInnerMap ops segments env inps pat w arrs map_lam = do
       -- bookkeeping contains SegOps whose dimensions are bound inside the kernel
       -- body, which would make 'noNonuniformPar' reject the enclosing intrablock
       -- version.
-      invariantDim Constant {} = True
-      invariantDim (Var v) = v `M.member` outer_scope
-      regularInput arr = case lookup arr inps of
-        Just (DistInput rt _)
-          | Irregular {} <- resVar rt env -> False
-        _ -> True
       uniform =
-        all (all invariantDim . arrayDims) (patTypes pat)
-          && all regularInput arrs
+        not (any (nonuniformType outer_scope) (patTypes pat))
+          && all (isRegularInputArr env inps) arrs
   (ws, ws_F, ws_O, ws_data) <-
     case mode of
       MultiDim
@@ -1290,7 +1265,7 @@ flattenSegRedomap ::
 flattenSegRedomap ops segments env inps res w arrs reds map_lam = do
   reps <- mapM (segOpInputRep lvl segments env inps) arrs
   let sing_red = singleReduce reds
-      hasNoFreeVariant = allNames (not . isVariant inps . Var) (freeIn sing_red <> freeIn map_lam)
+      hasNoFreeVariant = noFreeVariant inps (sing_red, map_lam)
   (ws_F, ws_O, ws_S, elems, elems_kind) <-
     prepareSegOpInputs lvl segments env inps w reps arrs hasNoFreeVariant
   nes' <- mapM (readNeutral segments env inps) (redNeutral sing_red)
@@ -1375,7 +1350,7 @@ flattenSegMaposcanomap ::
   FlattenM DistEnv
 flattenSegMaposcanomap ops segments env inps res w arrs scans post_lam map_lam = do
   reps <- mapM (segOpInputRep lvl segments env inps) arrs
-  let hasNoFreeVariant = allNames (not . isVariant inps . Var) (freeIn post_lam <> freeIn map_lam <> foldMap freeIn scans)
+  let hasNoFreeVariant = noFreeVariant inps (post_lam, map_lam, scans)
   (ws_F, ws_O, ws_S, elems, elems_kind) <-
     prepareSegOpInputs lvl segments env inps w reps arrs hasNoFreeVariant
   let free = freeIn map_lam <> freeIn post_lam
@@ -1473,7 +1448,7 @@ flattenOtherScrema ops segments env inps res pat aux w arrs form = do
 
     must_separate =
       not (hasUniformRows inps form)
-        && all (suitableUniformOperator inps) (operators form)
+        && all (noFreeVariant inps) (operators form)
 
     operators (ScremaForm _ scans reds _) =
       map scanLambda scans <> map redLambda reds
@@ -1508,22 +1483,22 @@ flattenScrema ops segments env inps res (pat, aux) (w, arrs, form)
     not $ isVariant inps w,
     all isRegularDistResult res,
     all (isRegularInputArr env inps) arrs,
-    all (suitableUniformOperator inps . redLambda) reds =
+    all (noFreeVariant inps . redLambda) reds =
       flattenUniformRedomap ops segments env inps res pat aux w arrs form reds map_lam
   | Just (reds, map_lam) <- isRedomapSOAC form,
     not $ lambdaHasParallelism funHasParallelism map_lam,
-    all (\red -> suitableOperator env inps (redLambda red) (redNeutral red)) reds =
+    all (suitableOperator inps . redLambda) reds =
       flattenSegRedomap ops segments env inps res w arrs reds map_lam
   | Just (post_lam, scans, map_lam) <- isMaposcanomapSOAC form,
     not $ isVariant inps w,
     all isRegularDistResult res,
     all (isRegularInputArr env inps) arrs,
-    all (suitableUniformOperator inps . scanLambda) scans =
+    all (noFreeVariant inps . scanLambda) scans =
       flattenUniformMaposcanomap ops segments env inps res pat aux w arrs form scans post_lam map_lam
   | Just (post_lam, scans, map_lam) <- isMaposcanomapSOAC form,
     not $ lambdaHasParallelism funHasParallelism map_lam,
     not $ lambdaHasParallelism funHasParallelism post_lam,
-    all (\scan -> suitableOperator env inps (scanLambda scan) (scanNeutral scan)) scans =
+    all (suitableOperator inps . scanLambda) scans =
       flattenSegMaposcanomap ops segments env inps res w arrs scans post_lam map_lam
   | Just map_lam <- isMapSOAC form,
     isVersionableMap funHasParallelism lvl inps env w res map_lam =
@@ -1884,7 +1859,7 @@ flattenHist ops segments env inps res (_pat, aux) (w, hist_inputs, hist_ops0, bu
           op
             { Futhark.IR.SOACS.histOp = stripFreeCerts $ Futhark.IR.SOACS.histOp op
             }
-  -- TODO: check for suitableUniformOperator.
+  -- TODO: check the operators with noFreeVariant.
   let nonuniform =
         not (all (isRegularInputArr env inps) hist_inputs)
           || isVariant inps w

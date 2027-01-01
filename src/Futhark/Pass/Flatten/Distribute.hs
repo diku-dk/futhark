@@ -20,6 +20,7 @@ module Futhark.Pass.Flatten.Distribute
     DistIrregularity (..),
     FunHasParallelism,
     isRegularDistResult,
+    nonuniformType,
     isParallelStm,
     stmHasMeaningfulParallelism,
 
@@ -235,14 +236,21 @@ resultMap avail_inputs stms pat res = foldMap (foldMap f . distStmResult) stms
         then pure (certInputs avail_inputs cs, pv, v_t)
         else []
 
-splitIrregDims :: Names -> Type -> (Rank, Type)
-splitIrregDims bound_outside (Array pt shape o) =
+-- | Given the scope outside a map, is this size from inside the map variant?
+-- This is the case for any size that is not in scope outside the map.
+variantSize :: Scope rep -> SubExp -> Bool
+variantSize _ Constant {} = False
+variantSize outer_scope (Var v) = v `M.notMember` outer_scope
+
+-- | Given the scope outside a map, is this type from inside the map nonuniform?
+nonuniformType :: Scope rep -> Type -> Bool
+nonuniformType outer_scope = any (variantSize outer_scope) . arrayDims
+
+splitIrregDims :: Scope rep -> Type -> (Rank, Type)
+splitIrregDims outer_scope (Array pt shape o) =
   let (reg, irreg) =
-        first reverse $ span regDim $ reverse $ shapeDims shape
+        first reverse . break (variantSize outer_scope) . reverse $ shapeDims shape
    in (Rank $ length irreg, Array pt (Shape reg) o)
-  where
-    regDim (Var v) = v `nameIn` bound_outside
-    regDim Constant {} = True
 splitIrregDims _ t = (mempty, t)
 
 freeInput :: [(VName, DistInput)] -> VName -> Maybe (VName, DistInput)
@@ -277,8 +285,7 @@ distributeBody irreg_mode funHasParallelism outer_scope w param_inputs body = do
         classifyStms irreg_mode funHasParallelism (bodyResult body) stms
       )
   where
-    bound_outside = namesFromList $ M.keys outer_scope
-    distType t = uncurry (DistType w) $ splitIrregDims bound_outside t
+    distType t = uncurry (DistType w) $ splitIrregDims outer_scope t
     distributeStm (ResTag tag, avail_inputs) stm =
       let pat = stmPat stm
           new_tags = map ResTag $ take (patSize pat) [tag ..]
