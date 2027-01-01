@@ -9,6 +9,7 @@ module Futhark.IR.Mem.Simplify
   )
 where
 
+import Control.Monad
 import Futhark.Analysis.SymbolTable qualified as ST
 import Futhark.Analysis.UsageTable qualified as UT
 import Futhark.Construct
@@ -134,13 +135,16 @@ knownDirect _ _ _ _ = Skip
 -- This is a pattern that can be produced by ExplicitAllocations when the
 -- reshape would otherwise produce a layout that is not representable as an
 -- LMAD. We have to be careful that the manifest writes to the same memory that
--- the original copy put it in.
+-- the original copy put it in. Further, a reshape does not change the layout, so
+-- the copy must have the same layout as its operand.
 copyManifest :: (SimplifyMemory rep inner) => TopDownRuleBasicOp (Wise rep)
 copyManifest vtable pat aux (Replicate (Shape []) (Var v2))
   | Just (Reshape v1 s, v2_cs) <- ST.lookupBasicOp v2 vtable,
     Just (Manifest v0 perm, v1_cs) <- ST.lookupBasicOp v1 vtable,
-    Pat [PatElem _ (_, MemArray _ _ _ (ArrayIn mem _))] <- pat =
+    Pat [PatElem _ (_, MemArray _ _ _ (ArrayIn mem lmad))] <- pat =
       Simplify $ do
+        ~(MemArray _ _ _ (ArrayIn _ v2_lmad)) <- lookupMemInfo v2
+        when (lmad /= v2_lmad) cannotSimplify
         ~(MemArray pt shape o (ArrayIn _ v1_lmad)) <- lookupMemInfo v1
         v0' <- newVName (baseName v1 <> "_manifest")
         let manifest_pat =
