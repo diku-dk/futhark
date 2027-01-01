@@ -222,7 +222,7 @@ Dec_ :: { UncheckedDec }
     | TypeAbbr          { TypeDec $1 }
     | ModTypeBind       { ModTypeDec $1 }
     | ModBind           { ModDec $1 }
-    | open ModExp       { OpenDec $2 Nothing (srclocOf $1) }
+    | open ModExp       { OpenDec $2 Nothing (srcspan $1 $>) }
     | import stringlit
       { let L _ (STRINGLIT s) = $2 in ImportDec (T.unpack s) NoInfo Nothing (srcspan $1 $>) }
     | local Dec         { LocalDec $2 (srcspan $1 $>) }
