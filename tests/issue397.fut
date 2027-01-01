@@ -1,4 +1,5 @@
 -- ==
+-- tags { no_webgpu }
 -- input {0} error:
 
 def predict (a: [10]f32) : i64 =
