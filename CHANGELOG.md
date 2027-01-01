@@ -77,6 +77,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * An issue where `map`-simplification could get rid of strictly speaking
   unnecessary dynamic checks.
 
+* Invalid GPU code generation for segmented scans with `map2` ("vectorised")
+  operators. (#2655)
+
 ## [1.0.1]
 
 ### Added

@@ -68,6 +68,11 @@ makeLocalArrays tblock_id (Count tblock_size) scans = do
 
 type CrossesSegment = Maybe (Imp.TExp Int64 -> Imp.TExp Int64 -> Imp.TExp Bool)
 
+-- | Is this flat index the first one in a segment? Always false for a
+-- nonsegmented scan.
+startsSegment :: CrossesSegment -> Imp.TExp Int64 -> Imp.TExp Bool
+startsSegment crossesSegment i = maybe false (\f -> f (i - 1) i) crossesSegment
+
 localArrayIndex :: KernelConstants -> Imp.TExp Int64
 localArrayIndex constants = sExt64 (kernelLocalThreadId constants)
 
@@ -114,6 +119,7 @@ readToScanValues is pes scan
       pure ()
 
 readCarries ::
+  CrossesSegment ->
   Imp.TExp Int64 ->
   Imp.TExp Int64 ->
   [Imp.TExp Int64] ->
@@ -121,13 +127,16 @@ readCarries ::
   [VName] ->
   SegBinOp GPUMem ->
   InKernelGen ()
-readCarries chunk_id chunk_offset dims' vec_is pes scan
+readCarries crossesSegment chunk_id chunk_offset dims' vec_is pes scan
   | shapeRank (segBinOpShape scan) > 0 = do
       ltid <- kernelLocalThreadId . kernelConstants <$> askEnv
       -- We may have to reload the carries from the output of the
-      -- previous chunk.
+      -- previous chunk, unless this chunk starts a new segment.
       sIf
-        (chunk_id .>. 0 .&&. ltid .==. 0)
+        ( (chunk_id .>. 0)
+            .&&. (ltid .==. 0)
+            .&&. bNot (startsSegment crossesSegment chunk_offset)
+        )
         ( do
             let is = unflattenIndex dims' $ chunk_offset - 1
             forM_ (zip (xParams scan) pes) $ \(p, pe) ->
@@ -238,7 +247,7 @@ scanStage1 scan_out map_out num_tblocks tblock_size space scans kbody = do
                   in_bounds
                   ( do
                       readToScanValues (map Imp.le64 gtids ++ vec_is) pes scan
-                      readCarries j (tvExp chunk_offset) dims' vec_is pes scan
+                      readCarries crossesSegment j (tvExp chunk_offset) dims' vec_is pes scan
                   )
                   ( forM_ (zip (yParams scan) (segBinOpNeutral scan)) $ \(p, ne) ->
                       copyDWIMFix (paramName p) [] ne []
@@ -292,18 +301,9 @@ scanStage1 scan_out map_out num_tblocks tblock_size space scans kbody = do
                       copyDWIMFix (paramName p) [] ne []
 
               sComment "first thread reads last element as carry-in for next iteration" $ do
-                crosses_segment <- dPrimVE "crosses_segment" $
-                  case crossesSegment of
-                    Nothing -> false
-                    Just f ->
-                      f
-                        ( tvExp chunk_offset
-                            + sExt64 (kernelBlockSize constants)
-                            - 1
-                        )
-                        ( tvExp chunk_offset
-                            + sExt64 (kernelBlockSize constants)
-                        )
+                crosses_segment <-
+                  dPrimVE "crosses_segment" . startsSegment crossesSegment $
+                    tvExp chunk_offset + sExt64 (kernelBlockSize constants)
                 should_load_carry <-
                   dPrimVE "should_load_carry" $
                     kernelLocalThreadId constants .==. 0 .&&. bNot crosses_segment
@@ -390,9 +390,7 @@ scanStage2 scan_out stage1_num_threads elems_per_group stage1_num_tblocks stage2
               when use_global_carry $ do
                 crosses_seg <-
                   dPrimVE "crosses_seg" $
-                    case crossesSegment of
-                      Nothing -> false
-                      Just f -> f prev_chunk_last (prev_chunk_last + 1)
+                    startsSegment crossesSegment (prev_chunk_last + 1)
                 sIf
                   ( (chunk_id .>. 0)
                       .&&. (kernelLocalThreadId constants .==. 0)
