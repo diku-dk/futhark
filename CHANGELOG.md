@@ -63,6 +63,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   multiplying them with a zero and producing NaNs. Now infinities are properly
   preserved.
 
+* Various problems in `futhark query` and related go-to-definition and hover
+  functionality in `futhark lsp`.
+
 ## [1.0.1]
 
 ### Added

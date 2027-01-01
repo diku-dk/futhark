@@ -122,8 +122,8 @@ patternDefs bindSrc (PatAscription (Id vn (Info t) idLoc) texp _) =
     tvar = TermVar bindSrc (toStruct t) (Just texp)
 patternDefs bindSrc (PatAscription pat _ _) =
   patternDefs bindSrc pat
-patternDefs bindSrc (PatConstr _ _ pats _) =
-  mconcat $ map (patternDefs bindSrc) pats
+patternDefs _ (PatConstr _ _ pats _) =
+  mconcat $ map (patternDefs TermBindPat) pats
 
 typeParamDefs :: TypeParamBase VName -> Defs
 typeParamDefs (TypeParamDim vn loc) =
@@ -149,6 +149,8 @@ expDefs e =
 
     extra =
       case e of
+        AppExp (Match _ cases _) _ ->
+          foldMap (\(CasePat pat _ _) -> patternDefs TermBindPat pat) cases
         AppExp (LetPat sizes pat _ _ _) _ ->
           foldMap sizeDefs sizes <> patternDefs TermBindLet pat
         Lambda params _ _ _ _ ->
@@ -220,7 +222,8 @@ valBindDefs vbind =
 
 typeBindDefs :: TypeBind -> Defs
 typeBindDefs tbind =
-  M.singleton (typeAlias tbind) $ DefBound $ BoundType $ locOf tbind
+  M.insert (typeAlias tbind) (DefBound $ BoundType $ locOf tbind) $
+    foldMap typeParamDefs (typeParams tbind)
 
 modParamDefs :: ModParam -> Defs
 modParamDefs (ModParam p se _ loc) =
@@ -236,12 +239,17 @@ modExpDefs ModImport {} =
   mempty
 modExpDefs (ModDecs decs _) =
   mconcat $ map decDefs decs
-modExpDefs (ModApply e1 e2 _ (Info substs) _) =
-  modExpDefs e1 <> modExpDefs e2 <> M.map DefIndirect substs
-modExpDefs (ModAscript e _ (Info substs) _) =
-  modExpDefs e <> M.map DefIndirect substs
-modExpDefs (ModLambda p _ e _) =
-  modParamDefs p <> modExpDefs e
+modExpDefs (ModApply e1 e2 (Info p_substs) (Info substs) _) =
+  modExpDefs e1 <> modExpDefs e2 <> M.map (DefIndirect . toArg) substs
+  where
+    -- A name that comes from a module parameter is really bound in the argument.
+    toArg v = M.findWithDefault v v p_substs
+modExpDefs (ModAscript e se (Info substs) _) =
+  modExpDefs e <> M.map DefIndirect substs <> modTypeExpDefs se
+modExpDefs (ModLambda p ret e _) =
+  modParamDefs p <> foldMap retDefs ret <> modExpDefs e
+  where
+    retDefs (se, Info substs) = M.map DefIndirect substs <> modTypeExpDefs se
 
 modBindDefs :: ModBind -> Defs
 modBindDefs mbind =
@@ -250,8 +258,8 @@ modBindDefs mbind =
     <> modExpDefs (modExp mbind)
     <> case modType mbind of
       Nothing -> mempty
-      Just (_, Info substs) ->
-        M.map DefIndirect substs
+      Just (se, Info substs) ->
+        M.map DefIndirect substs <> modTypeExpDefs se
 
 specDefs :: Spec -> Defs
 specDefs spec =
@@ -274,7 +282,8 @@ modTypeExpDefs se =
     ModTypeVar _ (Info substs) _ -> M.map DefIndirect substs
     ModTypeParens e _ -> modTypeExpDefs e
     ModTypeSpecs specs _ -> mconcat $ map specDefs specs
-    ModTypeWith e _ _ -> modTypeExpDefs e
+    ModTypeWith e (TypeRef _ tparams _ _) _ ->
+      modTypeExpDefs e <> foldMap typeParamDefs tparams
     ModTypeArrow _ e1 e2 _ -> modTypeExpDefs e1 <> modTypeExpDefs e2
 
 sigBindDefs :: ModTypeBind -> Defs
@@ -367,41 +376,60 @@ atPosInPat (PatConstr _ _ pats _) pos =
 atPosInPat PatLit {} _ = Nothing
 atPosInPat Wildcard {} _ = Nothing
 
-atPosInExp :: Exp -> Pos -> Maybe RawAtPos
-atPosInExp (Var qn _ loc) pos = do
+-- | Is the position at this specific name?
+atPosInName :: QualName VName -> SrcLoc -> Pos -> Maybe RawAtPos
+atPosInName qn loc pos = do
   guard $ loc `contains` pos
   Just $ RawAtName qn $ locOf loc
-atPosInExp (QualParens (qn, loc) _ _) pos
-  | loc `contains` pos = Just $ RawAtName qn $ locOf loc
--- All the value cases are TODO - we need another RawAtPos constructor.
-atPosInExp Literal {} _ = Nothing
-atPosInExp IntLit {} _ = Nothing
-atPosInExp FloatLit {} _ = Nothing
-atPosInExp (AppExp (LetPat _ pat _ _ _) _) pos
-  | pat `contains` pos = atPosInPat pat pos
-atPosInExp (AppExp (LetWith a b _ _ _ _) _) pos
-  | a `contains` pos = Just $ RawAtName (qualName $ identName a) (locOf a)
-  | b `contains` pos = Just $ RawAtName (qualName $ identName b) (locOf b)
-atPosInExp (AppExp (Loop _ merge _ _ _ _) _) pos
-  | merge `contains` pos = atPosInPat merge pos
-atPosInExp (Ascript _ te _) pos
-  | te `contains` pos = atPosInTypeExp te pos
-atPosInExp (Coerce _ te _ _) pos
-  | te `contains` pos = atPosInTypeExp te pos
+
+atPosInIdent :: Ident t -> Pos -> Maybe RawAtPos
+atPosInIdent v = atPosInName (qualName $ identName v) (identSrcLoc v)
+
+-- | Look at those names that are part of the expression itself, including in
+-- its patterns and type expressions, but not in its subexpressions.
+atPosInExpNames :: Exp -> Pos -> Maybe RawAtPos
+atPosInExpNames expr pos =
+  case expr of
+    -- All the value cases are TODO - we need another RawAtPos constructor.
+    Var qn _ loc -> atPosInName qn loc pos
+    QualParens (qn, loc) _ _ -> atPosInName qn loc pos
+    OpSection qn _ loc -> atPosInName qn loc pos
+    RecordLit fields _ -> msum $ map inField fields
+    Ascript _ te _ -> inTypeExp te
+    Coerce _ te _ _ -> inTypeExp te
+    Lambda params _ ret _ _ -> inPats params `mplus` (inTypeExp =<< ret)
+    AppExp e _ ->
+      case e of
+        BinOp (qn, loc) _ _ _ _ -> atPosInName qn loc pos
+        LetPat _ pat _ _ _ -> atPosInPat pat pos
+        LetFun _ (_, params, ret, _, _) _ _ ->
+          inPats params `mplus` (inTypeExp =<< ret)
+        LetWith a b _ _ _ _ -> atPosInIdent a pos `mplus` atPosInIdent b pos
+        Loop _ merge _ form _ _ -> atPosInPat merge pos `mplus` inForm form
+        Match _ cases _ -> msum $ fmap inCase cases
+        _ -> Nothing
+    _ -> Nothing
+  where
+    inTypeExp = (`atPosInTypeExp` pos)
+    inPats = msum . map (`atPosInPat` pos)
+    inField (RecordFieldImplicit (L loc v) _ _) =
+      atPosInName (qualName v) (srclocOf loc) pos
+    inField RecordFieldExplicit {} = Nothing
+    inForm (For i _) = atPosInIdent i pos
+    inForm (ForIn pat _) = atPosInPat pat pos
+    inForm While {} = Nothing
+    inCase (CasePat pat _ _) = atPosInPat pat pos
+
+atPosInExp :: Exp -> Pos -> Maybe RawAtPos
 atPosInExp e pos = do
   guard $ e `contains` pos
-  -- Use the Either monad for short-circuiting for efficiency reasons.
-  -- The first hit is going to be the only one.
-  case astMap mapper e of
-    Left atpos -> Just atpos
-    Right _ -> Nothing
+  atPosInExpNames e pos `mplus` inSubExps
   where
-    mapper =
-      identityMapper {mapOnExp = onExp}
-    onExp e' =
-      case atPosInExp e' pos of
-        Just atpos -> Left atpos
-        Nothing -> Right e'
+    -- Use the Either monad for short-circuiting for efficiency. The first hit
+    -- is going to be the only one.
+    inSubExps =
+      either Just (const Nothing) $ astMap (identityMapper {mapOnExp = onExp}) e
+    onExp e' = maybe (Right e') Left $ atPosInExp e' pos
 
 atPosInModExp :: ModExp -> Pos -> Maybe RawAtPos
 atPosInModExp (ModVar qn loc) pos = do
@@ -415,10 +443,15 @@ atPosInModExp (ModDecs decs _) pos =
   msum $ map (`atPosInDec` pos) decs
 atPosInModExp (ModApply e1 e2 _ _ _) pos =
   atPosInModExp e1 pos `mplus` atPosInModExp e2 pos
-atPosInModExp (ModAscript e _ _ _) pos =
-  atPosInModExp e pos
-atPosInModExp (ModLambda _ _ e _) pos =
-  atPosInModExp e pos
+atPosInModExp (ModAscript e se _ _) pos =
+  atPosInModExp e pos `mplus` atPosInModTypeExp se pos
+atPosInModExp (ModLambda p ret e _) pos =
+  atPosInModParam p pos
+    `mplus` ((`atPosInModTypeExp` pos) . fst =<< ret)
+    `mplus` atPosInModExp e pos
+
+atPosInModParam :: ModParam -> Pos -> Maybe RawAtPos
+atPosInModParam = atPosInModTypeExp . modParamType
 
 atPosInSpec :: Spec -> Pos -> Maybe RawAtPos
 atPosInSpec spec pos =
@@ -437,7 +470,10 @@ atPosInModTypeExp se pos =
       Just $ RawAtName qn $ locOf loc
     ModTypeParens e _ -> atPosInModTypeExp e pos
     ModTypeSpecs specs _ -> msum $ map (`atPosInSpec` pos) specs
-    ModTypeWith e _ _ -> atPosInModTypeExp e pos
+    ModTypeWith e (TypeRef (qn, loc) _ te _) _ ->
+      atPosInModTypeExp e pos
+        `mplus` atPosInTypeExp te pos
+        `mplus` atPosInName qn loc pos
     ModTypeArrow _ e1 e2 _ -> atPosInModTypeExp e1 pos `mplus` atPosInModTypeExp e2 pos
 
 atPosInValBind :: ValBind -> Pos -> Maybe RawAtPos
@@ -451,13 +487,11 @@ atPosInTypeBind = atPosInTypeExp . typeExp
 
 atPosInModBind :: ModBind -> Pos -> Maybe RawAtPos
 atPosInModBind (ModBind _ params sig e _ _) pos =
-  msum (map inParam params)
+  msum (map (`atPosInModParam` pos) params)
     `mplus` atPosInModExp e pos
     `mplus` case sig of
       Nothing -> Nothing
       Just (se, _) -> atPosInModTypeExp se pos
-  where
-    inParam (ModParam _ se _ _) = atPosInModTypeExp se pos
 
 atPosInModTypeBind :: ModTypeBind -> Pos -> Maybe RawAtPos
 atPosInModTypeBind = atPosInModTypeExp . modTypeExp

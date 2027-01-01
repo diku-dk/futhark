@@ -611,6 +611,7 @@ library futhark-testing
       Language.Futhark.PrettyTests
       Language.Futhark.ParserBenchmarks
       Language.Futhark.PrimitiveTests
+      Language.Futhark.QueryTests
       Language.Futhark.SemanticTests
       Language.Futhark.SyntaxTests
       Language.Futhark.TypeChecker.TypesTests

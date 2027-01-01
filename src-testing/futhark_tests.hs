@@ -18,6 +18,7 @@ import Futhark.Pkg.SolveTests qualified
 import Language.Futhark.FreeVarsTests qualified
 import Language.Futhark.PrettyTests qualified
 import Language.Futhark.PrimitiveTests qualified
+import Language.Futhark.QueryTests qualified
 import Language.Futhark.SemanticTests qualified
 import Language.Futhark.SyntaxTests qualified
 import Language.Futhark.TypeCheckerTests qualified
@@ -44,6 +45,7 @@ allTests =
       Futhark.Analysis.AlgSimplifyTests.tests,
       Futhark.Analysis.DataDependenciesTests.tests,
       Language.Futhark.TypeCheckerTests.tests,
+      Language.Futhark.QueryTests.tests,
       Language.Futhark.SemanticTests.tests,
       Futhark.Optimise.ArrayLayoutTests.tests,
       Futhark.Optimise.FusionTests.tests,
