@@ -33,16 +33,15 @@ type PrimExpTable = M.Map VName (Maybe (PrimExp VName))
 class PrimExpAnalysis rep where
   opPrimExp :: Scope rep -> Op rep -> State PrimExpTable ()
 
-primExpTable :: (PrimExpAnalysis rep, RepTypes rep) => Prog rep -> PrimExpTable
-primExpTable prog = initialState <> foldMap' (uncurry funToPrimExp) scopesAndFuns
+-- | The 'Scope' is that of the top-level constants.
+primExpTable ::
+  (PrimExpAnalysis rep, RepTypes rep) =>
+  Scope rep ->
+  FunDef rep ->
+  PrimExpTable
+primExpTable consts_scope fundef =
+  initialState <> funToPrimExp (consts_scope <> scopeOfFParams (funDefParams fundef)) fundef
   where
-    scopesAndFuns = do
-      let fun_defs = progFuns prog
-      let scopes = map getScope fun_defs
-      zip scopes fun_defs
-
-    getScope funDef = scopeOf (progConsts prog) <> scopeOfFParams (funDefParams funDef)
-
     -- We need to have the dummy "slice" in the analysis for our "slice hack".
     initialState =
       M.singleton (VName "slice" 0) $ Just $ LeafExp (VName "slice" 0) $ IntType Int64

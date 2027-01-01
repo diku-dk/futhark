@@ -5,9 +5,10 @@ module Futhark.Optimise.ArrayLayout
 where
 
 import Control.Monad.State.Strict
-import Futhark.Analysis.AccessPattern (Analyse, analyseDimAccesses)
+import Futhark.Analysis.AccessPattern (Analyse, analyseFunction)
 import Futhark.Analysis.PrimExp.Table (primExpTable)
 import Futhark.Builder
+import Futhark.IR
 import Futhark.IR.GPU (GPU)
 import Futhark.IR.MC (MC)
 import Futhark.Optimise.ArrayLayout.Layout (layoutTableFromIndexTable)
@@ -19,19 +20,25 @@ optimiseArrayLayout s =
   Pass
     ("optimise array layout " <> s)
     "Transform array layout for locality optimisations."
-    $ \prog -> do
-      -- Analyse the program
-      let index_table = analyseDimAccesses prog
-      -- Compute primExps for all variables
-      let table = primExpTable prog
-      -- Compute permutations to acheive coalescence for all arrays
-      let permutation_table = layoutTableFromIndexTable table index_table
-      -- Insert permutations in the AST
-      intraproceduralTransformation (onStms permutation_table) prog
+    $ intraproceduralTransformationWithConsts pure onFun
   where
-    onStms layout_table scope stms = do
-      let m = transformStms layout_table mempty stms
-      fmap fst $ modifyNameSource $ runState $ runBuilderT m scope
+    -- The tables must be constructed separately for each function, because names
+    -- are not necessarily unique across functions.
+    onFun consts fundef = do
+      let consts_scope = scopeOf consts
+          -- Analyse the function
+          index_table = analyseFunction fundef
+          -- Compute primExps for all variables
+          table = primExpTable consts_scope fundef
+          -- Compute permutations to achieve coalescence for all arrays
+          permutation_table = layoutTableFromIndexTable table index_table
+          scope = consts_scope <> scopeOfFParams (funDefParams fundef)
+          body = funDefBody fundef
+      -- Insert permutations in the AST
+      stms <-
+        fmap fst . modifyNameSource . runState $
+          runBuilderT (transformStms permutation_table mempty $ bodyStms body) scope
+      pure fundef {funDefBody = body {bodyStms = stms}}
 
 -- | The optimisation performed on the GPU representation.
 optimiseArrayLayoutGPU :: Pass GPU GPU

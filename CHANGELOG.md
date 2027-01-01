@@ -69,6 +69,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * `jvp` would in some cases mishandle bounds checks, resulting in a compiler
   crash.
 
+* A crash in array layout optimisation when names were reused across functions.
+
 ## [1.0.1]
 
 ### Added
