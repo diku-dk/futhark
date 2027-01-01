@@ -549,7 +549,7 @@ instance Format UncheckedModTypeExp where
           fmt root
             </> sep line (map fmtWith (reverse $ tr : withs))
     where
-      fmtWith (TypeRef v ps td _) =
+      fmtWith (TypeRef (v, _) ps td _) =
         "with"
           <+> fmtPretty v
           `ps_op` sep space (map fmt ps)

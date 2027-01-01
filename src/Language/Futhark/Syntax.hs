@@ -1270,7 +1270,7 @@ deriving instance Show (ModTypeExpBase NoInfo Name)
 -- | A type refinement.
 data TypeRefBase f vn
   = TypeRef
-      (QualName vn)
+      (QualName vn, SrcLoc)
       [TypeParamBase vn]
       (TypeExp (ExpBase f vn) vn)
       SrcLoc

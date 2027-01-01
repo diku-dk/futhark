@@ -334,13 +334,13 @@ checkModTypeExp (ModTypeSpecs specs loc) = do
   checkForDuplicateSpecs specs
   (abs, env, specs') <- checkSpecs specs
   pure (MTy abs $ ModEnv env, ModTypeSpecs specs' loc)
-checkModTypeExp (ModTypeWith s (TypeRef tname ps te trloc) loc) = do
+checkModTypeExp (ModTypeWith s (TypeRef (tname, tname_loc) ps te trloc) loc) = do
   (s_abs, s_env, s') <- checkModTypeExpToEnv s
   resolveTypeParams ps $ \ps' -> do
     (ext, te', te_t, te_l) <- bindingTypeParams ps' $ checkTypeDecl te
     (tname', s_abs', s_env') <-
       refineEnv loc s_abs s_env tname ps' te_l $ RetType ext te_t
-    pure (MTy s_abs' $ ModEnv s_env', ModTypeWith s' (TypeRef tname' ps' te' trloc) loc)
+    pure (MTy s_abs' $ ModEnv s_env', ModTypeWith s' (TypeRef (tname', tname_loc) ps' te' trloc) loc)
 checkModTypeExp (ModTypeArrow maybe_pname e1 e2 loc) = do
   (MTy s_abs e1_mod, e1') <- checkModTypeExp e1
   (maybe_pname', (e2_mod, e2')) <-

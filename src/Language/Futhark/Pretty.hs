@@ -589,7 +589,7 @@ instance (IsName vn, Annot f) => Pretty (ModTypeExpBase f vn) where
   pretty (ModTypeVar v _ _) = pretty v
   pretty (ModTypeParens e _) = parens $ pretty e
   pretty (ModTypeSpecs ss _) = nestedBlock (stack $ punctuate line $ map pretty ss)
-  pretty (ModTypeWith s (TypeRef v ps td _) _) =
+  pretty (ModTypeWith s (TypeRef (v, _) ps td _) _) =
     pretty s <+> "with" <+> pretty v <+> hsep (map pretty ps) <> " =" <+> pretty td
   pretty (ModTypeArrow (Just v) e1 e2 _) =
     parens (prettyName v <> colon <+> pretty e1) <+> "->" <+> pretty e2

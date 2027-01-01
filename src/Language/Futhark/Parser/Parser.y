@@ -243,7 +243,7 @@ ModTypeExp :: { UncheckedModTypeExp }
 
 TypeRef :: { TypeRefBase NoInfo Name }
          : QualName TypeParams '=' TypeExp
-           { TypeRef (fst $1) $2 $4 (srcspan (snd $1) $>) }
+           { TypeRef (second srclocOf $1) $2 $4 (srcspan (snd $1) $>) }
 
 ModTypeBind :: { ModTypeBindBase NoInfo Name }
          : module type id '=' ModTypeExp

@@ -520,7 +520,7 @@ synopsisModTypeExp e = case e of
   ModTypeVar v _ _ -> qualNameHtml v
   ModTypeParens e' _ -> parens <$> synopsisModTypeExp e'
   ModTypeSpecs ss _ -> braces . (H.table ! A.class_ "specs") . mconcat <$> mapM synopsisSpec ss
-  ModTypeWith s (TypeRef v ps t _) _ -> do
+  ModTypeWith s (TypeRef (v, _) ps t _) _ -> do
     s' <- synopsisModTypeExp s
     t' <- typeExpHtml t
     v' <- qualNameHtml v
