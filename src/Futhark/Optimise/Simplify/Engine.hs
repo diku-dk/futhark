@@ -29,6 +29,7 @@ module Futhark.Optimise.Simplify.Engine
     asksEngineEnv,
     askVtable,
     localVtable,
+    collectCerts,
     Protect,
     protectIf,
 
@@ -1229,6 +1230,7 @@ instance Simplifiable Certs where
           Just (Rearrange v' _, Certs cs) -> (<> cs) <$> check v'
           Just (Reshape v' _, Certs cs) -> (<> cs) <$> check v'
           Just (Replicate _ (Var v'), Certs cs) -> (<> cs) <$> check v'
+          Just (Replicate _ (Constant _), Certs cs) -> pure cs
           Just (Index v' _, Certs cs) -> (<> cs) <$> check v'
           _ -> pure [v]
 

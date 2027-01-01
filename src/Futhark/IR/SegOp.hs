@@ -913,12 +913,12 @@ indexArrayLit t i = select 0
 
 instance (ASTRep rep) => ST.IndexOp (SegOp lvl rep) where
   indexOp vtable k (SegMap _ space _ kbody) is = do
-    Returns ResultMaySimplify _ se <- maybeNth k $ bodyResult kbody
+    Returns ResultMaySimplify res_cs se <- maybeNth k $ bodyResult kbody
     guard $ length gtids <= length is
     let idx_table = M.fromList $ zip gtids $ map (ST.Indexed mempty . untyped) is
     case se of
       Var v ->
-        M.lookup v $
+        fmap (ST.indexedAddCerts res_cs) . M.lookup v $
           foldl' expandIndexedTable idx_table $
             dependedOn v (bodyStms kbody)
       _ -> Nothing
@@ -995,15 +995,19 @@ instance Engine.Simplifiable SegSpace where
     SegSpace phys <$> mapM (traverse Engine.simplify) dims
 
 instance Engine.Simplifiable KernelResult where
-  simplify (Returns manifest cs what) =
-    Returns manifest <$> Engine.simplify cs <*> Engine.simplify what
-  simplify (TileReturns cs dims what) =
-    TileReturns <$> Engine.simplify cs <*> Engine.simplify dims <*> Engine.simplify what
-  simplify (RegTileReturns cs dims_n_tiles what) =
-    RegTileReturns
-      <$> Engine.simplify cs
-      <*> Engine.simplify dims_n_tiles
-      <*> Engine.simplify what
+  simplify (Returns manifest cs what) = do
+    cs' <- Engine.simplify cs
+    (what', what_cs) <- Engine.collectCerts $ Engine.simplify what
+    pure $ Returns manifest (what_cs <> cs') what'
+  simplify (TileReturns cs dims what) = do
+    cs' <- Engine.simplify cs
+    ((dims', what'), what_cs) <- Engine.collectCerts $ Engine.simplify (dims, what)
+    pure $ TileReturns (what_cs <> cs') dims' what'
+  simplify (RegTileReturns cs dims_n_tiles what) = do
+    cs' <- Engine.simplify cs
+    ((dims_n_tiles', what'), what_cs) <-
+      Engine.collectCerts $ Engine.simplify (dims_n_tiles, what)
+    pure $ RegTileReturns (what_cs <> cs') dims_n_tiles' what'
 
 segOpBlocker ::
   (Engine.SimplifiableRep rep) =>
@@ -1067,9 +1071,7 @@ simplifyKernelBody space (Body _ stms res) = do
       . Engine.enterLoop
       $ Engine.blockIf blocker stms
       $ do
-        res' <-
-          Engine.localVtable (ST.hideCertified $ namesFromList $ M.keys $ scopeOf stms) $
-            mapM Engine.simplify res
+        res' <- mapM Engine.simplify res
         pure (res', UT.usages $ freeIn res')
 
   pure (mkWiseBody () body_stms body_res, hoisted)
@@ -1256,10 +1258,10 @@ topDownSegOp vtable (Pat kpes) dec (SegMap lvl space ts (Body _ kstms kres)) = S
     isInvariant (Var v) = isJust $ ST.lookup v vtable
 
     checkForInvarianceResult (_, pe, Returns rm cs se)
-      | cs == mempty,
+      | all (isInvariant . Var) $ unCerts cs,
         rm == ResultMaySimplify,
         isInvariant se = do
-          letBindNames [patElemName pe] $
+          certifying cs . letBindNames [patElemName pe] $
             BasicOp $
               Replicate (Shape $ segSpaceDims space) se
           pure False
@@ -1350,9 +1352,10 @@ topDownSegOp _ pat aux op
         pars = lambdaParams post_lam
 
         mkBind t p r =
-          mkLet
-            [Ident (paramName p) t]
-            (BasicOp $ SubExp $ kernelResultSubExp r)
+          certify (kernelResultCerts r) $
+            mkLet
+              [Ident (paramName p) t]
+              (BasicOp $ SubExp $ kernelResultSubExp r)
 
         new_post_op = do
           let sub_res = map (\(r, _, _, _) -> r) sub_map_res_ts_pars
@@ -1482,7 +1485,7 @@ bottomUpSegOp (vtable, _used) (Pat kpes) dec segop = Simplify $ do
     distribute (kpes', kts', kres', kstms') stm
       | Let (Pat [pe]) _ _ <- stm,
         Just (Slice remaining_slice, arr) <- sliceWithGtidsFixed stm,
-        Just (kpe, kpes'', kts'', kres'') <- isResult kpes' kts' kres' pe = do
+        Just (kpe, cs, kpes'', kts'', kres'') <- isResult kpes' kts' kres' pe = do
           let outer_slice =
                 map
                   ( \d ->
@@ -1490,8 +1493,8 @@ bottomUpSegOp (vtable, _used) (Pat kpes) dec segop = Simplify $ do
                   )
                   $ segSpaceDims space
               index kpe' =
-                letBindNames [patElemName kpe'] . BasicOp . Index arr $
-                  Slice $
+                certifying (stmCerts stm <> cs) . letBindNames [patElemName kpe'] $
+                  BasicOp . Index arr . Slice $
                     outer_slice <> remaining_slice
           precopy <- newVName $ baseName (patElemName kpe) <> "_precopy"
           index kpe {patElemName = precopy}
@@ -1509,11 +1512,13 @@ bottomUpSegOp (vtable, _used) (Pat kpes) dec segop = Simplify $ do
 
     isResult kpes' kts' kres' pe =
       case partition matches $ zip3 kpes' kts' kres' of
-        ([(kpe, _, _)], kpes_and_kres)
+        ([(kpe, _, res)], kpes_and_kres)
           | Just i <- elemIndex kpe kpes,
             i >= num_nonmap_results,
+            cs <- kernelResultCerts res,
+            all (isJust . flip ST.lookup vtable) $ unCerts cs,
             (kpes'', kts'', kres'') <- unzip3 kpes_and_kres ->
-              Just (kpe, kpes'', kts'', kres'')
+              Just (kpe, cs, kpes'', kts'', kres'')
         _ -> Nothing
       where
         matches (_, _, Returns _ _ (Var v)) = v == patElemName pe

@@ -51,7 +51,6 @@ module Futhark.Analysis.SymbolTable
     insertScope,
 
     -- * Misc
-    hideCertified,
     noteAccTokens,
   )
 where
@@ -110,6 +109,9 @@ data Indexed
     -- advantageous) array.
     IndexedArray Certs VName [TPrimExp Int64 VName]
 
+-- | Add these certificates to an @Indexed@ result. Take care that the
+-- certificates are atually in scope at the point where the @Indexed@ is going
+-- to be used.
 indexedAddCerts :: Certs -> Indexed -> Indexed
 indexedAddCerts cs1 (Indexed cs2 v) = Indexed (cs1 <> cs2) v
 indexedAddCerts cs1 (IndexedArray cs2 arr v) = IndexedArray (cs1 <> cs2) arr v
@@ -587,30 +589,6 @@ consume consumee vtable =
     consume' vtable' v =
       vtable' {bindings = IM.adjust consume'' (baseTag v) $ bindings vtable'}
     consume'' e = e {entryConsumed = True}
-
--- | Hide definitions of those entries that satisfy some predicate.
-hideIf :: (Entry rep -> Bool) -> SymbolTable rep -> SymbolTable rep
-hideIf hide vtable = vtable {bindings = IM.map maybeHide $ bindings vtable}
-  where
-    maybeHide entry
-      | hide entry =
-          entry
-            { entryType =
-                FreeVar
-                  FreeVarEntry
-                    { freeVarDec = entryInfo entry,
-                      freeVarIndex = \_ _ -> Nothing,
-                      freeVarAliases = entryAliases $ entryType entry
-                    }
-            }
-      | otherwise = entry
-
--- | Hide these definitions, if they are protected by certificates in
--- the set of names.
-hideCertified :: Names -> SymbolTable rep -> SymbolTable rep
-hideCertified to_hide = hideIf $ maybe False hide . entryStm
-  where
-    hide = any (`nameIn` to_hide) . unCerts . stmCerts
 
 -- | Note that these names are tokens for the corresponding
 -- accumulators.  The names must already be present in the symbol
