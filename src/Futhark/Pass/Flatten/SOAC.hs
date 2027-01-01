@@ -14,7 +14,7 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable
 import Data.Functor.Identity (runIdentity)
 import Data.Map qualified as M
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isNothing, mapMaybe)
 import Data.Tuple.Solo
 import Futhark.IR.GPU
 import Futhark.IR.SOACS
@@ -1443,7 +1443,7 @@ flattenOtherScrema ::
 flattenOtherScrema ops segments env inps res pat aux w arrs form = do
   gpu_scope <- askScope
   let pp_scope = castScope $ scopeOfDistInputs inps <> gpu_scope
-  factored <- factorScremaForParallelism funHasParallelism pp_scope aux pat w arrs form
+  factored <- factorScrema mustSplit pp_scope aux pat w arrs form
   case factored of
     Just body -> do
       reps <- distributeAndFlattenBody ops segments "factorScremaForParallelism_body" env inps res body
@@ -1473,6 +1473,32 @@ flattenOtherScrema ops segments env inps res pat aux w arrs form = do
   where
     funHasParallelism = flattenFunHasParallelism ops
 
+    -- A scan or reduction can be flattened once separated from lambdas with
+    -- nonuniform rows, provided its operator does not prevent it.
+    mustSplit lam =
+      lambdaHasMeaningfulParallelism funHasParallelism lam
+        || (must_separate && not (isIdentityLambda lam))
+
+    must_separate =
+      not (hasUniformRows inps form)
+        && all (suitableUniformOperator inps) (operators form)
+
+    operators (ScremaForm _ scans reds _) =
+      map scanLambda scans <> map redLambda reds
+
+-- | Are the shapes of all the rows that the lambdas of this SOAC consume and
+-- produce invariant to the nest? If not, the SOAC cannot be turned into a single
+-- SegRed or SegScan, as the types of its inputs, results, and the values passed
+-- to the post-lambda would mention sizes that are bound inside the nest.
+hasUniformRows :: DistInputs -> ScremaForm SOACS -> Bool
+hasUniformRows inps (ScremaForm map_lam _ _ post_lam) =
+  not $ any (any (isVariant inps) . arrayDims) row_ts
+  where
+    row_ts =
+      map paramType (lambdaParams map_lam)
+        <> lambdaReturnType map_lam
+        <> lambdaReturnType post_lam
+
 flattenScrema ::
   FlattenOps ->
   Segments ->
@@ -1483,6 +1509,9 @@ flattenScrema ::
   (SubExp, [VName], ScremaForm SOACS) ->
   FlattenM DistEnv
 flattenScrema ops segments env inps res (pat, aux) (w, arrs, form)
+  | isNothing $ isMapSOAC form,
+    not $ hasUniformRows inps form =
+      flattenOtherScrema ops segments env inps res pat aux w arrs form
   | Just (reds, map_lam) <- isRedomapSOAC form,
     not $ isVariant inps w,
     all isRegularDistResult res,

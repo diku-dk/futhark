@@ -71,6 +71,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 * A crash in array layout optimisation when names were reused across functions.
 
+* Flattening would crash in some cases where a nested `map`-`reduce` composition
+  (and similar) had a `map` function that produced nonuniform arrays.
+
 ## [1.0.1]
 
 ### Added

@@ -51,6 +51,7 @@ module Futhark.Pass.Flatten.Incremental
     imposeAttrs,
 
     -- * Transforming code
+    factorScrema,
     factorScremaForParallelism,
 
     -- * Levels
@@ -60,6 +61,7 @@ module Futhark.Pass.Flatten.Incremental
     -- * Various queries
     bodyHasParallelism,
     lambdaHasParallelism,
+    lambdaHasMeaningfulParallelism,
     mayExploitOuter,
     onlyExploitIntra,
     mayExploitIntra,
@@ -467,9 +469,24 @@ factorScremaForParallelism ::
   [VName] ->
   ScremaForm SOACS ->
   m (Maybe (Body SOACS))
-factorScremaForParallelism funHasParallelism scope aux pat w arrs form
+factorScremaForParallelism funHasParallelism =
+  factorScrema (lambdaHasMeaningfulParallelism funHasParallelism)
+
+-- | Split those lambdas of a redomap or maposcanomap that satisfy the predicate
+-- into maps of their own, or produce 'Nothing' if there are none.
+factorScrema ::
+  (MonadBuilder m) =>
+  (Lambda SOACS -> Bool) ->
+  Scope SOACS ->
+  StmAux () ->
+  Pat Type ->
+  SubExp ->
+  [VName] ->
+  ScremaForm SOACS ->
+  m (Maybe (Body SOACS))
+factorScrema mustSplit scope aux pat w arrs form
   | Just (reds, map_lam) <- isRedomapSOAC form,
-    lambdaHasMeaningfulParallelism funHasParallelism map_lam = do
+    mustSplit map_lam = do
       map_lam' <- preprocessLambda scope map_lam
       (map_stm, red_stm) <-
         redomapToMapAndReduce
@@ -477,8 +494,7 @@ factorScremaForParallelism funHasParallelism scope aux pat w arrs form
           (w, reds, map_lam', arrs)
       Just <$> mkFactoredBody (stmsFromList [map_stm, red_stm])
   | Just (post_lam, scans, map_lam) <- isMaposcanomapSOAC form,
-    lambdaHasMeaningfulParallelism funHasParallelism map_lam,
-    lambdaHasMeaningfulParallelism funHasParallelism post_lam = do
+    mustSplit post_lam = do
       map_lam' <- preprocessLambda scope map_lam
       post_lam' <- preprocessLambda scope post_lam
       (map_stm, scan_stm, post_stm) <-
@@ -487,7 +503,7 @@ factorScremaForParallelism funHasParallelism scope aux pat w arrs form
           (w, post_lam', scans, map_lam', arrs)
       Just <$> mkFactoredBody (stmsFromList [map_stm, scan_stm, post_stm])
   | Just (post_lam, scans, map_lam) <- isMaposcanomapSOAC form,
-    lambdaHasMeaningfulParallelism funHasParallelism map_lam = do
+    mustSplit map_lam = do
       map_lam' <- preprocessLambda scope map_lam
       post_lam' <- preprocessLambda scope post_lam
       (map_stm, scanomap_stm) <-
@@ -495,15 +511,6 @@ factorScremaForParallelism funHasParallelism scope aux pat w arrs form
           pat
           (w, post_lam', scans, map_lam', arrs)
       Just <$> mkFactoredBody (stmsFromList [map_stm, scanomap_stm])
-  | Just (post_lam, scans, map_lam) <- isMaposcanomapSOAC form,
-    lambdaHasMeaningfulParallelism funHasParallelism post_lam = do
-      map_lam' <- preprocessLambda scope map_lam
-      post_lam' <- preprocessLambda scope post_lam
-      (map_stm, scan_stm, post_stm) <-
-        maposcanomapToMapScanAndMap
-          pat
-          (w, post_lam', scans, map_lam', arrs)
-      Just <$> mkFactoredBody (stmsFromList [map_stm, scan_stm, post_stm])
   | otherwise =
       pure Nothing
   where
