@@ -74,6 +74,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Flattening would crash in some cases where a nested `map`-`reduce` composition
   (and similar) had a `map` function that produced nonuniform arrays.
 
+* An issue where `map`-simplification could get rid of strictly speaking
+  unnecessary dynamic checks.
+
 ## [1.0.1]
 
 ### Added

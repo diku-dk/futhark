@@ -326,64 +326,48 @@ liftIdentityMapping ::
   forall rep.
   (Buildable rep, BuilderOps rep, HasSOAC rep) =>
   TopDownRuleOp rep
-liftIdentityMapping _ pat aux op
+liftIdentityMapping vtable (Pat pes) aux op
   | Just (Screma w arrs form :: SOAC rep) <- asSOAC op,
-    Just fun <- isMapSOAC form = do
-      let inputMap = M.fromList $ zip (map paramName $ lambdaParams fun) arrs
-          free = freeIn $ lambdaBody fun
-          rettype = lambdaReturnType fun
-          ses = bodyResult $ lambdaBody fun
+    Just fun <- isMapSOAC form,
+    (variant, invariant) <-
+      partitionEithers . map (isInvariantRes w arrs fun) $
+        zip3 pes (bodyResult $ lambdaBody fun) (lambdaReturnType fun),
+    not $ null invariant = Simplify . auxing aux $ do
+      forM_ invariant $ \(pe, cs, e) ->
+        certifying cs $ letBind (Pat [pe]) $ BasicOp e
 
-          freeOrConst (Var v) = v `nameIn` free
-          freeOrConst Constant {} = True
-
-          checkInvariance (outId, SubExpRes cs (Var v), _) (invariant, mapresult, rettype')
-            | all (`nameIn` free) (unCerts cs),
-              Just inp <- M.lookup v inputMap =
-                ( (Pat [outId], e inp) : invariant,
-                  mapresult,
-                  rettype'
-                )
-            where
-              e inp = case patElemType outId of
-                Acc {} -> BasicOp $ SubExp $ Var inp
-                _ -> BasicOp (Replicate mempty (Var inp))
-          checkInvariance (outId, SubExpRes cs e, t) (invariant, mapresult, rettype')
-            | all (`nameIn` free) (unCerts cs),
-              freeOrConst e =
-                ( (Pat [outId], BasicOp $ Replicate (Shape [w]) e) : invariant,
-                  mapresult,
-                  rettype'
-                )
-            | otherwise =
-                ( invariant,
-                  (outId, e) : mapresult,
-                  t : rettype'
-                )
-
-      case foldr checkInvariance ([], [], []) $
-        zip3 (patElems pat) ses rettype of
-        ([], _, _) -> Skip
-        (invariant, mapresult, rettype') -> Simplify $ do
-          let (pat', ses') = unzip mapresult
-              fun' =
-                fun
-                  { lambdaBody = mkBody (bodyStms (lambdaBody fun)) (subExpsRes ses'),
-                    lambdaReturnType = rettype'
-                  }
-          auxing aux $ do
-            mapM_ (uncurry letBind) invariant
-            letBindNames (map patElemName pat') . Op . soacOp . Screma w arrs
-              =<< mapSOAC fun'
+      let (variant_pes, variant_res, variant_ts) = unzip3 variant
+          fun' =
+            fun
+              { lambdaBody = mkBody (bodyStms (lambdaBody fun)) variant_res,
+                lambdaReturnType = variant_ts
+              }
+      letBindNames (map patElemName variant_pes) . Op . soacOp . Screma w arrs
+        =<< mapSOAC fun'
+  where
+    isInvariantRes w arrs fun (pe, res@(SubExpRes cs se), t)
+      | Var v <- se,
+        Just arr <- lookup v $ zip (map paramName $ lambdaParams fun) arrs,
+        allNames (`ST.elem` vtable) (freeIn cs) =
+          -- Certifying an accumulator that is merely passed along would obstruct
+          -- its removal.
+          Right $
+            if isAcc t
+              then (pe, mempty, SubExp $ Var arr)
+              else (pe, cs, Replicate mempty $ Var arr)
+      | allNames (`ST.elem` vtable) (freeIn res) =
+          Right (pe, cs, Replicate (Shape [w]) se)
+      | otherwise =
+          Left (pe, res, t)
 liftIdentityMapping _ _ _ _ = Skip
 
 liftIdentityStreaming :: BottomUpRuleOp (Wise SOACS)
-liftIdentityStreaming _ (Pat pes) aux (Stream w arrs nes lam)
+liftIdentityStreaming (vtable, _) (Pat pes) aux (Stream w arrs nes lam)
   | (variant_map, invariant_map) <-
       partitionEithers $ map isInvariantRes $ zip3 map_ts map_pes map_res,
     not $ null invariant_map = Simplify $ do
-      forM_ invariant_map $ \(pe, arr) ->
-        letBind (Pat [pe]) $ BasicOp $ Replicate mempty $ Var arr
+      forM_ invariant_map $ \(pe, cs, arr) ->
+        certifying cs $ letBind (Pat [pe]) $ BasicOp $ Replicate mempty $ Var arr
 
       let (variant_map_ts, variant_map_pes, variant_map_res) = unzip3 variant_map
           lam' =
@@ -402,10 +386,11 @@ liftIdentityStreaming _ (Pat pes) aux (Stream w arrs nes lam)
     (fold_res, map_res) = splitAt num_folds lam_res
     params_to_arrs = zip (map paramName $ drop (1 + num_folds) $ lambdaParams lam) arrs
 
-    isInvariantRes (_, pe, SubExpRes _ (Var v))
+    isInvariantRes (_, pe, SubExpRes cs (Var v))
       | not $ isAcc $ patElemType pe,
+        allNames (`ST.elem` vtable) (freeIn cs),
         Just arr <- lookup v params_to_arrs =
-          Right (pe, arr)
+          Right (pe, cs, arr)
     isInvariantRes x =
       Left x
 liftIdentityStreaming _ _ _ _ = Skip
@@ -609,21 +594,21 @@ reshapeInner w new_shape =
 
 -- Mapping some operations becomes an extension of that operation.
 mapOpToOp :: BottomUpRuleOp (Wise SOACS)
-mapOpToOp (_, used) pat aux1 e
+mapOpToOp (vtable, used) pat aux1 e
   | Just (map_pe, cs, w, BasicOp (Reshape reshape_arr newshape), [p], [arr]) <-
-      isMapWithOp pat e,
+      isMapWithOp vtable pat e,
     paramName p == reshape_arr,
     not $ UT.isConsumed (patElemName map_pe) used = Simplify $ do
       certifying (stmAuxCerts aux1 <> cs) . letBind pat . BasicOp $
         Reshape arr (reshapeInner w newshape)
   | Just (_, cs, _, BasicOp (Concat d (arr :| arrs) dw), ps, outer_arr : outer_arrs) <-
-      isMapWithOp pat e,
+      isMapWithOp vtable pat e,
     (arr : arrs) == map paramName ps =
       Simplify . certifying (stmAuxCerts aux1 <> cs) . letBind pat . BasicOp $
         Concat (d + 1) (outer_arr :| outer_arrs) dw
   | Just
       (map_pe, cs, _, BasicOp (Rearrange rearrange_arr perm), [p], [arr]) <-
-      isMapWithOp pat e,
+      isMapWithOp vtable pat e,
     paramName p == rearrange_arr,
     not $ UT.isConsumed (patElemName map_pe) used =
       Simplify . certifying (stmAuxCerts aux1 <> cs) . letBind pat . BasicOp $
@@ -631,6 +616,7 @@ mapOpToOp (_, used) pat aux1 e
 mapOpToOp _ _ _ _ = Skip
 
 isMapWithOp ::
+  ST.SymbolTable (Wise SOACS) ->
   Pat dec ->
   SOAC (Wise SOACS) ->
   Maybe
@@ -641,14 +627,15 @@ isMapWithOp ::
       [Param Type],
       [VName]
     )
-isMapWithOp pat e
+isMapWithOp vtable pat e
   | Pat [map_pe] <- pat,
     Screma w arrs form <- e,
     Just map_lam <- isMapSOAC form,
     [Let (Pat [pe]) aux2 e'] <- stmsToList $ bodyStms $ lambdaBody map_lam,
-    [SubExpRes _ (Var r)] <- bodyResult $ lambdaBody map_lam,
-    r == patElemName pe =
-      Just (map_pe, stmAuxCerts aux2, w, e', lambdaParams map_lam, arrs)
+    [SubExpRes cs (Var r)] <- bodyResult $ lambdaBody map_lam,
+    r == patElemName pe,
+    allNames (`ST.elem` vtable) (freeIn cs) =
+      Just (map_pe, stmAuxCerts aux2 <> cs, w, e', lambdaParams map_lam, arrs)
   | otherwise = Nothing
 
 -- Shared checks for removeDeadReduction/removeDeadScan.
@@ -837,8 +824,8 @@ simplifyKnownIterationSOAC _ pat aux op
       (to_scan, to_red, map_res) <-
         splitAt3 (length scan_nes) (length red_nes)
           <$> bodyBind (lambdaBody map_lam)
-      scan_res <- eLambda scan_lam $ map eSubExp $ scan_nes ++ map resSubExp to_scan
-      red_res <- eLambda red_lam $ map eSubExp $ red_nes ++ map resSubExp to_red
+      scan_res <- applyOp scan_lam scan_nes to_scan
+      red_res <- applyOp red_lam red_nes to_red
 
       zipWithM_ bindRedResult red_pes red_res
 
@@ -846,9 +833,13 @@ simplifyKnownIterationSOAC _ pat aux op
       zipWithM_ bindResult par_names (scan_res <> map_res)
 
       zipWithM_ bindArrayResult post_pes =<< bodyBind (lambdaBody post_lam)
-simplifyKnownIterationSOAC _ pat _ op
+  where
+    applyOp lam nes res =
+      certifying (foldMap resCerts res) . eLambda lam $
+        map eSubExp (nes ++ map resSubExp res)
+simplifyKnownIterationSOAC _ pat aux op
   | Just (Stream (Constant k) arrs nes fold_lam) <- asSOAC op,
-    oneIsh k = Simplify $ do
+    oneIsh k = Simplify $ certifying (stmAuxCerts aux) $ do
       let (chunk_param, acc_params, slice_params) =
             partitionChunkedFoldParameters (length nes) (lambdaParams fold_lam)
 
