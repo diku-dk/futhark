@@ -158,17 +158,8 @@ interchangedLoopBody ops num_segments segments env params free_inps aux body = b
 
 liftLoopResult :: SegLevel -> Segments -> SubExp -> DistInputs -> DistEnv -> DistResult -> SubExpRes -> FlattenM Result
 liftLoopResult lvl segments num_segments inps env dist_res res =
-  if isRegularDistResult dist_res
-    then do
-      let (DistType _ _ t) = distResType dist_res
-      let expectedShape = segmentsShape segments <> arrayShape t
-      v <- liftSubExpRegular lvl segments inps env expectedShape (resSubExp res)
-      pure [SubExpRes mempty (Var v)]
-    else case resSubExp res of
-      Var v -> do
-        irreg <- getIrregRep lvl segments env inps v
-        varsRes <$> irregularRepToFlatArrs num_segments irreg
-      _ -> error "liftLoopResult: irregular result is not a variable"
+  repToFlatResult num_segments
+    =<< liftDistResultRep lvl segments inps env dist_res res
 
 -- | Distribute the loop body statement by statement and lift the
 -- distributed statements, producing the statements and result of the

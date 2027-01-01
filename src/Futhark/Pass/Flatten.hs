@@ -393,7 +393,7 @@ liftBody attrs funHasParallelism funSizeParams lvl w inputs env dstms result = d
   let segments = [w]
       ops = flattenOpsFor attrs funHasParallelism funSizeParams DistributeIrregular lvl
   env' <- foldM (flattenDistStm ops segments) env dstms
-  result' <- mapM (liftResult lvl segments inputs env') result
+  result' <- mapM (liftResult lvl segments w inputs env') result
   pure $ concat result'
 
 liftUniformFunBody :: Attrs -> FunHasParallelism -> FunSizeParams -> SegLevel -> SubExp -> DistInputs -> DistEnv -> DistStms -> [RetType SOACS] -> Result -> FlattenM Result
@@ -411,16 +411,13 @@ freshenSOAC :: [DistResult] -> FlattenM DistEnv -> FlattenM DistEnv
 freshenSOAC res m = do
   (env, stms) <- collectStms m
   addStms stms
+  -- Of an irregular representation, only the data array can be consumed.
   let vs = map (repArray . (`resVar` env) . distResTag) res
       -- Transitive aliases of each result, including names bound in 'stms'.
       als = bodyAliases $ analyseBody mempty $ Body () stms (varsRes vs)
       bound = boundByStms stms
   snd <$> foldM (freshen bound) (mempty, env) (zip3 res vs als)
   where
-    -- Only the data array of an irregular representation can be consumed.
-    repArray (Regular v) = v
-    repArray (Irregular irreg) = irregularD irreg
-
     freshen bound (taken, env) (r, v, v_als) = do
       v_t <- lookupType v
       let v_all = oneName v <> v_als

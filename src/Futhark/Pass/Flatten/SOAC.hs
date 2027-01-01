@@ -620,14 +620,6 @@ insertSegOpMapResults lvl segments segs flags offsets kind bnds env0 =
           rep <- flattenIrregularRep lvl $ IrregularRep segs flags offsets v kind
           insertRepM (distResTag dist_res) (Irregular rep) env
 
-distResCerts :: DistEnv -> [DistInput] -> Certs
-distResCerts env = Certs . map f
-  where
-    f (DistInputFree v _) = v
-    f (DistInput rt _) = case resVar rt env of
-      Regular v -> v
-      Irregular r -> irregularD r
-
 reshapeAndBind :: VName -> VName -> Shape -> FlattenM ()
 reshapeAndBind v src shape = do
   v_copy <- letExp (baseName v) . BasicOp $ SubExp $ Var src
@@ -675,8 +667,8 @@ transformDistributed ops irregs segments dist = do
             -- that it is actually regular because it is a result.
             irreg' <- ensureDenseIrregular (flattenSegLevel ops) (baseName v <> "_dist_res") irreg
             reshapeAndBind v (irregularD irreg') (segmentsShape segments <> arrayShape v_t)
-  forM_ reps $ \(v, r) ->
-    case r of
+  forM_ reps $ \(cs_inps, v, r) ->
+    certifying (distResCerts env cs_inps) $ case r of
       Left se ->
         letBindNames [v] $ BasicOp $ Replicate (segmentsShape segments) se
       Right (DistInputFree arr _) ->
@@ -949,8 +941,8 @@ transformDistributedInnerMap ops mode (ws_F, ws_O, ws) irregs segments dist = do
           (result_mode, Irregular irreg) -> do
             rep <- irregularMapResult lvl result_mode (ws, ws_F, ws_O) segments irreg v v_t new_inps
             pure (v, rep)
-  reps_res <- forM reps $ \(v, r) -> do
-    case r of
+  reps_res <- forM reps $ \(cs_inps, v, r) ->
+    traverse (certifyRep (distResCerts env cs_inps)) =<< case r of
       Left se -> do
         v' <- letExp (baseName v) $ BasicOp $ Replicate (segmentsShape segments) se
         -- the se is not part of input so this should be fine

@@ -12,6 +12,7 @@ module Futhark.Pass.Flatten.Distribute
     DistBody (..),
     DistInput (..),
     DistInputs,
+    certInputs,
     DistType (..),
     distInputType,
     DistResult (..),
@@ -152,10 +153,11 @@ type DistStms = Seq.Seq DistStm
 -- Third is the element type (i.e. excluding shape of segments).
 type ResMap = M.Map ResTag [([DistInput], VName, Type)]
 
--- | The results of a map-distribution that were free or identity
--- mapped in the original map function.  These correspond to plain
--- replicated arrays.
-type DistRep = (VName, Either SubExp DistInput)
+-- | The results of a map-distribution that were free (@Left@) or identity
+-- mapped (@Right@) in the original map function. These correspond to plain
+-- replicated arrays. The first element is the certificates for the result, as
+-- in 'ResMap'.
+type DistRep = ([DistInput], VName, Either SubExp DistInput)
 
 data DistResults = DistResults ResMap [DistRep]
   deriving (Eq, Ord, Show)
@@ -205,10 +207,16 @@ instance Pretty Distributed where
       stms' = stack $ map pretty $ toList stms
       onRes (rt, binds) =
         stack ["let" <+> pretty v <+> "=" <+> pretty rt | v <- binds]
-      onRep (v, Left se) =
+      onRep (_, v, Left se) =
         "let" <+> pretty v <+> "=" <+> "rep" <> parens (pretty se)
-      onRep (v, Right tag) =
+      onRep (_, v, Right tag) =
         "let" <+> pretty v <+> "=" <+> "rep" <> parens (pretty tag)
+
+-- | The inputs corresponding to some certificates.
+certInputs :: [(VName, DistInput)] -> Certs -> [DistInput]
+certInputs avail_inputs = map f . unCerts
+  where
+    f v = fromMaybe (DistInputFree v (Prim Unit)) $ lookup v avail_inputs
 
 resultMap :: [(VName, DistInput)] -> DistStms -> Pat Type -> Result -> ResMap
 resultMap avail_inputs stms pat res = foldMap (foldMap f . distStmResult) stms
@@ -224,9 +232,8 @@ resultMap avail_inputs stms pat res = foldMap (foldMap f . distStmResult) stms
     findRess (PatElem v v_t) = do
       (SubExpRes cs se, pv) <- zip res (patNames pat)
       if se == Var v
-        then pure (map findCert (unCerts cs), pv, v_t)
+        then pure (certInputs avail_inputs cs, pv, v_t)
         else []
-    findCert v = fromMaybe (DistInputFree v (Prim Unit)) $ lookup v avail_inputs
 
 splitIrregDims :: Names -> Type -> (Rank, Type)
 splitIrregDims bound_outside (Array pt shape o) =
@@ -568,20 +575,24 @@ mapArrayRowType (MapArray _ t) = t
 mapArrayRowType (MapOther _ t) = t
 
 -- This is used to handle those results that are constants or lambda
--- parameters.
+-- parameters. Accumulators that are merely passed along are not certified, as
+-- that would obstruct their removal.
 findReps :: [(VName, DistInput)] -> Pat Type -> Lambda SOACS -> [DistRep]
 findReps avail_inputs map_pat lam =
   mapMaybe f $ zip (patElems map_pat) (bodyResult (lambdaBody lam))
   where
-    f (pe, SubExpRes _ (Var v)) =
-      case lookup v avail_inputs of
-        Nothing -> Just (patElemName pe, Left $ Var v)
-        Just inp
-          | v `elem` map paramName (lambdaParams lam) ->
-              Just (patElemName pe, Right inp)
-          | otherwise -> Nothing
-    f (pe, SubExpRes _ (Constant v)) = do
-      Just (patElemName pe, Left $ Constant v)
+    f (pe, SubExpRes cs se) =
+      (cs',patElemName pe,) <$> case se of
+        Var v
+          | Just inp <- lookup v avail_inputs ->
+              if v `elem` map paramName (lambdaParams lam)
+                then Just $ Right inp
+                else Nothing
+        _ -> Just $ Left se
+      where
+        cs'
+          | isAcc $ patElemType pe = mempty
+          | otherwise = certInputs avail_inputs cs
 
 distributeMap ::
   DistIrregularity ->

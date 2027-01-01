@@ -23,6 +23,9 @@ module Futhark.Pass.Flatten.General
     mkIrregFromReg,
     flattenIrregularRep,
     distCerts,
+    distResCerts,
+    repArray,
+    certifyRep,
     dataArr,
     getIrregRep,
     scatterIrregular,
@@ -41,6 +44,7 @@ module Futhark.Pass.Flatten.General
     resultToResReps,
     resultToResRepsByDistResult,
     irregularRepToFlatArrs,
+    repToFlatResult,
     distributeAndFlattenBody,
     splitInput,
     isVariant,
@@ -131,30 +135,11 @@ ensureDenseIrregular lvl desc rep@IrregularRep {} = do
         irregularK = Dense
       }
 
--- Lift a result of a function.
-liftResult :: SegLevel -> Segments -> DistInputs -> DistEnv -> SubExpRes -> FlattenM Result
-liftResult lvl segments inps env res = map (SubExpRes mempty . Var) <$> vs
-  where
-    vs = do
-      (_, rep) <- liftSubExp lvl segments inps env (resSubExp res)
-      case rep of
-        Regular v -> pure [v]
-        Irregular irreg -> mkIrrep irreg
-    mkIrrep
-      ( IrregularRep
-          { irregularS = segs,
-            irregularF = flags,
-            irregularO = offsets,
-            irregularD = elems
-          }
-        ) = do
-        flags_t <- lookupType flags
-        t <- lookupType elems
-        num_data <- letExp "num_data" =<< toExp (product $ map pe64 $ arrayDims t)
-        let shape = Shape [Var num_data]
-        flags' <- letExp "flags" $ BasicOp $ Reshape flags $ reshapeAll (arrayShape flags_t) shape
-        elems' <- letExp "elems" $ BasicOp $ Reshape elems $ reshapeAll (arrayShape t) shape
-        pure [num_data, segs, flags', offsets, elems']
+-- | Lift a result of a function.
+liftResult :: SegLevel -> Segments -> SubExp -> DistInputs -> DistEnv -> SubExpRes -> FlattenM Result
+liftResult lvl segments num_segments inps env res = do
+  (_, rep) <- liftSubExp lvl segments inps env $ resSubExp res
+  repToFlatResult num_segments =<< certifyResult inps env res rep
 
 needsIrregularRetType :: DistInputs -> RetType SOACS -> Bool
 needsIrregularRetType inps = any needsIrregularDim . arrayDims
@@ -163,19 +148,17 @@ needsIrregularRetType inps = any needsIrregularDim . arrayDims
     needsIrregularDim (Free se) = isVariant inps se
 
 liftRegResult :: SegLevel -> Segments -> SubExp -> DistInputs -> DistEnv -> RetType SOACS -> SubExpRes -> FlattenM Result
-liftRegResult lvl segments num_segments inps env rettype res
-  | needsIrregularRetType inps rettype = case resSubExp res of
-      Var v -> do
-        irreg <- getIrregRep lvl segments env inps v
-        varsRes <$> irregularRepToFlatArrs num_segments irreg
-      Constant {} ->
-        error "liftRegResult: irregular result is not a variable"
-  | otherwise = do
-      let res_se = resSubExp res
-      res_t <- subExpInputType inps res_se
-      let expectedShape = segmentsShape segments <> arrayShape res_t
-      lifted_res <- liftSubExpRegular lvl segments inps env expectedShape res_se
-      pure [SubExpRes mempty (Var lifted_res)]
+liftRegResult lvl segments num_segments inps env rettype res = do
+  rep <-
+    if needsIrregularRetType inps rettype
+      then case resSubExp res of
+        Var v -> Irregular <$> getIrregRep lvl segments env inps v
+        Constant {} -> error "liftRegResult: irregular result not a Var"
+      else do
+        res_t <- subExpInputType inps $ resSubExp res
+        let expectedShape = segmentsShape segments <> arrayShape res_t
+        Regular <$> liftSubExpRegular lvl segments inps env expectedShape (resSubExp res)
+  repToFlatResult num_segments =<< certifyResult inps env res rep
 
 mkIrregFromReg ::
   SegLevel ->
@@ -335,6 +318,33 @@ isVariant :: DistInputs -> SubExp -> Bool
 isVariant _ (Constant _) = False
 isVariant inps (Var v) = isJust $ lookup v inps
 
+-- | Make a representation depend on some certificates. Accumulators are left
+-- alone, as certifying one that is merely passed along would obstruct its
+-- removal.
+certifyRep :: Certs -> ResRep -> FlattenM ResRep
+certifyRep cs rep
+  | cs == mempty = pure rep
+  | otherwise = case rep of
+      Regular v -> do
+        v_t <- lookupType v
+        if isAcc v_t then pure rep else Regular <$> certified v
+      Irregular irreg -> do
+        elems <- certified $ irregularD irreg
+        pure $ Irregular irreg {irregularD = elems}
+  where
+    certified v = do
+      -- Not 'letExp', as that does not create a binding for a mere variable.
+      v' <- newVName $ baseName v <> "_certified"
+      certifying cs $ letBindNames [v'] $ BasicOp $ SubExp $ Var v
+      pure v'
+
+-- | Make the representation of a lifted body result depend on the certificates
+-- of the original result. Everything that lifts a body result must do this, as
+-- the certificates are otherwise lost.
+certifyResult :: DistInputs -> DistEnv -> SubExpRes -> ResRep -> FlattenM ResRep
+certifyResult inps env res =
+  certifyRep $ distResCerts env $ certInputs inps $ resCerts res
+
 liftDistResultRep ::
   SegLevel ->
   Segments ->
@@ -343,31 +353,24 @@ liftDistResultRep ::
   DistResult ->
   SubExpRes ->
   FlattenM ResRep
-liftDistResultRep lvl segments inps env dist_res res
-  | isRegularDistResult dist_res = do
-      let (DistType _ _ t) = distResType dist_res
-          expectedShape = segmentsShape segments <> arrayShape t
-      Regular <$> liftSubExpRegular lvl segments inps env expectedShape (resSubExp res)
-  | otherwise =
-      case resSubExp res of
-        Var v -> do
-          rep <- getIrregRep lvl segments env inps v
-          pure $ Irregular rep
-        _ -> error "liftBranchResultRep: irregular result is not a variable"
+liftDistResultRep lvl segments inps env dist_res res =
+  certifyResult inps env res
+    =<< if isRegularDistResult dist_res
+      then do
+        let (DistType _ _ t) = distResType dist_res
+            expectedShape = segmentsShape segments <> arrayShape t
+        Regular <$> liftSubExpRegular lvl segments inps env expectedShape (resSubExp res)
+      else case resSubExp res of
+        Var v -> Irregular <$> getIrregRep lvl segments env inps v
+        _ -> error "liftDistResultRep: irregular result is not a variable"
 
 liftDistResult :: SegLevel -> Segments -> DistInputs -> DistEnv -> DistResult -> SubExpRes -> FlattenM Result
 liftDistResult lvl segments inps env dist_res res =
-  if isRegularDistResult dist_res
-    then do
-      let (DistType _ _ t) = distResType dist_res
-      let expectedShape = segmentsShape segments <> arrayShape t
-      v <- liftSubExpRegular lvl segments inps env expectedShape (resSubExp res)
-      pure [SubExpRes mempty (Var v)]
-    else case resSubExp res of
-      Var v -> do
-        irreg <- getIrregRep lvl segments env inps v
-        pure $ map (SubExpRes mempty . Var) [irregularS irreg, irregularF irreg, irregularO irreg, irregularD irreg]
-      _ -> error "liftDistResult: irregular result is not a variable"
+  varsRes . components <$> liftDistResultRep lvl segments inps env dist_res res
+  where
+    components (Regular v) = [v]
+    components (Irregular (IrregularRep segs flags offsets elems _)) =
+      [segs, flags, offsets, elems]
 
 liftBodyWithDistResults :: FlattenOps -> Segments -> DistInputs -> DistEnv -> DistStms -> [DistResult] -> Result -> FlattenM Result
 liftBodyWithDistResults ops segments inputs env dstms dist_res result = do
@@ -404,6 +407,12 @@ irregularRepToFlatArrs w (IrregularRep segs flags offsets elems _) = do
   segs' <- letExp "segs" $ BasicOp $ Reshape segs $ reshapeAll (arrayShape t_o) (Shape [w])
   offsets' <- letExp "offsets" $ BasicOp $ Reshape offsets $ reshapeAll (arrayShape t_o) (Shape [w])
   pure [num_data, segs', flags', offsets', elems']
+
+-- | A representation as the results of a lifted function or loop body, with
+-- irregular representations in the form of 'irregularRepToFlatArrs'.
+repToFlatResult :: SubExp -> ResRep -> FlattenM Result
+repToFlatResult _ (Regular v) = pure $ varsRes [v]
+repToFlatResult w (Irregular irreg) = varsRes <$> irregularRepToFlatArrs w irreg
 
 -- | Distribute a body and lift the distributed statements, giving
 -- back representations of the body results.
@@ -684,16 +693,21 @@ liftRegularParam w fparam =
   where
     desc = baseName (paramName fparam)
 
-distCerts :: DistInputs -> StmAux a -> DistEnv -> Certs
-distCerts inps aux env = Certs $ map f $ unCerts $ stmAuxCerts aux
+-- | The array containing the elements of a representation.
+repArray :: ResRep -> VName
+repArray (Regular v) = v
+repArray (Irregular irreg) = irregularD irreg
+
+-- | The lifted forms of some certificates.
+distResCerts :: DistEnv -> [DistInput] -> Certs
+distResCerts env = Certs . map f
   where
-    f v = case lookup v inps of
-      Nothing -> v
-      Just (DistInputFree vs _) -> vs
-      Just (DistInput rt _) ->
-        case resVar rt env of
-          Regular vs -> vs
-          Irregular r -> irregularD r
+    f (DistInputFree v _) = v
+    f (DistInput rt _) = repArray $ resVar rt env
+
+distCerts :: DistInputs -> StmAux a -> DistEnv -> Certs
+distCerts inps aux env =
+  distResCerts env $ certInputs inps $ stmAuxCerts aux
 
 flattenData :: VName -> FlattenM VName
 flattenData vs = do
