@@ -42,9 +42,9 @@ import Language.Futhark.Core (VName, isBuiltinLoc)
 import Language.Futhark.Query
   ( AtPos (AtName),
     BoundTo (..),
-    allBindings,
     atPos,
     boundLoc,
+    directBindings,
     termBindingType,
   )
 import Language.LSP.Logging (logToLogMessage)
@@ -184,7 +184,7 @@ logWithSeverity :: (MonadLsp c m) => Severity -> LogAction m Text
 logWithSeverity severity = contramap (`WithSeverity` severity) logToLogMessage
 
 bindingsInState :: State -> Maybe (M.Map VName BoundTo)
-bindingsInState state = allBindings . lpImports <$> stateProgram state
+bindingsInState state = directBindings . lpImports <$> stateProgram state
 
 filterByLspRange ::
   (Foldable t) =>

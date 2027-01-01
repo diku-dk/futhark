@@ -11,6 +11,7 @@ module Language.Futhark.Query
     atPos,
     Pos (..),
     allBindings,
+    directBindings,
     termBindingType,
     TermBinding (..),
     TermBindSrc (..),
@@ -294,12 +295,26 @@ decDefs ImportDec {} = mempty
 progDefs :: Prog -> Defs
 progDefs = mconcat . map decDefs . progDecs
 
+importDefs :: Imports -> Defs
+importDefs = mconcat . map (progDefs . fileProg . snd)
+
+-- | What every name in the program is bound to.  Names produced by module
+-- ascription or application map to the original binding, meaning that several
+-- names can have the same binding.
 allBindings :: Imports -> M.Map VName BoundTo
 allBindings imports = M.mapMaybe forward defs
   where
-    defs = mconcat $ map (progDefs . fileProg . snd) imports
+    defs = importDefs imports
     forward (DefBound x) = Just x
     forward (DefIndirect v) = forward =<< M.lookup v defs
+
+-- | Like 'allBindings', but contains only those names that are bound directly
+-- in the source program, such that each binding occurs once.
+directBindings :: Imports -> M.Map VName BoundTo
+directBindings = M.mapMaybe direct . importDefs
+  where
+    direct (DefBound x) = Just x
+    direct DefIndirect {} = Nothing
 
 data RawAtPos = RawAtName (QualName VName) Loc
 
