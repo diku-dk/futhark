@@ -241,17 +241,19 @@ cseInStm consumed (Let pat aux e) m = do
         -- We can only do a plain name substitution if it doesn't
         -- violate any certificate dependencies.
         local (if subsumes then addNameSubst pat' subpat else id) $ do
-          let lets =
-                [ Let (Pat [patElem']) aux $
-                    BasicOp (SubExp $ Var $ patElemName patElem)
-                | (name, patElem) <- zip (patNames pat') $ patElems subpat,
-                  let patElem' = patElem {patElemName = name}
-                ]
-          m lets
+          m $ zipWith rebind (patElems pat') (patElems subpat)
       _ ->
         local (addExpSubst pat' (stmAuxDec aux) (stmAuxCerts aux) e') $
           m [Let pat' aux e']
   where
+    -- When a pattern binds its own sizes, the original array has a type that
+    -- mentions the original sizes, so it must be coerced. This coercion will be
+    -- removed by simplification.
+    rebind pe (PatElem v v_dec)
+      | patElemType pe == typeOf v_dec =
+          Let (Pat [pe]) aux $ BasicOp $ SubExp $ Var v
+      | otherwise =
+          Let (Pat [pe]) aux $ shapeCoerce (arrayDims $ patElemType pe) v
     alreadyAliases (BasicOp Index {}) = True
     alreadyAliases (BasicOp Reshape {}) = True
     alreadyAliases _ = False

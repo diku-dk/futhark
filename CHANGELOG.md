@@ -80,6 +80,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Invalid GPU code generation for segmented scans with `map2` ("vectorised")
   operators. (#2655)
 
+* CSE of non-inlined functions with existential return sizes would crash the
+  compiler.
+
 ## [1.0.1]
 
 ### Added
