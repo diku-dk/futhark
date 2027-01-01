@@ -311,7 +311,7 @@ Spec :: { SpecBase NoInfo Name }
 
       | type Liftedness id TypeParams
         { let L _ (ID name) = $3
-          in TypeSpec $2 name $4 Nothing (srcspan $1 $>) }
+          in TypeSpec $2 name $4 Nothing (srcspan (srcspan $1 $3) $>) }
 
       | module id ':' ModTypeExp
         { let L _ (ID name) = $2
