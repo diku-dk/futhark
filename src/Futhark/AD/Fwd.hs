@@ -334,7 +334,9 @@ basicFwd pat aux op = do
     ConvOp cop x ->
       bindTan pat_tan aux x $ \x_tan ->
         pure $ BasicOp $ ConvOp cop x_tan
-    Assert {} -> pure ()
+    Assert {} -> do
+      tan_shape <- askShape
+      addStm $ Let pat_tan aux $ zeroExp $ Prim Unit `arrayOfShape` tan_shape
     Index arr slice -> do
       dims <- shapeDims <$> askShape
       arr_tan <- tangent arr

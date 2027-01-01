@@ -66,6 +66,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 * Various problems in `futhark query` and related go-to-definition and hover
   functionality in `futhark lsp`.
 
+* `jvp` would in some cases mishandle bounds checks, resulting in a compiler
+  crash.
+
 ## [1.0.1]
 
 ### Added
