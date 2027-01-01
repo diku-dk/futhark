@@ -1040,7 +1040,10 @@ segOpSizes = onStms
 -- | Precompute various constants and useful information.
 precomputeConstants :: Count BlockSize (Imp.TExp Int64) -> Stms GPUMem -> CallKernelGen Precomputed
 precomputeConstants tblock_size stms = do
-  let sizes = segOpSizes stms
+  -- Sizes computed inside the kernel cannot be used for precomputation.
+  scope <- askScope
+  let inScope = all (`M.member` scope) . mapMaybe subExpVar
+      sizes = S.filter inScope $ segOpSizes stms
   -- Constant sizes are left to the kernel; see Note [Peeled block loops].
   full_chunks_map <-
     M.fromList <$> mapM mkMap (filter (any (isJust . subExpVar)) (S.toList sizes))
