@@ -550,10 +550,13 @@ data MatchSort
     -- optimise away the branch if the true case contains
     -- only safe statements.
     MatchFallback
-  | -- | Both of these branches are semantically equivalent,
-    -- and it is fine to eliminate one if it turns out to
-    -- have problems (e.g. contain things we cannot generate
-    -- code for).
+  | -- | Both of these branches are semantically equivalent, and it is fine to
+    -- eliminate one if it turns out to have problems (e.g. contain things we
+    -- cannot generate code for). This means that a branch may be executed no
+    -- matter the value of the scrutinee, and so nothing in it may depend on the
+    -- scrutinee having some specific value. In particular, we can freely hoist
+    -- unsafe statements out of the branches (while still respecting
+    -- certificates, of course).
     MatchEquiv
   deriving (Eq, Show, Ord)
 

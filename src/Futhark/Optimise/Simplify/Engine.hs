@@ -413,8 +413,14 @@ matchingExactlyThis ses prior this = do
 -- matches, but they must be protected by adding a branch on top of
 -- them.  (This means such hoisting is not worth it unless they are in
 -- turn hoisted out of a loop somewhere.)
+--
+-- 'MatchEquiv' is a special case, because we do not protect those statements.
+-- This is because the safety of those statements may not depend on the
+-- scrutinee - after all, the semantics of 'MatchEquiv' is that we can replace
+-- the branch with either body.
 protectCaseHoisted ::
   (SimplifiableRep rep) =>
+  MatchSort ->
   -- | Scrutinee.
   [SubExp] ->
   -- | Pattern of previosu cases.
@@ -423,7 +429,8 @@ protectCaseHoisted ::
   [Maybe PrimValue] ->
   SimpleM rep (Stms (Wise rep), a) ->
   SimpleM rep (Stms (Wise rep), a)
-protectCaseHoisted ses prior vs m = do
+protectCaseHoisted MatchEquiv _ _ _ m = m
+protectCaseHoisted _ ses prior vs m = do
   (hoisted, x) <- m
   ops <- asks $ protectHoistedOpS . fst
   hoisted' <- runBuilder_ $ do
@@ -923,7 +930,7 @@ simplifyExp usage (Pat pes) (Match ses cases defbody ifdec@(MatchDec ts ifsort))
   (cases_hoisted, cases') <-
     unzip <$> zipWithM (simplifyCase block ses' pes_usages) (inits pats) cases
   (defbody_hoisted, defbody') <-
-    protectCaseHoisted ses' pats [] $
+    protectCaseHoisted ifsort ses' pats [] $
       simplifyBody block usage pes_usages defbody
   pure
     ( Match ses' cases' defbody' $ MatchDec ts' ifsort,
@@ -932,7 +939,7 @@ simplifyExp usage (Pat pes) (Match ses cases defbody ifdec@(MatchDec ts ifsort))
   where
     simplifyCase block ses' pes_usages prior (Case vs body) = do
       (hoisted, body') <-
-        protectCaseHoisted ses' prior vs $
+        protectCaseHoisted ifsort ses' prior vs $
           simplifyBody block usage pes_usages body
       pure (hoisted, Case vs body')
 simplifyExp _ _ (Loop merge form loopbody) = do
