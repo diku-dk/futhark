@@ -967,7 +967,6 @@ addCtxToMatchBody reqs body = buildBody_ $ do
 -- the idea, but which could perhaps be generalised.
 simplifyMatch ::
   (Mem rep inner) =>
-  MatchSort ->
   Int ->
   [Case (Body rep)] ->
   Body rep ->
@@ -976,10 +975,7 @@ simplifyMatch ::
     Body rep,
     [BranchTypeMem]
   )
--- XXX: Do not simplify MatchEquivs
-simplifyMatch MatchEquiv _ cases defbody ts =
-  (cases, defbody, ts)
-simplifyMatch _ num_ctx cases defbody ts =
+simplifyMatch num_ctx cases defbody ts =
   let case_reses = map (bodyResult . caseBody) cases
       defbody_res = bodyResult defbody
       (ctx_fixes, variant) =
@@ -1048,7 +1044,7 @@ allocInExp (Match ses cases defbody (MatchDec rets ifsort)) = do
   defbody'' <- addCtxToMatchBody reqs defbody'
   cases'' <- mapM (traverse $ addCtxToMatchBody reqs) cases'
   let (cases''', defbody''', rets') =
-        simplifyMatch ifsort (length (concatMap contextRets reqs)) cases'' defbody'' $
+        simplifyMatch (length (concatMap contextRets reqs)) cases'' defbody'' $
           mkBranchRet reqs
   pure $ Match ses cases''' defbody''' $ MatchDec rets' ifsort
   where
